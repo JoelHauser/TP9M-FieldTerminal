@@ -103,6 +103,7 @@ public sealed class PosePlayer
     private readonly float _aimSeconds;
 
     private float _time;
+    private float _speed = 1f; // of putting away
     private float _aimAmount;
     private Pose _fadeFrom;
     private float _fadeElapsed;
@@ -199,9 +200,12 @@ public sealed class PosePlayer
         Refresh();
     }
 
-    public void PutAway()
+    /// <param name="speed">1 is calm. Asking again while it is on its way can only make it faster.</param>
+    public void PutAway(float speed = 1f)
     {
+        if (Phase == PosePhase.PuttingAway && speed > _speed) _speed = speed;
         if (Phase == PosePhase.Hidden || Phase == PosePhase.PuttingAway) return;
+        _speed = speed;
 
         if (DeviceVisible)
         {
@@ -240,7 +244,7 @@ public sealed class PosePlayer
                 break;
 
             case PosePhase.PuttingAway:
-                _time += deltaTime;
+                _time += deltaTime * _speed;
                 if (_time >= _putAway.Duration) Cancel();
                 break;
 

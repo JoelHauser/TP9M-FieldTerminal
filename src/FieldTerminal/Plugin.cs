@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace FieldTerminal;
 
-[BepInPlugin(Id, "TP-9M Field Terminal (PDA)", "0.8.4")]
+[BepInPlugin(Id, "TP-9M Field Terminal (PDA)", "0.8.5")]
 [BepInDependency(DynamicMapsId, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BasePlugin
 {
@@ -24,7 +24,9 @@ public sealed class Plugin : BasePlugin
         Settings = new Settings(Config);
         HasDynamicMaps = IL2CPPChainloader.Instance.Plugins.ContainsKey(DynamicMapsId);
         AddComponent<PdaController>();
-        new Harmony(Id).PatchAll(typeof(Plugin).Assembly);
+        var harmony = new Harmony(Id);
+        harmony.PatchAll(typeof(Plugin).Assembly);
+        HandRequests.Patch(harmony);
         Logger.LogInfo($"Loaded. Dynamic Maps found: {HasDynamicMaps}");
     }
 }

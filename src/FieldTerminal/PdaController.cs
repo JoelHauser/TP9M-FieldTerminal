@@ -1,5 +1,6 @@
 using Comfort.Common;
 using EFT;
+using EFT.InventoryLogic;
 using HarmonyLib;
 using FieldTerminal.Core;
 using UnityEngine;
@@ -50,6 +51,13 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     private readonly StrideSway _stride = new();
     private readonly GunClearance _clearance = new();
 
+    private const float Hurry = 1.9f; // how much faster the PDA goes away when something else needs the hands
+    private Action? _waiting; // healing or a reload that starts as soon as the left hand is free
+    private bool _waitsForLowering, _startsNow, _hurried;
+    private float _waitUntil, _lowerUntil, _noRestoreBefore, _busyUntil;
+    private float _vault; // 0 to 1: the left hand has let go to vault, and the right one carries the tablet
+    private bool _inRightHand;
+
     private void Awake()
     {
         Instance = this;
@@ -69,6 +77,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             _rules.Reset();
             _lastMode = PdaMode.Hidden;
             _restoreWeapon = false;
+            _waiting = null;
             _player = null;
             _hands = null;
             return;
@@ -98,13 +107,16 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     {
         PlayerContext now = _hands!.Read();
         ReadKeys(now);
+        // The hand goes down before the reload starts, and stays down until the game says that it reloads.
+        if (_waiting != null && _waitsForLowering || Time.time < _lowerUntil) now = now with { ShortAction = true };
         _rules.Tick(now, Time.deltaTime);
+        StartWaiting();
 
         PdaMode mode = _rules.Mode;
         if (mode != _lastMode)
         {
             Plugin.Logger.LogInfo($"PDA: {_lastMode} to {mode}");
-            if (mode == PdaMode.Hidden) Close();
+            if (mode == PdaMode.Hidden) Close(_hurried || now.HoldingOtherItem || _hands.IsClimbing);
             else
             {
                 _restoreWeapon = false;
@@ -112,12 +124,14 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
                 if (_lastMode != PdaMode.Hidden) _sounds.ChangeHands();
             }
             _lastMode = mode;
+            _hurried = false;
         }
 
         // The left hand is free for the belt once the weapon is away.
         bool isOut = _poses.Phase is PosePhase.Drawing or PosePhase.Holding;
         if (mode != PdaMode.Hidden && !isOut && !now.HoldingOtherItem && (mode == PdaMode.OneHanded || !now.HoldingHandgun)) TakeOut();
-        if (mode == PdaMode.Hidden && _restoreWeapon && _poses.Phase == PosePhase.Hidden && !now.LongAction)
+        if (mode == PdaMode.Hidden && _restoreWeapon && _poses.Phase == PosePhase.Hidden && !now.LongAction
+            && _waiting == null && Time.time >= _noRestoreBefore && !_hands.IsVaulting)
         {
             // Give up after a while: then the weapon never left the hands.
             _restoreWeapon = !_hands.Restore() && Time.time < _restoreUntil;
@@ -129,11 +143,13 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         if (_poses.Phase == PosePhase.Hidden) { Remove(); return; }
 
         bool holding = _poses.Phase == PosePhase.Holding, one = mode == PdaMode.OneHanded;
-        _oneHand = Mathf.MoveTowards(_oneHand, one && holding ? 1f : 0f, dt / 0.55f);
+        _oneHand = Mathf.MoveTowards(_oneHand, one && holding ? 1f : 0f, dt / (mode == PdaMode.Hidden ? 0.35f : 0.55f));
         _aim = Mathf.MoveTowards(_aim, one && holding && _player!.ProceduralWeaponAnimation.IsAiming ? 1f : 0f, dt / 0.40f);
         bool join = mode == PdaMode.TwoHanded && _hands.AreEmpty && _poses.Phase != PosePhase.PuttingAway && _poses.DeviceVisible && _poses.Current.Belt < 0.7f;
         _rightHand = Mathf.MoveTowards(_rightHand, join ? 1f : 0f, dt / (join ? 0.50f : 0.25f));
-        _lowered = Mathf.MoveTowards(_lowered, _rules.Visible || mode == PdaMode.Hidden ? 0f : 1f, dt / 0.40f);
+        _lowered = Mathf.MoveTowards(_lowered, _rules.Visible || mode == PdaMode.Hidden ? 0f : 1f, dt / (_rules.Visible ? 0.40f : 0.25f));
+        bool carries = holding && mode == PdaMode.TwoHanded && _rightHand >= 1f;
+        _vault = !carries ? 0f : Mathf.MoveTowards(_vault, _hands.IsVaulting ? 1f : 0f, dt / (_hands.IsVaulting ? 0.15f : 0.35f));
 
         _device.SetActive(_poses.DeviceVisible && _lowered < 0.98f);
         UpdatePress(dt);
@@ -165,7 +181,12 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
                 if (_rules.Message.Length > 0) { _sounds.Refused(); _nextStatus = 0f; }
             }
             else if (Input.GetKey(keys.TabModifier.Value)) PressTab();
-            else _rules.ToggleDraw(now);
+            // One whole move at a time. Otherwise quick presses start it, and its sound, again and again.
+            else if (Time.time >= _busyUntil || (_rules.Mode == PdaMode.Hidden ? _poses.Phase == PosePhase.Hidden && !_restoreWeapon : _poses.Phase == PosePhase.Holding))
+            {
+                _rules.ToggleDraw(now);
+                _busyUntil = Time.time + 4.5f; // in case it gets stuck half way
+            }
         }
         if (_screen == null || now.LongAction || !BothHandsReady || _press > 0f) return;
 
@@ -186,7 +207,62 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             && _screen.Tasks.Toggle()) _sounds.Tab();
     }
 
-    private bool BothHandsReady => _rules.Mode == PdaMode.TwoHanded && _poses.Phase == PosePhase.Holding && _rightHand >= 1f;
+    private bool BothHandsReady => _rules.Mode == PdaMode.TwoHanded && _poses.Phase == PosePhase.Holding && _rightHand >= 1f && _vault <= 0f;
+
+    private bool IsOut => _device != null && _poses.Phase != PosePhase.Hidden;
+
+    /// <summary>
+    /// The player asked for an item in the hands. Healing waits until the PDA is on the belt; for everything else the
+    /// PDA starts to go away now instead of when the item is already there. False: not yet.
+    /// </summary>
+    internal bool MayTake(Player player, Item? item, Action start)
+    {
+        if (_startsNow || _player == null || player.Pointer != _player.Pointer || item == null) return true;
+        _waiting = null; // whatever waited, the player wants something else now
+        if (!IsOut || Hands.IsHandgun(item)) return true;
+
+        bool heals = item.TryCast<Meds>() != null || item.TryCast<FoodDrink>() != null;
+        Plugin.Logger.LogInfo($"PDA makes way for {(heals ? "healing or food" : "another item")}");
+        if (_rules.Mode != PdaMode.Hidden) { _rules.Reset(); _hurried = true; }
+        else _poses.PutAway(Hurry);
+        _noRestoreBefore = Time.time + 2f; // the item needs a moment to arrive in the hands
+        if (!heals || !_poses.DeviceVisible) return true;
+        Wait(start, false);
+        return false;
+    }
+
+    /// <summary>A reload is about to start. With the PDA in the left hand it has to go down first. False: not yet.</summary>
+    internal bool MayReload(Player.FirearmController gun, Action start)
+    {
+        if (_startsNow || !IsOut || !_poses.DeviceVisible || _hands == null || !_hands.IsHolding(gun) || _lowered >= 0.9f) return true;
+        Plugin.Logger.LogInfo("PDA goes down for a reload");
+        Hands hands = _hands;
+        Wait(() => { if (hands.IsHolding(gun)) start(); }, _rules.Mode == PdaMode.OneHanded);
+        return false;
+    }
+
+    private void Wait(Action start, bool forLowering)
+    {
+        _waiting = start;
+        _waitsForLowering = forLowering;
+        _waitUntil = Time.time + 1.5f;
+    }
+
+    /// <summary>Starts what was held back, once the hand is free or after a while in any case.</summary>
+    private void StartWaiting()
+    {
+        if (_waiting == null) return;
+        bool free = !IsOut || !_poses.DeviceVisible || (_waitsForLowering && _lowered >= 0.9f);
+        if (!free && Time.time < _waitUntil) return;
+        Action start = _waiting;
+        _waiting = null;
+        if (_waitsForLowering) _lowerUntil = Time.time + 0.3f;
+        else _noRestoreBefore = Time.time + 2f;
+        _startsNow = true;
+        try { start(); }
+        catch (Exception e) { Plugin.Logger.LogError($"Starting the held back action failed: {e}"); }
+        finally { _startsNow = false; }
+    }
 
     /// <summary>The right thumb presses the button; the page changes when it gets there.</summary>
     private void PressTab()
@@ -246,13 +322,14 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         _screen.SetTimes(left, late, clock);
     }
 
-    private void Close()
+    private void Close(bool hurry)
     {
+        float speed = hurry ? Hurry : 1f;
         _restoreWeapon = true;
         _restoreUntil = Time.time + 6f;
         if (_poses.Phase is not (PosePhase.Drawing or PosePhase.Holding)) return;
-        if (_poses.DeviceVisible) _sounds.PutAway(); else _sounds.CancelReach();
-        _poses.PutAway();
+        if (_poses.DeviceVisible) _sounds.PutAway(speed); else _sounds.CancelReach();
+        _poses.PutAway(speed);
     }
 
     private void TakeOut()
@@ -264,7 +341,8 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             BuildDevice();
             _mapShown = false;
             _measured = "";
-            _oneHand = _aim = _rightHand = _lowered = 0f;
+            _oneHand = _aim = _rightHand = _lowered = _vault = 0f;
+            _inRightHand = false;
             _followedView = Quaternion.identity;
             _nextMapTry = _nextReport = _nextStatus = _press = 0f;
             _follow = Vector3.zero;
@@ -402,6 +480,14 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         offset += Vector3.ClampMagnitude(wrist - new Vector3(PdaPoses.AimWristX, PdaPoses.AimWristY, PdaPoses.AimWristZ), 0.2f) * aim;
         float lowered = Mathf.SmoothStep(0f, 1f, _lowered);
         offset.y -= 0.30f * lowered;
+        // Vaulting with both hands on the tablet: the right hand takes it a little aside, the left one is free.
+        float vault = Mathf.SmoothStep(0f, 1f, _vault);
+        offset += new Vector3(0.05f, -0.07f, 0f) * vault;
+        if (_inRightHand != _vault > 0f)
+        {
+            _inRightHand = !_inRightHand;
+            (_inRightHand ? _right : _left).PutInHand(_device!.transform);
+        }
 
         Quaternion view = Quaternion.Slerp(_followedView, eye.rotation, aim);
         Quaternion body = Quaternion.Euler(0f, eye.eulerAngles.y, 0f);
@@ -414,13 +500,15 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
 
         Vector3 elbow = Vector3.Lerp(new Vector3(-0.8f, -1f, -0.1f), new Vector3(-0.6f, -1f, 0.1f), aim);
         elbow = Vector3.Lerp(elbow, new Vector3(-1f, -0.2f, -0.6f), pose.Belt);
-        float leftMiss = _left.Hold(position, rotation, pose.Grip, pose.Weight * (1f - lowered), frame, elbow), rightMiss = 0f;
-        if (_lowered <= 0f) { _missed = Mathf.Max(_missed, leftMiss); _pulled = Mathf.Max(_pulled, _left.Pulled); }
+        float leftMiss = _left.Hold(position, rotation, pose.Grip, pose.Weight * (1f - lowered) * (1f - vault), frame, elbow), rightMiss = 0f;
+        if (_lowered <= 0f && _vault <= 0f) { _missed = Mathf.Max(_missed, leftMiss); _pulled = Mathf.Max(_pulled, _left.Pulled); }
         _screen!.PlaceGlass(eye.right, _contentMoves > 0);
         if (_rightHand > 0f)
         {
             float on = Mathf.SmoothStep(0f, 1f, _rightHand);
-            rightMiss = _right.Hold(_device!.transform.position, _device.transform.rotation, on, on, frame, elbow, _press);
+            Transform held = _device!.transform;
+            // While the right hand carries the tablet, the tablet follows the hand and not the other way round.
+            rightMiss = _right.Hold(_inRightHand ? position : held.position, _inRightHand ? rotation : held.rotation, on, on, frame, elbow, _press);
         }
         else _right.Release();
 

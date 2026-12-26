@@ -94,6 +94,12 @@ internal static class PoseTests
             True(p.DeviceVisible, "still in hand"); Run(p, 0.2f); True(!p.DeviceVisible, "let go");
             Run(p, 0.6f); True(p.Phase == PosePhase.Hidden, "hidden"); Near(0f, p.Current.Weight);
         });
+        test("put away in a hurry is faster, also when it was already on its way", () =>
+        {
+            var p = Holding(); p.PutAway(2f); Run(p, 0.6f); True(!p.DeviceVisible, "let go"); Run(p, 0.35f); True(p.Phase == PosePhase.Hidden, "hidden");
+            var q = Holding(); q.PutAway(); Run(q, 0.4f); q.PutAway(2f); Run(q, 0.4f); True(!q.DeviceVisible, "hurried along");
+            var r = Holding(); r.PutAway(2f); Run(r, 2f); r.Draw(); Run(r, 4f); r.PutAway(); Run(r, 0.6f); True(r.DeviceVisible, "calm again next time");
+        });
         test("draw while drawing or holding does nothing", () =>
         {
             var p = Player(); p.Draw(); Run(p, 1.5f); float x = p.Current.X; p.Draw(); p.Update(0f, false); Near(x, p.Current.X);

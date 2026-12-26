@@ -17,12 +17,20 @@ internal sealed class Hands(Player player)
             HasHandgun: handgun || IsHandgun(carried),
             HoldingHandgun: handgun,
             HoldingOtherItem: held != null && !handgun,
-            ShortAction: player.HandsController?.TryCast<Player.FirearmController>()?.IsInReloadOperation() ?? false,
-            LongAction: player.IsInventoryOpened,
+            ShortAction: (player.HandsController?.TryCast<Player.FirearmController>()?.IsInReloadOperation() ?? false) || (handgun && IsVaulting),
+            LongAction: player.IsInventoryOpened || IsClimbing,
             Alive: true);
     }
 
     public bool AreEmpty => Held() == null;
+
+    /// <summary>Going over something, with the left hand on it.</summary>
+    public bool IsVaulting => player.CurrentStateName == EPlayerState.ClimbOver;
+
+    /// <summary>Pulling oneself up with both hands.</summary>
+    public bool IsClimbing => player.CurrentStateName == EPlayerState.ClimbUp;
+
+    public bool IsHolding(Player.FirearmController gun) => player.HandsController is { } hands && hands.Pointer == gun.Pointer;
 
     /// <summary>Puts away whatever is held and remembers it.</summary>
     public void Empty()
@@ -67,6 +75,6 @@ internal sealed class Hands(Player player)
 
     private Item? Holstered() => player.Equipment.GetSlot(EquipmentSlot.Holster)?.ContainedItem;
 
-    private static bool IsHandgun(Item? item) =>
+    public static bool IsHandgun(Item? item) =>
         item != null && (item.TryCast<Pistol>() != null || item.TryCast<RevolverPistol>() != null);
 }

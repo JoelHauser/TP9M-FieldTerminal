@@ -28,11 +28,11 @@ internal sealed class PdaSounds
         (1.55f, () => Item(Plastic, EInventorySoundType.pickup, 0.8f)),
         (2.10f, () => Own("pda_on")));
 
-    public void PutAway() => Start(
+    public void PutAway(float speed) => Start(
         (0.00f, () => Own("pda_off")),
-        (0.75f, () => Game(GameClips.PutAway, 1f)),
-        (1.22f, () => Item(Pouch, EInventorySoundType.drop, 1f)),
-        (1.55f, () => Item(Cloth, EInventorySoundType.drop, 0.8f)));
+        (0.75f / speed, () => Game(GameClips.PutAway, 1f)),
+        (1.22f / speed, () => Item(Pouch, EInventorySoundType.drop, 1f)),
+        (1.55f / speed, () => Item(Cloth, EInventorySoundType.drop, 0.8f)));
 
     /// <summary>One hand to two hands or back.</summary>
     public void ChangeHands() => Start((0f, () => Item(Plastic, EInventorySoundType.pickup, 0.7f)));
