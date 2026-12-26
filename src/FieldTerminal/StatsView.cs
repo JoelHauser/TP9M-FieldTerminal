@@ -52,7 +52,7 @@ internal sealed class StatsView
         _value = Label(0f, 21f, "", TextAlignmentOptions.Left, 24f, Palette.Bone, 28f);
         _total = Label(0f, 21f, "", TextAlignmentOptions.Right, 24f, Palette.Bone, 28f);
         _gained = Label(0f, 49f, "", TextAlignmentOptions.Left, 12.5f, Palette.Ash);
-        Label(0f, 72f, "Most valuable item", TextAlignmentOptions.Left, 12f, Palette.Ash);
+        Label(0f, 72f, "Most valuable find", TextAlignmentOptions.Left, 12f, Palette.Ash);
         _best = Label(0f, 87f, "", TextAlignmentOptions.Left, 14.5f, Palette.Text, 18f);
         _best.rectTransform.sizeDelta = new Vector2(_wide - 92f, 18f);
         _best.overflowMode = TextOverflowModes.Ellipsis;
@@ -75,7 +75,7 @@ internal sealed class StatsView
         changed |= Put(_value, RaidStats.Number(page.Value) + _rubles) | Put(_total, RaidStats.Number(page.Kills.Count));
         changed |= Put(_gained, $"{RaidStats.Change(page.Gained)} since the raid started");
         _gained.color = page.Gained >= 0.5 ? Palette.Green : page.Gained <= -0.5 ? Palette.Rust : Palette.Ash;
-        changed |= Put(_best, page.BestName.Length > 0 ? page.BestName : "Nothing of value");
+        changed |= Put(_best, page.BestName.Length > 0 ? page.BestName : "Nothing found yet");
         changed |= Put(_bestValue, page.BestValue > 0 ? RaidStats.Number(page.BestValue) + _rubles : "");
 
         float top = 112f, column = (_wide - Between) / 2f;

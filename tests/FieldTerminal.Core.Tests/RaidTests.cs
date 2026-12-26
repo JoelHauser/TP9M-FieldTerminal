@@ -72,6 +72,18 @@ internal static class RaidTests
             Eq((900.0, "gun", 600.0), RaidStats.Worth([new("gun", "gun", 200), new("sight", "gun", 400), new("card", "card", 300)]));
             Eq((0.0, "", 0.0), RaidStats.Worth([])); Eq((0.0, "", 0.0), RaidStats.Worth([new("x", "x", 0)]));
         });
+        test("the most valuable find leaves out what was brought", () =>
+        {
+            Valued gun = new("gun", "gun", 900), sight = new("sight", "gun", 400), rounds = new("r1", "gun", 300, "9x19", 30, true);
+            var brought = new Brought([gun, sight, rounds]);
+            Eq((0.0, "", 0.0), RaidStats.Worth(brought.Found([gun, sight, rounds])));
+            Eq((0.0, "", 0.0), RaidStats.Worth(brought.Found([sight, gun]))); // dropped and picked up again
+            Eq((0.0, "", 0.0), RaidStats.Worth(brought.Found([new("r1", "r1", 100, "9x19", 10, true), new("r2", "r2", 200, "9x19", 20, true)]))); // a split stack
+            Eq((250.0, "card", 250.0), RaidStats.Worth(brought.Found([gun, sight, new("card", "card", 250)])));
+            Eq((250.0, "grip", 250.0), RaidStats.Worth(brought.Found([gun, new("grip", "gun", 250)]))); // found, and put on the brought gun
+            Eq((700.0, "ak", 700.0), RaidStats.Worth(brought.Found([gun, new("ak", "ak", 500), new("stock", "ak", 200)])));
+            Eq((500.0, "r1", 500.0), RaidStats.Worth(brought.Found([new("r1", "r1", 800, "9x19", 80, true)]))); // found rounds joined the brought stack
+        });
         test("numbers on the stats page", () =>
         {
             Eq("1,234,567", RaidStats.Number(1234567.4)); Eq("+0", RaidStats.Change(-0.2)); Eq("-1,500", RaidStats.Change(-1500)); Eq("+20", RaidStats.Change(20));

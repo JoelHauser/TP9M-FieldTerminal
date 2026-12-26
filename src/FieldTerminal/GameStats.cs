@@ -33,6 +33,7 @@ internal sealed class GameStats(Player player)
     private float _health = -1f, _nextHealth;
     private readonly float _start = Time.time;
     private bool _listed;
+    private Brought? _brought;
     private string _best = "";
     private Vector3? _lastPlace;
 
@@ -108,7 +109,7 @@ internal sealed class GameStats(Player player)
             Bodies = (int)_bodies.Read(Sum(PredefinedCounters.BodiesLooted)), Containers = (int)_containers.Read(Sum(PredefinedCounters.LockableContainers)),
             Safes = (int)_safes.Read(Sum(PredefinedCounters.SafeLooted)), Cash = _cash.Read(Sum(PredefinedCounters.MoneyRub)),
             Items = (int)_found.Read(Sum(PredefinedCounters.Weapons, PredefinedCounters.Ammunitions, PredefinedCounters.Mods, PredefinedCounters.ThrowWeapons, PredefinedCounters.SpecialItems,
-                PredefinedCounters.FoodDrinks, PredefinedCounters.Keys, PredefinedCounters.BartItems, PredefinedCounters.MobContainers, PredefinedCounters.Equipments)),
+                PredefinedCounters.FoodDrinks, PredefinedCounters.Keys, PredefinedCounters.BartItems, PredefinedCounters.Equipments)),
             Walked = _walked, Weight = player.Inventory.TotalWeight.Value, Experience = _experience.Read(stats.TotalSessionExperience), Seconds = Time.time - _start,
         };
     }
@@ -152,19 +153,28 @@ internal sealed class GameStats(Player player)
         while (_next < _items.Count)
         {
             Item item = _items[_next++];
-            if (item != null && Price(item) is > 0 and var price) _valued.Add(new Valued(item.Id, Owner(item), price * Math.Max(1, item.StackObjectsCount)));
+            // A secure container is never lost and never loot. What lies in it is in this list by itself.
+            if (item != null && item.TryCast<MobContainer>() == null)
+            {
+                int amount = Math.Max(1, item.StackObjectsCount);
+                _valued.Add(new Valued(item.Id, Owner(item), Price(item) * amount, item.StringTemplateId, amount, item.StackMaxSize > 1));
+            }
             if (_watch.Elapsed.TotalMilliseconds > MostMilliseconds) return;
         }
 
-        (_value, string best, _bestValue) = RaidStats.Worth(_valued);
+        _brought ??= new Brought(_valued);
+        _value = RaidStats.Worth(_valued).Total;
+        (_, string best, _bestValue) = RaidStats.Worth(_brought.Found(_valued));
+        string before = _best;
         _best = "";
         for (int i = 0; i < _items.Count && best.Length > 0; i++)
             if (_items[i]?.Id == best) { _best = TaskPage.Plain(Text(_items[i].Name)); break; }
         if (_startValue == null)
         {
             _startValue = _value;
-            Plugin.Logger.LogInfo($"Carried at the start: {_items.Count} items, worth {_value:F0}, most valuable {_best} {_bestValue:F0}");
+            Plugin.Logger.LogInfo($"Carried at the start: {_items.Count} items, worth {_value:F0}");
         }
+        if (_best != before && _best.Length > 0) Plugin.Logger.LogInfo($"Most valuable find: {_best} {_bestValue:F0}");
         _items = null;
         _nextItems = Time.time + 2f;
         _nextCount = 0f;

@@ -12,13 +12,42 @@ public enum KillKind { Scav, Pmc, Boss, Sniper, Guard, Raider, Rogue, Cultist, O
 public sealed record Kill(KillKind Kind, string Name, string Weapon, float Metres, bool Head);
 
 /// <param name="Owner">The item this one is attached to or loaded in, or its own id.</param>
-public readonly record struct Valued(string Id, string Owner, double Price);
+/// <param name="Price">Of the whole stack.</param>
+/// <param name="Stacks">Money and ammo: these get split and merged, so they are told apart by their number and not by their id.</param>
+public readonly record struct Valued(string Id, string Owner, double Price, string Template = "", int Amount = 1, bool Stacks = false);
+
+/// <summary>What the player had when the raid started, to tell it from what was found.</summary>
+public sealed class Brought
+{
+    private readonly HashSet<string> _ids = [];
+    private readonly Dictionary<string, int> _amounts = [];
+
+    public Brought(IEnumerable<Valued> items)
+    {
+        foreach (Valued item in items)
+            if (item.Stacks) _amounts[item.Template] = _amounts.GetValueOrDefault(item.Template) + item.Amount;
+            else _ids.Add(item.Id);
+    }
+
+    public List<Valued> Found(IReadOnlyCollection<Valued> now)
+    {
+        // Something found and put on a brought weapon counts by itself.
+        List<Valued> found = now.Where(i => !i.Stacks && !_ids.Contains(i.Id)).Select(i => _ids.Contains(i.Owner) ? i with { Owner = i.Id } : i).ToList();
+        foreach (var stacks in now.Where(i => i.Stacks && i.Amount > 0).GroupBy(i => i.Template))
+        {
+            int amount = stacks.Sum(i => i.Amount), more = amount - _amounts.GetValueOrDefault(stacks.Key);
+            if (more > 0) found.Add(new Valued(stacks.First().Id, stacks.First().Id, stacks.Sum(i => i.Price) / amount * more, stacks.Key, more, true));
+        }
+        return found;
+    }
+}
 
 /// <summary>Everything on the stats page.</summary>
 public sealed record StatsPage
 {
     public double Value { get; init; }
     public double Gained { get; init; }
+    /// <summary>The most valuable thing found in this raid.</summary>
     public string BestName { get; init; } = "";
     public double BestValue { get; init; }
     public IReadOnlyList<Kill> Kills { get; init; } = [];
