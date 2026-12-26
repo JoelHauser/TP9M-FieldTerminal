@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace FieldTerminal;
 
-[BepInPlugin(Id, "TP-9M Field Terminal (PDA)", "0.8.2")]
+[BepInPlugin(Id, "TP-9M Field Terminal (PDA)", "0.8.3")]
 [BepInDependency(DynamicMapsId, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BasePlugin
 {
@@ -44,6 +44,8 @@ internal sealed class Settings(ConfigFile c)
     public readonly ConfigEntry<KeyCode> Left = c.Bind("Keys", "Show map", KeyCode.LeftArrow, "Needs both hands on the PDA.");
     public readonly ConfigEntry<KeyCode> Right = c.Bind("Keys", "Show tasks", KeyCode.RightArrow, "Needs both hands on the PDA.");
     public readonly ConfigEntry<KeyCode> Select = c.Bind("Keys", "Unfold task", KeyCode.Return, "Shows or hides the description and progress of the picked task.");
+    public readonly ConfigEntry<float> Brightness = c.Bind("Screen", "PDA screen brightness", 1f,
+        new ConfigDescription("Takes effect the next time the PDA is taken out.", new AcceptableValueRange<float>(0.4f, 3f)));
     public readonly ConfigEntry<float> Volume = c.Bind("Sound", "PDA volume", 1f,
         new ConfigDescription("Volume of the PDA and pouch sounds. 0 is off.", new AcceptableValueRange<float>(0f, 1f)));
 }

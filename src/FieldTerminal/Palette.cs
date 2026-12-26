@@ -8,8 +8,14 @@ internal static class Palette
     public static Color Ink, Panel, Raised, Line, Edge, Bone, Text, Soft, Ash, Brass, Green, Rust;
 
     // How bright a colour has to be set to be seen as intended: the game's own picture effects lift the dark ones.
-    // Measured in a raid screenshot of 0.8.0.
-    private static readonly (float Seen, float Set)[] Curve = [(0f, 0f), (0.105f, 0.067f), (0.24f, 0.106f), (0.34f, 0.153f), (0.95f, 0.796f), (1f, 1f)];
+    // Measured in raid screenshots of 0.8.0 and 0.8.2.
+    private static readonly (float Seen, float Set)[] Curve = [(0f, 0f), (0.105f, 0.067f), (0.24f, 0.106f), (0.34f, 0.153f), (0.60f, 0.31f), (0.80f, 0.47f), (0.92f, 0.63f), (1f, 0.80f)];
+
+    /// <summary>
+    /// The part of its light the screen keeps. The game shows light about five times brighter than it is, which turned
+    /// the light half of every picture white. With this, pictures look the way they were drawn.
+    /// </summary>
+    public const float Dim = 0.235f;
 
     static Palette() => Use(false);
 
@@ -26,7 +32,8 @@ internal static class Palette
         {
             var c = new Color((rgb >> 16) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
             float light = c.maxColorComponent, tamed = Tame(light) / light;
-            c = new Color(c.r * tamed, c.g * tamed, c.b * tamed);
+            c = new Color(c.r * tamed, c.g * tamed, c.b * tamed).linear;
+            c = new Color(Mathf.Min(c.r / Dim, 1f), Mathf.Min(c.g / Dim, 1f), Mathf.Min(c.b / Dim, 1f)).gamma; // the dimming comes on top
             return convert ? c.linear : c;
         }
         Ink = At(0x0F1110);

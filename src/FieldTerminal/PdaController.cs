@@ -47,6 +47,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     private float _eyeMoved, _turn, _sprint, _clear;
     private Vector3 _gunMiddle, _sway, _swaySpeed; // the running motion of the gun arm, and the tablet's share of it
     private float _pulled, _missed, _swayMost;
+    private readonly StrideSway _stride = new();
     private readonly GunClearance _clearance = new();
 
     private void Awake()
@@ -269,6 +270,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             _follow = Vector3.zero;
             _gunMiddle = RestWrist;
             _sway = _swaySpeed = Vector3.zero;
+            _stride.Reset();
             _turn = _sprint = _clear = 0f;
             _clearance.Reset();
             _screen!.ShowTasks(_showTasks);
@@ -386,8 +388,15 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         _gunMiddle = Vector3.Lerp(_gunMiddle, wrist, 1f - Mathf.Exp(-1.8f * dt));
         Vector3 pump = Vector3.ClampMagnitude((wrist - _gunMiddle) * 0.22f, 0.022f) * (run * one * (1f - aim));
         _sway = Vector3.SmoothDamp(_sway, pump, ref _swaySpeed, 0.11f, 1f, Mathf.Max(dt, 0.0001f));
-        _swayMost = Mathf.Max(_swayMost, _sway.magnitude);
-        offset += _sway;
+        // With both hands on the tablet there is no gun arm to follow, so it sways with the steps.
+        Vector3 velocity = _player.Velocity;
+        float walk = Mathf.Clamp01(new Vector2(velocity.x, velocity.z).magnitude / 3.5f) * 0.4f;
+        float effort = _poses.Phase == PosePhase.Holding && _oneHand <= 0f ? Mathf.Max(run, walk) : 0f;
+        Vector3 other = Quaternion.Inverse(eye.rotation) * (_left.Palm.position - eye.position) / scale;
+        _stride.Update(effort, wrist.z - other.z, dt);
+        Vector3 sway = _sway + new Vector3(_stride.X, _stride.Y, 0f);
+        _swayMost = Mathf.Max(_swayMost, sway.magnitude);
+        offset += sway;
 
         // Crossed arms: the PDA goes where the gun hand really is, so the wrists stay together.
         offset += Vector3.ClampMagnitude(wrist - new Vector3(PdaPoses.AimWristX, PdaPoses.AimWristY, PdaPoses.AimWristZ), 0.2f) * aim;
@@ -401,7 +410,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         // The tablet gives a little under the thumb.
         float push = _press is > 0.4f and < 0.8f ? Mathf.Sin((_press - 0.4f) / 0.4f * Mathf.PI) : 0f;
         position += frame * new Vector3(0f, 0f, 0.003f * push);
-        Quaternion rotation = frame * swung * Quaternion.Euler(pose.Pitch - _sway.y * 130f, pose.Yaw + 1.6f * push + _sway.x * 90f, pose.Roll - _sway.x * 130f);
+        Quaternion rotation = frame * swung * Quaternion.Euler(pose.Pitch - sway.y * 130f, pose.Yaw + 1.6f * push + sway.x * 90f, pose.Roll - sway.x * 130f);
 
         Vector3 elbow = Vector3.Lerp(new Vector3(-0.8f, -1f, -0.1f), new Vector3(-0.6f, -1f, 0.1f), aim);
         elbow = Vector3.Lerp(elbow, new Vector3(-1f, -0.2f, -0.6f), pose.Belt);

@@ -96,6 +96,9 @@ internal sealed class PdaScreen
         Text(canvasRect, width - 84f, 0f, 36f, BarHeight, 13f, Palette.Ash, TextAlignmentOptions.Right, "Time");
         _clock = Text(canvasRect, width - 44f, 0f, 40f, BarHeight, 13.5f, Palette.Text, TextAlignmentOptions.Left);
         _foot = new ScreenFoot(this, canvasRect, height - FootHeight, width, FootHeight);
+        camera.backgroundColor = Palette.Ink;
+        // Lies over everything, so the map and the trader pictures keep their details. See Palette.Dim.
+        Box(canvasRect, 0f, 0f, width, height, new Color(0f, 0f, 0f, 1f - Mathf.Clamp01(Palette.Dim * Plugin.Settings.Brightness.Value)));
         ShowTasks(false);
 
         Shader? shader = Shader.Find("Unlit/Texture") ?? Shader.Find("UI/Default");

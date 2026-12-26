@@ -124,6 +124,24 @@ Test("a gun out of view, below the tablet or too far across is handled", () =>
     Eq(-0.05f, c.Shift([(-0.9f, -0.18f, 0.34f)], -0.155f, -0.185f, 0.34f, 0f));
 });
 
+Test("the running sway is there, never jumps, and stops when standing", () =>
+{
+    var s = new StrideSway();
+    float dt = 0.01f, x = 0f, y = 0f, most = 0f, fastest = 0f;
+    for (int i = 0; i < 1500; i++)
+    {
+        // Arms that jerk: the game's own arms move in steps like this.
+        float arms = 0.2f * MathF.Sign(MathF.Sin(i * dt * 2f * MathF.PI * 1.25f));
+        s.Update(i < 1000 ? 1f : 0f, arms, i % 50 == 0 ? 0.03f : dt);
+        fastest = Math.Max(fastest, MathF.Sqrt((s.X - x) * (s.X - x) + (s.Y - y) * (s.Y - y)));
+        (x, y) = (s.X, s.Y);
+        if (i is > 300 and < 1000) most = Math.Max(most, Math.Abs(x));
+    }
+    if (most < 0.011f) throw new Exception($"hardly moves: {most}");
+    if (fastest > 0.006f) throw new Exception($"jumps by {fastest}");
+    if (Math.Abs(x) + Math.Abs(y) > 0.0005f) throw new Exception("still moves while standing");
+});
+
 // --- Picking tasks --------------------------------------------------------------------------------
 
 TaskCursor Cursor(params float[] heights)
