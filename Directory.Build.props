@@ -2,6 +2,7 @@
   <!-- The built files name the sources by neutral paths, not by where they lie on the disk. -->
   <PropertyGroup>
     <Version>0.9.2</Version>
+    <EnableSourceLink>false</EnableSourceLink>
     <DebugType>embedded</DebugType>
     <PathMap>$(MSBuildThisFileDirectory)=/FieldTerminal/</PathMap>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
