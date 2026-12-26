@@ -62,6 +62,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     // Going down: first the hand takes the tablet out of view, then it is free. Coming up is the same backwards.
     // Otherwise the tablet travels to the gun with the hand, and appears next to it afterwards.
     private const float OutOfView = 0.55f;
+    private float _side; // 1: goes to the belt on its own side of the gun
     private float _gunCalm, _gunReady; // the tablet only follows the gun once the gun has come to rest
 
     private void Awake()
@@ -154,7 +155,11 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         if (_poses.Phase == PosePhase.Hidden) { Remove(); return; }
 
         bool holding = _poses.Phase == PosePhase.Holding, one = mode == PdaMode.OneHanded;
-        _oneHand = Mathf.MoveTowards(_oneHand, one && (holding || _poses.Phase == PosePhase.Drawing) ? 1f : 0f, dt / (mode == PdaMode.Hidden ? 0.35f : 0.55f));
+        // On the way to the belt the tablet stays on the side where it was.
+        if (mode != PdaMode.Hidden) _oneHand = Mathf.MoveTowards(_oneHand, one ? 1f : 0f, dt / 0.55f);
+        if (holding && _poses.Current.Belt <= 0f) _side = 1f; // both ways start at the same place, so this shows nothing
+        else if (_poses.Phase == PosePhase.PuttingAway) _side = Mathf.MoveTowards(_side, 1f, dt / 0.25f);
+        else if (_poses.Phase == PosePhase.Drawing) _side = Mathf.MoveTowards(_side, 0f, dt / 0.25f);
         _aim = Mathf.MoveTowards(_aim, one && holding && _player!.ProceduralWeaponAnimation.IsAiming ? 1f : 0f, dt / 0.40f);
         bool join = mode == PdaMode.TwoHanded && _hands.AreEmpty && _poses.Phase != PosePhase.PuttingAway && _poses.DeviceVisible && _poses.Current.Belt < 0.7f;
         _rightHand = Mathf.MoveTowards(_rightHand, join ? 1f : 0f, dt / (join ? 0.50f : 0.25f));
@@ -352,7 +357,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             BuildDevice();
             _mapShown = false;
             _measured = "";
-            _oneHand = _aim = _rightHand = _lowered = _vault = 0f;
+            _oneHand = _aim = _rightHand = _lowered = _vault = _side = 0f;
             _inRightHand = false;
             _gunCalm = _gunReady = 0f;
             if (_rules.Mode == PdaMode.OneHanded) _oneHand = 1f; // straight from the belt to the side, not past the gun
@@ -425,8 +430,10 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         if (camera == null) return;
         Transform eye = _eye = camera.transform;
         _eyeWhenPosed = eye.position;
-        float one = Mathf.SmoothStep(0f, 1f, _oneHand) * (1f - _poses.Current.Belt), aim = Mathf.SmoothStep(0f, 1f, _aim);
-        Pose pose = Pose.Lerp(_poses.Current, Pose.Lerp(PdaPoses.OneHand, PdaPoses.Aim, aim) with { Weight = _poses.Current.Weight }, one);
+        float beside = Mathf.SmoothStep(0f, 1f, _oneHand), one = beside * (1f - _poses.Current.Belt), aim = Mathf.SmoothStep(0f, 1f, _aim);
+        Pose now = _poses.Current, place = Pose.Lerp(PdaPoses.OneHand, PdaPoses.Aim, aim);
+        Pose pose = Pose.Lerp(Pose.Lerp(now, place with { Weight = now.Weight }, one),
+            Pose.Lerp(now, SidePath.At(now, PdaPoses.Hold, PdaPoses.Belt, place), beside), _side);
         aim *= one;
 
         // Everything is in the size of the game's arms, which are smaller than real ones.
@@ -451,8 +458,8 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         }
 
         // While the gun is drawn or reloaded it swings all over the view, and the tablet must not swing along.
-        bool beside = _oneHand >= 1f && _lowered <= 0f && _poses.Phase == PosePhase.Holding;
-        if (!beside) _gunCalm = 0f;
+        bool rests = _oneHand >= 1f && _lowered <= 0f && _poses.Phase == PosePhase.Holding;
+        if (!rests) _gunCalm = 0f;
         else if (_gunCalm < 0.25f) _gunCalm = Vector3.Distance(wrist, RestWrist) < 0.06f ? _gunCalm + dt : 0f;
         _gunReady = Mathf.MoveTowards(_gunReady, _gunCalm >= 0.25f ? 1f : 0f, dt / 0.30f);
 

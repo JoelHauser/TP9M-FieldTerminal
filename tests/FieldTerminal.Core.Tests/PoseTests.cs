@@ -105,6 +105,22 @@ internal static class PoseTests
             var p = Player(); p.Draw(); Run(p, 1.5f); float x = p.Current.X; p.Draw(); p.Update(0f, false); Near(x, p.Current.X);
             var h = Holding(); h.Draw(); True(h.Phase == PosePhase.Holding, "holding");
         });
+        test("one-handed, it goes to the belt without coming nearer to the gun", () =>
+        {
+            Pose P(float x, float y, float z) => At(x) with { Y = y, Z = z };
+            Pose hold = P(0f, -0.085f, 0.265f), raise = P(-0.012f, -0.155f, 0.272f), join = P(-0.05f, -0.29f, 0.27f), belt = P(-0.09f, -0.47f, 0.2f), side = P(-0.085f, -0.14f, 0.34f);
+            var way = new PoseTimeline([new(0f, hold, Ease.Linear), new(0.4f, raise, Ease.Flow), new(0.8f, join, Ease.Flow), new(1.25f, belt, Ease.Flow)]);
+            Pose last = SidePath.At(way.Sample(0f), hold, belt, side);
+            Near(side.X, last.X); Near(side.Y, last.Y); Near(side.Z, last.Z);
+            for (float t = 0.01f; t <= 1.25f; t += 0.01f)
+            {
+                Pose p = SidePath.At(way.Sample(t), hold, belt, side);
+                True(p.X <= side.X + 0.001f, $"not to the right at {t}"); True(p.Y <= last.Y + 0.0001f, $"only down at {t}");
+                True(last.Y - p.Y < 0.012f, $"no jump at {t}");
+                last = p;
+            }
+            Near(belt.X, last.X, 0.002f); Near(belt.Y, last.Y, 0.002f); Near(belt.Z, last.Z, 0.002f);
+        });
         test("put away while hidden does nothing", () => { var p = Player(); p.PutAway(); True(p.Phase == PosePhase.Hidden, "hidden"); });
         test("no jump when interrupted", () =>
         {
