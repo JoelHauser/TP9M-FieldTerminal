@@ -11,7 +11,7 @@ one-handed mode they can still shoot back.
 ## Decided by the author
 
 - First release has everything, including one-handed hipfire and ADS.
-- An original game-style PDA: rugged military handheld with an armored case and tall screen. The reference
+- An original PDA in the style of the game: rugged military handheld with an armored case and tall screen. The reference
   pictures are only loose references for the idea and how it is held, not a device to copy.
 - Ronin (the local Qwen worker) helps with some of the tasks.
 - Tasks tab: active tasks for the current map only, with objectives and progress.

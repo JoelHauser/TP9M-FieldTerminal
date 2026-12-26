@@ -4,9 +4,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>FieldTerminal</AssemblyName>
-    <Version>0.8.3</Version>
+    <Version>0.8.4</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <OutputPath>bin\$(Configuration)\FieldTerminal\</OutputPath>
+    <OutputPath>bin\$(Configuration)\TP9M-FieldTerminal\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <!-- Game folder. Override with: dotnet build -c Release -p:GameDir="E:\SPT" -->
     <GameDir Condition="'$(GameDir)' == ''">D:\Games\SPT</GameDir>
