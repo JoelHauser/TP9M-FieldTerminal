@@ -70,11 +70,11 @@ internal sealed class GameTasks
     }
 
     /// <summary>The game gives back the id when a text does not exist.</summary>
-    private static string Known(string? text, string id) =>
+    internal static string Known(string? text, string id) =>
         string.IsNullOrWhiteSpace(text) || text.StartsWith(id, StringComparison.Ordinal) ? "" : text;
 
     /// <summary>The story chapters are finished by finishing other, nameless tasks.</summary>
-    private static List<string>? Stages(Quest quest)
+    internal static List<string>? Stages(Quest quest)
     {
         ConditionsDict all = quest.Conditions;
         if (all == null || !all.ContainsKey(EQuestStatus.AvailableForFinish)) return null;

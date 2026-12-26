@@ -1,0 +1,118 @@
+using System.Diagnostics;
+using EFT;
+using EFT.Achievements;
+using EFT.Quests;
+using FieldTerminal.Core;
+using UnityEngine;
+
+namespace FieldTerminal;
+
+/// <summary>
+/// Notices what is finished during a raid. It runs from the start of the raid, also while the PDA is on the belt,
+/// and only for a moment each frame.
+/// </summary>
+internal sealed class RaidWatch(Player player)
+{
+    private const double MostMilliseconds = 0.3;
+
+    private readonly HashSet<string> _followed = [];
+    private readonly Dictionary<string, string> _chapters = []; // nameless stages of the story, and the task they belong to
+    private readonly Stopwatch _watch = new();
+    private readonly float _start = Time.time;
+    private int _quest, _achievement;
+    private float _pauseUntil;
+    private bool _reportedError;
+
+    public RaidNotices Notices { get; } = new();
+    public float Seconds => Time.time - _start;
+
+    public void Step()
+    {
+        if (Time.time < _pauseUntil) return;
+        if (!Try(LookAround)) _pauseUntil = Time.time + 5f;
+    }
+
+    private void LookAround()
+    {
+        _watch.Restart();
+        QuestBook? quests = player.QuestController?.Quests;
+        while (quests != null && _quest < quests.Count)
+        {
+            int i = _quest++;
+            Try(() => Look(quests[i]));
+            if (_watch.Elapsed.TotalMilliseconds > MostMilliseconds) return;
+        }
+        AchievementsBook? book = player.AchievementsController?.AchievementsBook;
+        while (book != null && _achievement < book.Count)
+        {
+            int i = _achievement++;
+            Try(() => Look(book[i]));
+            if (_watch.Elapsed.TotalMilliseconds > MostMilliseconds) return;
+        }
+        if (quests == null) return; // the game is not ready yet, so nothing has really been looked at
+        if (!Notices.Started) Plugin.Logger.LogInfo($"Watching {_followed.Count} tasks and {_achievement} achievements in this raid");
+        Notices.EndFirstLook();
+        _quest = _achievement = 0;
+        _pauseUntil = Time.time + 1f;
+    }
+
+    private void Look(Quest quest)
+    {
+        if (quest == null) return;
+        bool active = quest.QuestStatus is EQuestStatus.Started or EQuestStatus.AvailableForFinish;
+        // A task can be finished for good in the raid, together with its last objective.
+        if (!active && !(quest.QuestStatus == EQuestStatus.Success && _followed.Contains(quest.Id))) return;
+        _followed.Add(quest.Id);
+
+        string name = GameTasks.Known(quest.Name, quest.Id);
+        if (name.Length > 0 && GameTasks.Stages(quest) is { } stages)
+            foreach (string stage in stages) _chapters[stage] = name;
+
+        ConditionsDict all = quest.Conditions;
+        if (all == null || !all.ContainsKey(EQuestStatus.AvailableForFinish)) return;
+        ConditionCollection conditions = all[EQuestStatus.AvailableForFinish];
+        for (int i = 0; i < conditions.Count; i++)
+        {
+            Condition c = conditions[i];
+            // "Complete this stage" comes together with the last objective of that stage, which says more.
+            if (c == null || !c.FirstLevel || c.TryCast<ConditionQuest>() != null) continue;
+            string id = c.id.ToString();
+            if (!Notices.IsNews($"{quest.Id} {id}", quest.IsConditionDone(c))) continue;
+            string text = TaskPage.Plain(GameTasks.Known(c.FormattedDescription, id));
+            if (text.Length == 0) continue; // no text in any language: not meant to be seen
+            string title = name.Length > 0 ? name : _chapters.GetValueOrDefault(quest.Id, "Task");
+            Add(new Notice(NoticeKind.Subtask, id, TaskPage.Plain(title), text, quest.Template?.TraderId ?? "", Seconds));
+        }
+    }
+
+    private void Look(Achievement achievement)
+    {
+        if (achievement?.Template is not { } template) return;
+        string id = template.Id;
+        if (!Notices.IsNews(id, achievement.QuestStatus == EQuestStatus.Success, newMeansDone: true)) return;
+        AchievementPictures.Ask(id, achievement);
+        Add(new Notice(NoticeKind.Achievement, id, TaskPage.Plain(GameTasks.Known(template.Title, id)),
+            TaskPage.Plain(GameTasks.Known(template.Description, id)), id, Seconds));
+    }
+
+    private void Add(Notice notice)
+    {
+        Notices.Add(notice);
+        Plugin.Logger.LogInfo($"Finished: {notice.Kind}, {notice.Title}: {notice.Text}");
+    }
+
+    private bool Try(Action look)
+    {
+        try
+        {
+            look();
+            return true;
+        }
+        catch (Exception e)
+        {
+            if (!_reportedError) Plugin.Logger.LogWarning($"A task or achievement could not be watched: {e}");
+            _reportedError = true;
+            return false;
+        }
+    }
+}

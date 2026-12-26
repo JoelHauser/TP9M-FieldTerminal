@@ -318,6 +318,7 @@ Test("death closes the PDA", () => { var m = OneHanded(); m.Tick(gun with { Aliv
 Test("reset clears everything", () => { var m = OneHanded(); m.Reset(); Eq(PdaMode.Hidden, m.Mode); Eq("", m.Message); Eq(false, m.Visible); });
 
 PoseTests.Run(Test);
+RaidTests.Run(Test);
 
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

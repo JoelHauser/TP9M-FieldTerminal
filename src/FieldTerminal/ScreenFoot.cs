@@ -1,3 +1,4 @@
+using FieldTerminal.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -33,18 +34,18 @@ internal sealed class ScreenFoot
             _zoom[i] = PdaScreen.Box(_root, width - 7f - (Steps - i) * 9f + 2f, height / 2f - 2.5f, 7f, 5f, Palette.Line);
     }
 
-    public void Show(string message, bool twoHands, bool tasksTab, string place, TaskListView tasks, float? zoom)
+    public void Show(string message, bool twoHands, PdaPage page, string place, TaskListView tasks, NoticeListView notices, float? zoom)
     {
         int lit = zoom is { } level ? 1 + Mathf.RoundToInt(level * (Steps - 1)) : 0;
-        string state = $"{message}|{twoHands}|{tasksTab}|{place}|{tasks.Here}|{tasks.Count}|{tasks.Index}|{tasks.IsOpen}|{lit}";
+        string state = $"{message}|{twoHands}|{page}|{place}|{notices.CanScroll}|{tasks.Here}|{tasks.Count}|{tasks.Index}|{tasks.IsOpen}|{lit}";
         if (state == _shown) return;
         _shown = state;
 
-        bool alone = message.Length > 0, map = !tasksTab && !alone;
+        bool alone = message.Length > 0, map = page == PdaPage.Map && !alone;
         PdaScreen.Set(_place, alone ? message : map ? place : "");
         _place.color = alone ? Palette.Rust : Palette.Text;
         PdaScreen.Set(_here, map && tasks.Here > 0 ? tasks.Here == 1 ? "1 task here" : $"{tasks.Here} tasks here" : "");
-        PdaScreen.Set(_position, tasksTab && !alone && tasks.Count > 0 ? $"{tasks.Index + 1} of {tasks.Count}" : "");
+        PdaScreen.Set(_position, page == PdaPage.Tasks && !alone && tasks.Count > 0 ? $"{tasks.Index + 1} of {tasks.Count}" : "");
         for (int i = 0; i < Steps; i++)
         {
             _zoom[i].enabled = map && lit > 0;
@@ -60,20 +61,17 @@ internal sealed class ScreenFoot
         var hints = new List<(string, string)>();
         if (alone) { }
         else if (!twoHands) hints.Add(($"{Name(keys.HandsModifier.Value)} + {Name(keys.Key.Value)}", "Two hands"));
-        else if (tasksTab)
-        {
-            if (tasks.Count > 0)
-            {
-                hints.Add((Name(keys.Up.Value), ""));
-                hints.Add((Name(keys.Down.Value), "Pick"));
-                hints.Add((Name(keys.Select.Value), tasks.IsOpen ? "Close" : "Open"));
-            }
-            hints.Add((Name(keys.Left.Value), "Map"));
-        }
         else
         {
-            if (lit > 0) hints.Add(("Wheel", "Zoom"));
-            hints.Add((Name(keys.Right.Value), "Tasks"));
+            if (page == PdaPage.Tasks ? tasks.Count > 0 : page == PdaPage.Notices && notices.CanScroll)
+            {
+                hints.Add((Name(keys.Up.Value), ""));
+                hints.Add((Name(keys.Down.Value), page == PdaPage.Tasks ? "Pick" : "Scroll"));
+            }
+            if (page == PdaPage.Tasks && tasks.Count > 0) hints.Add((Name(keys.Select.Value), tasks.IsOpen ? "Close" : "Open"));
+            if (map && lit > 0) hints.Add(("Wheel", "Zoom"));
+            if (PdaPages.Beside(page, -1) != page) hints.Add((Name(keys.Left.Value), PdaPages.Beside(page, 1) != page ? "" : "Tab"));
+            if (PdaPages.Beside(page, 1) != page) hints.Add((Name(keys.Right.Value), "Tab"));
         }
 
         while (_hints.Count < hints.Count) _hints.Add(New());

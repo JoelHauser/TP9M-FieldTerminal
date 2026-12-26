@@ -1,3 +1,4 @@
+using FieldTerminal.Core;
 using Il2CppInterop.Runtime;
 using TMPro;
 using UnityEngine;
@@ -21,17 +22,21 @@ internal sealed class PdaScreen
     private bool _reported;
 
     private readonly TMP_FontAsset? _font;
-    private readonly GameObject _tasksPanel;
-    private readonly TextMeshProUGUI _mapTab, _tasksTab, _raid, _clock, _raidName, _notice;
-    private readonly Image _mapFill, _tasksFill;
+    private readonly GameObject?[] _panels = new GameObject?[PdaPages.Count]; // the map has none
+    private readonly TextMeshProUGUI[] _tabs = new TextMeshProUGUI[PdaPages.Count];
+    private readonly Image[] _fills = new Image[PdaPages.Count];
+    private readonly Image _unread;
+    private readonly TextMeshProUGUI _raid, _clock, _raidName, _notice;
     private readonly ScreenFoot _foot;
-    private bool _showsTasks;
+    private PdaPage _page;
 
-    private const float MapTab = 52f, TasksTab = 80f;
+    private static readonly (string Name, float Width)[] Tabs = [("Map", 42f), ("Tasks", 68f), ("Notifications", 106f), ("Stats", 48f)];
 
     public RectTransform Host { get; }
 
     public TaskListView Tasks { get; }
+    public NoticeListView Notices { get; }
+    public StatsView Stats { get; }
 
     /// <param name="front">How far the glass is in front of the tablet's middle.</param>
     public PdaScreen(Transform device, float front)
@@ -79,18 +84,30 @@ internal sealed class PdaScreen
         Host.anchoredPosition = new Vector2(0f, (FootHeight - BarHeight) / 2f);
         hostObject.AddComponent<RectMask2D>();
 
-        // The tasks page covers the map instead of replacing it, so Dynamic Maps keeps following the player.
-        RectTransform panel = Box(canvasRect, 0f, BarHeight, width, viewHeight, Palette.Ink).rectTransform;
-        _tasksPanel = panel.gameObject;
-        _tasksPanel.AddComponent<RectMask2D>();
-        Tasks = new TaskListView(this, panel, width, viewHeight);
+        // The other pages cover the map instead of replacing it, so Dynamic Maps keeps following the player.
+        RectTransform Panel(PdaPage page)
+        {
+            RectTransform panel = Box(canvasRect, 0f, BarHeight, width, viewHeight, Palette.Ink).rectTransform;
+            _panels[(int)page] = panel.gameObject;
+            panel.gameObject.AddComponent<RectMask2D>();
+            return panel;
+        }
+        Tasks = new TaskListView(this, Panel(PdaPage.Tasks), width, viewHeight);
+        Notices = new NoticeListView(this, Panel(PdaPage.Notices), width, viewHeight);
+        Stats = new StatsView(this, Panel(PdaPage.Stats), width, viewHeight);
 
         Box(canvasRect, 0f, 0f, width, BarHeight, Palette.Panel);
         Box(canvasRect, 0f, BarHeight - 0.8f, width, 0.8f, Palette.Line);
-        _mapFill = Box(canvasRect, 0f, 0f, MapTab, BarHeight, Palette.Bone);
-        _tasksFill = Box(canvasRect, MapTab, 0f, TasksTab, BarHeight, Palette.Bone);
-        _mapTab = Text(canvasRect, 0f, 0f, MapTab, BarHeight, 14f, Palette.Ink, TextAlignmentOptions.Center, "Map");
-        _tasksTab = Text(canvasRect, MapTab, 0f, TasksTab, BarHeight, 14f, Palette.Ash, TextAlignmentOptions.Center, "Tasks");
+        float x = 0f;
+        for (int i = 0; i < Tabs.Length; i++)
+        {
+            (string name, float wide) = Tabs[i];
+            _fills[i] = Box(canvasRect, x, 0f, wide, BarHeight, Palette.Bone);
+            _tabs[i] = Text(canvasRect, x, 0f, wide, BarHeight, 13.5f, Palette.Ash, TextAlignmentOptions.Center, name);
+            x += wide;
+        }
+        _unread = Box(canvasRect, Tabs[0].Width + Tabs[1].Width + Tabs[2].Width - 7f, 5f, 4.5f, 4.5f, Palette.Brass);
+        _unread.enabled = false;
         _raidName = Text(canvasRect, width - 175f, 0f, 45f, BarHeight, 13f, Palette.Ash, TextAlignmentOptions.Right, "Raid");
         _raid = Text(canvasRect, width - 126f, 0f, 50f, BarHeight, 13.5f, Palette.Text, TextAlignmentOptions.Left);
         Text(canvasRect, width - 84f, 0f, 36f, BarHeight, 13f, Palette.Ash, TextAlignmentOptions.Right, "Time");
@@ -99,7 +116,7 @@ internal sealed class PdaScreen
         camera.backgroundColor = Palette.Ink;
         // Lies over everything, so the map and the trader pictures keep their details. See Palette.Dim.
         Box(canvasRect, 0f, 0f, width, height, new Color(0f, 0f, 0f, 1f - Mathf.Clamp01(Palette.Light * Plugin.Settings.Brightness.Value)));
-        ShowTasks(false);
+        Show(PdaPage.Map);
 
         Shader? shader = Shader.Find("Unlit/Texture") ?? Shader.Find("UI/Default");
         if (shader == null) throw new InvalidOperationException("No shader found for the PDA screen");
@@ -138,21 +155,33 @@ internal sealed class PdaScreen
         hidden.position = _glass[_shownGlass].position + right * 3f;
     }
 
-    public void ShowTasks(bool tasks)
+    public void Show(PdaPage page)
     {
-        _showsTasks = tasks;
-        _tasksPanel.SetActive(tasks);
-        _mapTab.color = tasks ? Palette.Ash : Palette.Ink;
-        _tasksTab.color = tasks ? Palette.Ink : Palette.Ash;
-        _mapFill.enabled = !tasks;
-        _tasksFill.enabled = tasks;
+        _page = page;
+        for (int i = 0; i < PdaPages.Count; i++)
+        {
+            bool shown = i == (int)page;
+            _panels[i]?.SetActive(shown);
+            _tabs[i].color = shown ? Palette.Ink : Palette.Ash;
+            _fills[i].enabled = shown;
+        }
+    }
+
+    /// <summary>A mark on the tab: something was finished and not looked at yet.</summary>
+    public void MarkUnread(bool unread) => _unread.enabled = unread;
+
+    /// <summary>Whether the screen's font can show this sign.</summary>
+    internal bool Has(char sign)
+    {
+        try { return _font != null && _font.HasCharacter(sign, true, false); }
+        catch (Exception) { return false; }
     }
 
     /// <summary>The bottom line: what is shown, and which keys work right now.</summary>
     public void UpdateFoot(string message, bool twoHands, string place, float? zoom)
     {
-        Set(_tasksTab, Tasks.Count == 0 ? "Tasks" : $"Tasks {Tasks.Count}");
-        _foot.Show(message, twoHands, _showsTasks, place, Tasks, zoom);
+        Set(_tabs[(int)PdaPage.Tasks], Tasks.Count == 0 ? "Tasks" : $"Tasks {Tasks.Count}");
+        _foot.Show(message, twoHands, _page, place, Tasks, Notices, zoom);
     }
 
     internal static void Set(TextMeshProUGUI label, string text) { if (label.text != text) label.text = text; }

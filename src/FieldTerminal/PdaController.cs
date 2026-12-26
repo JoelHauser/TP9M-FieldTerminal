@@ -36,7 +36,9 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
 
     private readonly GameTasks _tasks = new();
     private readonly TabletModel _model = new();
-    private bool _showTasks;
+    private PdaPage _page, _nextPage;
+    private RaidWatch? _watch;
+    private GameStats? _stats;
     private int _contentMoves; // frames for which the screen's contents still count as moving
     private float _nextStep;
     private float _press, _nextStatus; // _press: 0 is idle, up to 1 through one press of the tab button
@@ -87,10 +89,19 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             _waiting = null;
             _player = null;
             _hands = null;
+            _watch = null; // the next raid starts empty
+            _stats = null;
             return;
         }
-        if (_hands == null || _player == null || _player.Pointer != player.Pointer) _hands = new Hands(player);
+        if (_hands == null || _player == null || _player.Pointer != player.Pointer)
+        {
+            _hands = new Hands(player);
+            _watch = new RaidWatch(player);
+            _stats = new GameStats(player);
+        }
         _player = player;
+        _watch!.Step();
+        _stats!.Step(_screen != null && _page == PdaPage.Stats);
 
         try { UpdateMode(); }
         catch (Exception e)
@@ -196,7 +207,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
                 _rules.ToggleHands(now);
                 if (_rules.Message.Length > 0) { _sounds.Refused(); _nextStatus = 0f; }
             }
-            else if (Input.GetKey(keys.TabModifier.Value)) PressTab();
+            else if (Input.GetKey(keys.TabModifier.Value)) PressTab(PdaPages.After(_page));
             // One whole move at a time. Otherwise quick presses start it, and its sound, again and again.
             else if (Time.time >= _busyUntil || (_rules.Mode == PdaMode.Hidden ? _poses.Phase == PosePhase.Hidden && !_restoreWeapon : _poses.Phase == PosePhase.Holding))
             {
@@ -206,21 +217,26 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         }
         if (_screen == null || now.LongAction || !BothHandsReady || _press > 0f) return;
 
-        if (Input.GetKeyDown(_showTasks ? keys.Left.Value : keys.Right.Value)) { PressTab(); return; }
+        int turn = (Input.GetKeyDown(keys.Right.Value) ? 1 : 0) - (Input.GetKeyDown(keys.Left.Value) ? 1 : 0);
+        if (PdaPages.Beside(_page, turn) != _page) { PressTab(PdaPages.Beside(_page, turn)); return; }
 
         float wheel = Input.mouseScrollDelta.y * (keys.InvertScroll.Value ? -1f : 1f);
-        if (wheel != 0f && (_showTasks ? _screen.Tasks.Scroll(-wheel) : _mapShown && DynamicMapsBridge.Zoom(wheel))) _sounds.Scroll();
-        if (!_showTasks) return;
+        if (wheel != 0f && _page switch
+        {
+            PdaPage.Map => _mapShown && DynamicMapsBridge.Zoom(wheel), PdaPage.Tasks => _screen.Tasks.Scroll(-wheel),
+            PdaPage.Notices => _screen.Notices.Scroll(-wheel), _ => false,
+        }) _sounds.Scroll();
+        if (_page is not (PdaPage.Tasks or PdaPage.Notices)) return;
 
         int step = (Input.GetKey(keys.Down.Value) ? 1 : 0) - (Input.GetKey(keys.Up.Value) ? 1 : 0);
         bool pressed = Input.GetKeyDown(keys.Down.Value) || Input.GetKeyDown(keys.Up.Value);
         if (step != 0 && (pressed || Time.time >= _nextStep))
         {
             _nextStep = Time.time + (pressed ? 0.38f : 0.11f); // held down: keeps going
-            if (_screen.Tasks.Move(step)) _sounds.Scroll();
+            if (_page == PdaPage.Tasks ? _screen.Tasks.Move(step) : _screen.Notices.Scroll(step)) _sounds.Scroll();
         }
         if ((Input.GetKeyDown(keys.Select.Value) || (keys.Select.Value == KeyCode.Return && Input.GetKeyDown(KeyCode.KeypadEnter)))
-            && _screen.Tasks.Toggle()) _sounds.Tab();
+            && _page == PdaPage.Tasks && _screen.Tasks.Toggle()) _sounds.Tab();
     }
 
     private bool BothHandsReady => _rules.Mode == PdaMode.TwoHanded && _poses.Phase == PosePhase.Holding && _rightHand >= 1f && _vault <= 0f;
@@ -281,11 +297,13 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     }
 
     /// <summary>The right thumb presses the button; the page changes when it gets there.</summary>
-    private void PressTab()
+    private void PressTab(PdaPage page)
     {
         if (BothHandsReady)
         {
-            if (_press <= 0f) _press = 0.001f;
+            if (_press > 0f) return;
+            _press = 0.001f;
+            _nextPage = page;
         }
         else if (_rules.Mode == PdaMode.OneHanded) _sounds.Refused();
     }
@@ -297,9 +315,9 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         _press += dt / 0.65f;
         if (before < ArmPoser.PressStart && _press >= ArmPoser.PressStart)
         {
-            _showTasks = !_showTasks;
+            _page = _nextPage;
             _tasks.Refresh();
-            _screen!.ShowTasks(_showTasks);
+            _screen!.Show(_page);
             _contentMoves = 3;
             _sounds.Tab();
         }
@@ -314,8 +332,23 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         ShowMap();
         if (_mapShown) DynamicMapsBridge.UpdateZoom(dt);
         if (_tasks.Step(_player!) is { } tasks) _screen!.Tasks.SetTasks(tasks, _player!.Location);
-        if (_showTasks) _screen!.Tasks.Update(dt);
-        if (_showTasks ? _screen!.Tasks.IsMoving : _mapShown && DynamicMapsBridge.IsZooming) _contentMoves = 3;
+        bool moving = false;
+        switch (_page)
+        {
+            case PdaPage.Map: moving = _mapShown && DynamicMapsBridge.IsZooming; break;
+            case PdaPage.Tasks:
+                _screen!.Tasks.Update(dt);
+                moving = _screen.Tasks.IsMoving;
+                break;
+            case PdaPage.Notices:
+                _screen!.Notices.Update(_watch!.Notices.All, _watch.Seconds, dt);
+                moving = _screen.Notices.IsMoving;
+                if (_poses.Phase == PosePhase.Holding) _watch.Notices.MarkRead();
+                break;
+            case PdaPage.Stats: moving = _screen!.Stats.Update(_stats!.Page); break;
+        }
+        _screen!.MarkUnread(_watch!.Notices.Unread > 0);
+        if (moving) _contentMoves = 3;
         else if (_contentMoves > 0) _contentMoves--;
         _screen!.UpdateFoot(_rules.Message, _rules.Mode == PdaMode.TwoHanded, Traders.Place(_player!.Location), _mapShown ? DynamicMapsBridge.ZoomLevel : null);
         if (Time.time < _nextStatus) return;
@@ -369,7 +402,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             _stride.Reset();
             _turn = _sprint = _clear = 0f;
             _clearance.Reset();
-            _screen!.ShowTasks(_showTasks);
+            _screen!.Show(_page);
             _tasks.Refresh();
         }
         if (_poses.DeviceVisible) _sounds.Return(); else _sounds.Draw();
