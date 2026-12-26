@@ -13,7 +13,7 @@ A rugged tablet you take out during a raid. It shows the live map, your tasks, n
 ## Requirements
 
 - SPT 5.0 (client 1.3.5.1.48982)
-- [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps) 1.4.0 for the map page. Without it, the other pages still work.
+- [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps) 1.4.0 or newer for the map page (played with 1.4.0; the parts this mod uses are the same in 1.4.1). Without it, the other pages still work.
 
 This is a client mod. It changes nothing on the server or in your profile.
 
@@ -77,7 +77,7 @@ The rules that need no game are tested automatically (88 tests, all pass for 0.9
 - [ ] Notifications: a finished objective, task or achievement appears
 - [ ] Screen brightness with night vision
 - [ ] Dying and extracting with the device out, then a second raid
-- [ ] Dynamic Maps 1.4.1
+- [ ] Map page and zoom with Dynamic Maps 1.4.1
 - [ ] Without Dynamic Maps: the map page says what is missing, the other pages work
 - [ ] Fresh install from the zip
 
