@@ -59,6 +59,11 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     private float _vault; // 0 to 1: the left hand has let go to vault, and the right one carries the tablet
     private bool _inRightHand;
 
+    // Going down: first the hand takes the tablet out of view, then it is free. Coming up is the same backwards.
+    // Otherwise the tablet travels to the gun with the hand, and appears next to it afterwards.
+    private const float OutOfView = 0.55f;
+    private float _gunCalm, _gunReady; // the tablet only follows the gun once the gun has come to rest
+
     private void Awake()
     {
         Instance = this;
@@ -121,7 +126,12 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             else
             {
                 _restoreWeapon = false;
-                if (mode == PdaMode.TwoHanded) _hands.Empty(); else if (!now.HoldingHandgun) _hands.TakeHandgun();
+                if (mode == PdaMode.TwoHanded) _hands.Empty();
+                else
+                {
+                    if (!now.HoldingHandgun) _hands.TakeHandgun();
+                    _hands.Forget();
+                }
                 if (_lastMode != PdaMode.Hidden) _sounds.ChangeHands();
             }
             _lastMode = mode;
@@ -144,15 +154,15 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         if (_poses.Phase == PosePhase.Hidden) { Remove(); return; }
 
         bool holding = _poses.Phase == PosePhase.Holding, one = mode == PdaMode.OneHanded;
-        _oneHand = Mathf.MoveTowards(_oneHand, one && holding ? 1f : 0f, dt / (mode == PdaMode.Hidden ? 0.35f : 0.55f));
+        _oneHand = Mathf.MoveTowards(_oneHand, one && (holding || _poses.Phase == PosePhase.Drawing) ? 1f : 0f, dt / (mode == PdaMode.Hidden ? 0.35f : 0.55f));
         _aim = Mathf.MoveTowards(_aim, one && holding && _player!.ProceduralWeaponAnimation.IsAiming ? 1f : 0f, dt / 0.40f);
         bool join = mode == PdaMode.TwoHanded && _hands.AreEmpty && _poses.Phase != PosePhase.PuttingAway && _poses.DeviceVisible && _poses.Current.Belt < 0.7f;
         _rightHand = Mathf.MoveTowards(_rightHand, join ? 1f : 0f, dt / (join ? 0.50f : 0.25f));
-        _lowered = Mathf.MoveTowards(_lowered, _rules.Visible || mode == PdaMode.Hidden ? 0f : 1f, dt / (_rules.Visible ? 0.40f : 0.25f));
+        _lowered = Mathf.MoveTowards(_lowered, _rules.Visible || mode == PdaMode.Hidden ? 0f : 1f, dt / (_rules.Visible ? 0.65f : 0.50f));
         bool carries = holding && mode == PdaMode.TwoHanded && _rightHand >= 1f;
         _vault = !carries ? 0f : Mathf.MoveTowards(_vault, _hands.IsVaulting ? 1f : 0f, dt / (_hands.IsVaulting ? 0.15f : 0.35f));
 
-        _device.SetActive(_poses.DeviceVisible && _lowered < 0.98f);
+        _device.SetActive(_poses.DeviceVisible && _lowered < OutOfView);
         UpdatePress(dt);
         UpdateScreen(dt);
         if (Time.time >= _nextReport)
@@ -235,7 +245,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     /// <summary>A reload is about to start. With the PDA in the left hand it has to go down first. False: not yet.</summary>
     internal bool MayReload(Player.FirearmController gun, Action start)
     {
-        if (_startsNow || !IsOut || !_poses.DeviceVisible || _hands == null || !_hands.IsHolding(gun) || _lowered >= 0.9f) return true;
+        if (_startsNow || !IsOut || !_poses.DeviceVisible || _hands == null || !_hands.IsHolding(gun) || _lowered >= OutOfView) return true;
         Plugin.Logger.LogInfo("PDA goes down for a reload");
         Hands hands = _hands;
         Wait(() => { if (hands.IsHolding(gun)) start(); }, _rules.Mode == PdaMode.OneHanded);
@@ -253,7 +263,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     private void StartWaiting()
     {
         if (_waiting == null) return;
-        bool free = !IsOut || !_poses.DeviceVisible || (_waitsForLowering && _lowered >= 0.9f);
+        bool free = !IsOut || !_poses.DeviceVisible || (_waitsForLowering && _lowered >= OutOfView);
         if (!free && Time.time < _waitUntil) return;
         Action start = _waiting;
         _waiting = null;
@@ -344,6 +354,8 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             _measured = "";
             _oneHand = _aim = _rightHand = _lowered = _vault = 0f;
             _inRightHand = false;
+            _gunCalm = _gunReady = 0f;
+            if (_rules.Mode == PdaMode.OneHanded) _oneHand = 1f; // straight from the belt to the side, not past the gun
             _followedView = Quaternion.identity;
             _nextMapTry = _nextReport = _nextStatus = _press = 0f;
             _follow = Vector3.zero;
@@ -413,7 +425,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         if (camera == null) return;
         Transform eye = _eye = camera.transform;
         _eyeWhenPosed = eye.position;
-        float one = Mathf.SmoothStep(0f, 1f, _oneHand), aim = Mathf.SmoothStep(0f, 1f, _aim);
+        float one = Mathf.SmoothStep(0f, 1f, _oneHand) * (1f - _poses.Current.Belt), aim = Mathf.SmoothStep(0f, 1f, _aim);
         Pose pose = Pose.Lerp(_poses.Current, Pose.Lerp(PdaPoses.OneHand, PdaPoses.Aim, aim) with { Weight = _poses.Current.Weight }, one);
         aim *= one;
 
@@ -438,6 +450,12 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             _steadyHand = Quaternion.Slerp(_steadyHand, hand, learn);
         }
 
+        // While the gun is drawn or reloaded it swings all over the view, and the tablet must not swing along.
+        bool beside = _oneHand >= 1f && _lowered <= 0f && _poses.Phase == PosePhase.Holding;
+        if (!beside) _gunCalm = 0f;
+        else if (_gunCalm < 0.25f) _gunCalm = Vector3.Distance(wrist, RestWrist) < 0.06f ? _gunCalm + dt : 0f;
+        _gunReady = Mathf.MoveTowards(_gunReady, _gunCalm >= 0.25f ? 1f : 0f, dt / 0.30f);
+
         // Steps move the tablet a little with the gun. When the gun swings towards the tablet, both arms swing
         // together: the tablet keeps its place next to the gun, so the gun cannot cut into it.
         Vector3 moved = wrist - _steadyWrist;
@@ -446,7 +464,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         // Sprinting pumps the gun hand up and down in front of the body: nothing to follow, only to stay clear of.
         bool sprinting = _player!.IsSprintEnabled;
         _sprint = Mathf.MoveTowards(_sprint, sprinting ? 1f : 0f, dt / (sprinting ? 0.26f : 0.50f));
-        float run = Mathf.SmoothStep(0f, 1f, _sprint), swing = one * (1f - aim) * (1f - run);
+        float run = Mathf.SmoothStep(0f, 1f, _sprint), swing = one * (1f - aim) * (1f - run) * _gunReady;
         float turn = Mathf.Clamp(Mathf.DeltaAngle(0f, (hand * Quaternion.Inverse(_steadyHand)).eulerAngles.y), -25f, 0f);
         // Quick to make room for the gun, slow to come back, and never in one jump.
         _follow = Vector3.Lerp(_follow, follow, 1f - Mathf.Exp((follow.x < _follow.x ? -24f : -7f) * dt));
@@ -473,13 +491,14 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         float effort = _poses.Phase == PosePhase.Holding && _oneHand <= 0f ? Mathf.Max(run, walk) : 0f;
         Vector3 other = Quaternion.Inverse(eye.rotation) * (_left.Palm.position - eye.position) / scale;
         _stride.Update(effort, wrist.z - other.z, dt);
-        Vector3 sway = _sway + new Vector3(_stride.X, _stride.Y, 0f);
+        Vector3 stride = new(_stride.X, _stride.Y, 0f), sway = _sway + stride;
         _swayMost = Mathf.Max(_swayMost, sway.magnitude);
         offset += sway;
+        sway -= stride * 0.5f; // two hands also hold it more level
 
         // Crossed arms: the PDA goes where the gun hand really is, so the wrists stay together.
         offset += Vector3.ClampMagnitude(wrist - new Vector3(PdaPoses.AimWristX, PdaPoses.AimWristY, PdaPoses.AimWristZ), 0.2f) * aim;
-        float lowered = Mathf.SmoothStep(0f, 1f, _lowered);
+        float lowered = Mathf.SmoothStep(0f, 1f, _lowered / OutOfView), freed = Mathf.SmoothStep(0f, 1f, (_lowered - OutOfView) / (1f - OutOfView));
         offset.y -= 0.30f * lowered;
         // Vaulting with both hands on the tablet: the right hand takes it a little aside, the left one is free.
         float vault = Mathf.SmoothStep(0f, 1f, _vault);
@@ -506,7 +525,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         float rate = Mathf.Lerp(14f, 1.2f, _effort);
         _left.Steady(eye, 1f - one, rate, dt);
         _right.Steady(eye, 1f - one, rate, dt);
-        float leftMiss = _left.Hold(position, rotation, pose.Grip, pose.Weight * (1f - lowered) * (1f - vault), frame, elbow), rightMiss = 0f;
+        float leftMiss = _left.Hold(position, rotation, pose.Grip, pose.Weight * (1f - freed) * (1f - vault), frame, elbow), rightMiss = 0f;
         if (_lowered <= 0f && _vault <= 0f) { _missed = Mathf.Max(_missed, leftMiss); _pulled = Mathf.Max(_pulled, _left.Pulled); }
         _screen!.PlaceGlass(eye.right, _contentMoves > 0);
         if (_rightHand > 0f)

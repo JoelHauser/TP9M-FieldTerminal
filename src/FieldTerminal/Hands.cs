@@ -42,6 +42,9 @@ internal sealed class Hands(Player player)
         player.SetEmptyHands(null!);
     }
 
+    /// <summary>With the handgun out there is nothing to give back later.</summary>
+    public void Forget() => _stowed = null;
+
     public void TakeHandgun()
     {
         Item? handgun = Holstered();

@@ -132,13 +132,14 @@ Test("the running sway is there, never jumps, and stops when standing", () =>
     {
         // Arms that jerk: the game's own arms move in steps like this.
         float arms = 0.2f * MathF.Sign(MathF.Sin(i * dt * 2f * MathF.PI * 1.25f));
-        s.Update(i < 1000 ? 1f : 0f, arms, i % 50 == 0 ? 0.03f : dt);
-        fastest = Math.Max(fastest, MathF.Sqrt((s.X - x) * (s.X - x) + (s.Y - y) * (s.Y - y)));
+        float step = i % 50 == 0 ? 0.03f : dt; // now and then a slow frame
+        s.Update(i < 1000 ? 1f : 0f, arms, step);
+        fastest = Math.Max(fastest, MathF.Sqrt((s.X - x) * (s.X - x) + (s.Y - y) * (s.Y - y)) / step);
         (x, y) = (s.X, s.Y);
         if (i is > 300 and < 1000) most = Math.Max(most, Math.Abs(x));
     }
-    if (most < 0.011f) throw new Exception($"hardly moves: {most}");
-    if (fastest > 0.006f) throw new Exception($"jumps by {fastest}");
+    if (most < 0.003f) throw new Exception($"hardly moves: {most}");
+    if (fastest > 0.16f) throw new Exception($"jumps, at {fastest} m/s");
     if (Math.Abs(x) + Math.Abs(y) > 0.0005f) throw new Exception("still moves while standing");
 });
 
@@ -201,6 +202,8 @@ PdaStateMachine OneHanded() { var m = TwoHanded(); m.ToggleHands(idle); m.Tick(g
 
 Test("starts hidden", () => { var m = new PdaStateMachine(); Eq(PdaMode.Hidden, m.Mode); Eq(false, m.Visible); });
 Test("draw opens two-handed", () => { var m = TwoHanded(); Eq(PdaMode.TwoHanded, m.Mode); Eq(true, m.Visible); });
+Test("draw with a handgun out is one-handed", () => { var m = new PdaStateMachine(); m.ToggleDraw(gun); Eq(PdaMode.OneHanded, m.Mode); m.Tick(gun, 5f); Eq(PdaMode.OneHanded, m.Mode); });
+Test("draw with a rifle out is two-handed", () => { var m = new PdaStateMachine(); m.ToggleDraw(idle with { HoldingOtherItem = true }); Eq(PdaMode.TwoHanded, m.Mode); });
 Test("draw again puts it away", () => { var m = TwoHanded(); m.ToggleDraw(idle); Eq(PdaMode.Hidden, m.Mode); });
 Test("draw puts it away from one-handed too", () => { var m = OneHanded(); m.ToggleDraw(gun); Eq(PdaMode.Hidden, m.Mode); });
 Test("cannot draw while dead", () => { var m = new PdaStateMachine(); m.ToggleDraw(idle with { Alive = false }); Eq(PdaMode.Hidden, m.Mode); });

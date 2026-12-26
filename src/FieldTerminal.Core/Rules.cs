@@ -124,6 +124,7 @@ public sealed class PdaStateMachine
         graceTime = 0f;
     }
 
+    /// <summary>Out or away. With a handgun in hand it stays there, and the PDA goes in the other hand.</summary>
     public void ToggleDraw(PlayerContext c)
     {
         if (Mode != PdaMode.Hidden)
@@ -134,7 +135,7 @@ public sealed class PdaStateMachine
 
         if (!c.Alive || c.LongAction) return;
 
-        Mode = PdaMode.TwoHanded;
+        Mode = c.HoldingHandgun ? PdaMode.OneHanded : PdaMode.TwoHanded;
         Visible = true;
         Message = string.Empty;
         messageTime = 0f;

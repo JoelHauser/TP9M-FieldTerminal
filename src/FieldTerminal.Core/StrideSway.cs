@@ -3,15 +3,15 @@ using System;
 namespace FieldTerminal.Core;
 
 /// <summary>
-/// The sway of something held in both hands while moving: once to each side and twice up and down per two steps.
+/// The sway of something held in both hands while moving: once to each side and a small drop with each step.
 /// It is a smooth curve of its own, so the jerks of the game's arms cannot come through; the arms only set its beat.
 /// </summary>
 public sealed class StrideSway
 {
-    public const float Side = 0.013f, Height = 0.010f; // metres at a full sprint
+    public const float Side = 0.0045f, Height = 0.0055f; // metres at a full sprint
     const float Tau = MathF.PI * 2f, SprintBeat = 1.10f, WalkBeat = 0.80f; // two steps per beat, in beats a second
 
-    private float _phase, _amount, _middle, _before;
+    private float _time, _phase, _amount, _middle, _before;
 
     public float X { get; private set; }
     public float Y { get; private set; }
@@ -37,11 +37,15 @@ public sealed class StrideSway
         _nudge -= step;
         _phase = (_phase + step + Tau) % Tau;
 
-        X = MathF.Sin(_phase) * Side * _amount;
-        Y = -MathF.Cos(2f * _phase) * Height * _amount;
+        // No two steps are the same, or it looks like a machine.
+        _time += seconds;
+        float size = _amount * (1f + 0.20f * MathF.Sin(1.3f * _time) + 0.12f * MathF.Sin(2.9f * _time));
+        X = MathF.Sin(_phase) * Side * size;
+        // It drops quickly when a foot lands and floats longer at the top.
+        Y = -(MathF.Cos(2f * _phase) + 0.25f * MathF.Cos(4f * _phase)) / 1.25f * Height * size;
     }
 
     private float _nudge;
 
-    public void Reset() => _phase = _amount = _middle = _before = _nudge = X = Y = 0f;
+    public void Reset() => _time = _phase = _amount = _middle = _before = _nudge = X = Y = 0f;
 }
