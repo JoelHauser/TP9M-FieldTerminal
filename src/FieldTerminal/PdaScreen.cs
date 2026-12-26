@@ -115,7 +115,8 @@ internal sealed class PdaScreen
         _foot = new ScreenFoot(this, canvasRect, height - FootHeight, width, FootHeight);
         camera.backgroundColor = Palette.Ink;
         // Lies over everything, so the map and the trader pictures keep their details. See Palette.Dim.
-        Box(canvasRect, 0f, 0f, width, height, new Color(0f, 0f, 0f, 1f - Mathf.Clamp01(Palette.Light * Plugin.Settings.Brightness.Value)));
+        _shade = Box(canvasRect, 0f, 0f, width, height, Color.black);
+        SetLight(Plugin.Settings.Brightness.Value);
         Show(PdaPage.Map);
 
         Shader? shader = Shader.Find("Unlit/Texture") ?? Shader.Find("UI/Default");
@@ -136,6 +137,18 @@ internal sealed class PdaScreen
             renderer.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
             _glass[i] = glass.transform;
         }
+    }
+
+    private readonly Image _shade;
+    private float _light = -1f;
+
+    /// <summary>1 is normal. Returns true when it changed.</summary>
+    public bool SetLight(float light)
+    {
+        if (Mathf.Approximately(light, _light)) return false;
+        _light = light;
+        _shade.color = new Color(0f, 0f, 0f, 1f - Mathf.Clamp01(Palette.Light * light));
+        return true;
     }
 
     private readonly Transform[] _glass = new Transform[2];
@@ -178,10 +191,10 @@ internal sealed class PdaScreen
     }
 
     /// <summary>The bottom line: what is shown, and which keys work right now.</summary>
-    public void UpdateFoot(string message, bool twoHands, string place, float? zoom)
+    public void UpdateFoot(string message, string note, bool twoHands, string place, float? zoom)
     {
         Set(_tabs[(int)PdaPage.Tasks], Tasks.Count == 0 ? "Tasks" : $"Tasks {Tasks.Count}");
-        _foot.Show(message, twoHands, _page, place, Tasks, _page == PdaPage.Notices ? Notices.CanScroll : Stats.CanScroll, zoom);
+        _foot.Show(message, note, twoHands, _page, place, Tasks, _page == PdaPage.Notices ? Notices.CanScroll : Stats.CanScroll, zoom);
     }
 
     internal static void Set(TextMeshProUGUI label, string text) { if (label.text != text) label.text = text; }

@@ -34,16 +34,18 @@ internal sealed class ScreenFoot
             _zoom[i] = PdaScreen.Box(_root, width - 7f - (Steps - i) * 9f + 2f, height / 2f - 2.5f, 7f, 5f, Palette.Line);
     }
 
-    public void Show(string message, bool twoHands, PdaPage page, string place, TaskListView tasks, bool scrolls, float? zoom)
+    /// <param name="message">Why something is not possible.</param>
+    /// <param name="note">What was just set.</param>
+    public void Show(string message, string note, bool twoHands, PdaPage page, string place, TaskListView tasks, bool scrolls, float? zoom)
     {
         int lit = zoom is { } level ? 1 + Mathf.RoundToInt(level * (Steps - 1)) : 0;
-        string state = $"{message}|{twoHands}|{page}|{place}|{scrolls}|{tasks.Here}|{tasks.Count}|{tasks.Index}|{tasks.IsOpen}|{lit}";
+        string state = $"{message}|{note}|{twoHands}|{page}|{place}|{scrolls}|{tasks.Here}|{tasks.Count}|{tasks.Index}|{tasks.IsOpen}|{lit}";
         if (state == _shown) return;
         _shown = state;
 
-        bool alone = message.Length > 0, map = page == PdaPage.Map && !alone;
-        PdaScreen.Set(_place, alone ? message : map ? place : "");
-        _place.color = alone ? Palette.Rust : Palette.Text;
+        bool refused = message.Length > 0, alone = refused || note.Length > 0, map = page == PdaPage.Map && !alone;
+        PdaScreen.Set(_place, refused ? message : alone ? note : map ? place : "");
+        _place.color = refused ? Palette.Rust : Palette.Text;
         PdaScreen.Set(_here, map && tasks.Here > 0 ? tasks.Here == 1 ? "1 task here" : $"{tasks.Here} tasks here" : "");
         PdaScreen.Set(_position, page == PdaPage.Tasks && !alone && tasks.Count > 0 ? $"{tasks.Index + 1} of {tasks.Count}" : "");
         for (int i = 0; i < Steps; i++)

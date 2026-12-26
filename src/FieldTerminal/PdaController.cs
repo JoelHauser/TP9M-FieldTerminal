@@ -40,7 +40,8 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     private RaidWatch? _watch;
     private GameStats? _stats;
     private int _contentMoves; // frames for which the screen's contents still count as moving
-    private float _nextStep;
+    private float _nextStep, _nextLight, _lightShownUntil;
+    private float? _light; // the brightness while its key is held
     private float _press, _nextStatus; // _press: 0 is idle, up to 1 through one press of the tab button
     private float _nextMapTry, _nextLayerPass, _nextReport, _restoreUntil;
     private int _posedFrame = -1, _playerFrame = -1, _cameraFrame = -1;
@@ -215,6 +216,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
                 _busyUntil = Time.time + 4.5f; // in case it gets stuck half way
             }
         }
+        ReadLight();
         if (_screen == null || now.LongAction || !BothHandsReady || _press > 0f) return;
 
         int turn = (Input.GetKeyDown(keys.Right.Value) ? 1 : 0) - (Input.GetKeyDown(keys.Left.Value) ? 1 : 0);
@@ -237,6 +239,29 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         }
         if ((Input.GetKeyDown(keys.Select.Value) || (keys.Select.Value == KeyCode.Return && Input.GetKeyDown(KeyCode.KeypadEnter)))
             && _page == PdaPage.Tasks && _screen.Tasks.Toggle()) _sounds.Tab();
+    }
+
+    /// <summary>Brightness, with one or two hands. It is written to the settings file once the key is let go.</summary>
+    private void ReadLight()
+    {
+        Settings keys = Plugin.Settings;
+        bool visible = _screen != null && IsOut && _poses.DeviceVisible;
+        // On some keyboards + is a key of its own.
+        bool plus = keys.Brighter.Value == KeyCode.Equals;
+        bool up = Input.GetKey(keys.Brighter.Value) || plus && Input.GetKey(KeyCode.Plus), down = Input.GetKey(keys.Dimmer.Value);
+        if (!visible || up == down)
+        {
+            if (_light is { } chosen) keys.Brightness.Value = chosen;
+            _light = null;
+            return;
+        }
+        bool pressed = Input.GetKeyDown(keys.Dimmer.Value) || Input.GetKeyDown(keys.Brighter.Value) || plus && Input.GetKeyDown(KeyCode.Plus);
+        if (!pressed && (_light == null || Time.time < _nextLight)) return;
+        _nextLight = Time.time + (pressed ? 0.38f : 0.11f);
+        _lightShownUntil = Time.time + 1.5f;
+        float before = _light ?? keys.Brightness.Value;
+        _light = ScreenLight.Step(before, up ? 1 : -1);
+        if (_light != before) _sounds.Scroll();
     }
 
     private bool BothHandsReady => _rules.Mode == PdaMode.TwoHanded && _poses.Phase == PosePhase.Holding && _rightHand >= 1f && _vault <= 0f;
@@ -349,9 +374,11 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         }
         if (_page != PdaPage.Stats) _screen!.Stats.Pause();
         _screen!.MarkUnread(_watch!.Notices.Unread > 0);
+        float light = _light ?? Plugin.Settings.Brightness.Value;
+        moving |= _screen!.SetLight(light);
         if (moving) _contentMoves = 3;
         else if (_contentMoves > 0) _contentMoves--;
-        _screen!.UpdateFoot(_rules.Message, _rules.Mode == PdaMode.TwoHanded, Traders.Place(_player!.Location), _mapShown ? DynamicMapsBridge.ZoomLevel : null);
+        _screen!.UpdateFoot(_rules.Message, Time.time < _lightShownUntil ? ScreenLight.Text(light) : "", _rules.Mode == PdaMode.TwoHanded, Traders.Place(_player!.Location), _mapShown ? DynamicMapsBridge.ZoomLevel : null);
         if (Time.time < _nextStatus) return;
         _nextStatus = Time.time + 1f;
         // Maps have see-through parts, so nothing may stay behind them.

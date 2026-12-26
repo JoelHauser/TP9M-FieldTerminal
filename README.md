@@ -9,6 +9,7 @@ A rugged tablet you take out during a raid. It shows the live map, your tasks, n
 - **Notifications:** finished objectives, finished tasks and achievements of this raid.
 - **Stats:** your character with the gear you wear, carried value, the most valuable thing you found in this raid, kills, combat, health, looting and more.
 - **Two hands or one:** normally held with both hands. With a handgun you can hold it in one hand and still shoot and aim.
+- **Adjustable screen:** make it brighter or darker with two keys while it is out.
 
 ## Requirements
 
@@ -36,8 +37,9 @@ This is a client mod. It changes nothing on the server or in your profile.
 | `Up` / `Down` | Pick a task, or scroll |
 | `Enter` | Show or hide a task's details |
 | Mouse wheel | Zoom the map, or scroll |
+| `-` / `=` (`+`) | Screen darker / brighter, with one or two hands. Your choice is saved. |
 
-Changing pages, scrolling and zooming need both hands on the device. All keys, the screen brightness and the volume can be changed in `BepInEx/config/com.maximozev.fieldterminal.cfg`.
+Changing pages, scrolling and zooming need both hands on the device. All keys and the volume can be changed in `BepInEx/config/com.maximozev.fieldterminal.cfg`.
 
 ## If something does not work
 
@@ -63,7 +65,7 @@ The sources of the model, sounds and hand poses are here too:
 
 ## Tests
 
-The rules that need no game are tested automatically (88 tests, all pass for 0.9.2). The rest has to be seen in a raid:
+The rules that need no game are tested automatically (89 tests, all pass for 0.9.3). The rest has to be seen in a raid:
 
 - [x] Taking out and putting away, with both hands and with a handgun
 - [x] Shooting and aiming with a handgun while holding the device
@@ -75,6 +77,7 @@ The rules that need no game are tested automatically (88 tests, all pass for 0.9
 - [ ] Map zoom since 0.9.1
 - [ ] Most valuable find: empty at the start, ignores what you brought and secure containers
 - [ ] Notifications: a finished objective, task or achievement appears
+- [ ] Brightness keys: with one and two hands, and the choice is still there after a restart
 - [ ] Screen brightness with night vision
 - [ ] Dying and extracting with the device out, then a second raid
 - [ ] Map page and zoom with Dynamic Maps 1.4.1

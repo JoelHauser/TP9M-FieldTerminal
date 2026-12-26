@@ -84,6 +84,14 @@ internal static class RaidTests
             Eq((700.0, "ak", 700.0), RaidStats.Worth(brought.Found([gun, new("ak", "ak", 500), new("stock", "ak", 200)])));
             Eq((500.0, "r1", 500.0), RaidStats.Worth(brought.Found([new("r1", "r1", 800, "9x19", 80, true)]))); // found rounds joined the brought stack
         });
+        test("brightness goes in tenths and stops at the ends", () =>
+        {
+            Eq(1.1f, ScreenLight.Step(1f, 1)); Eq(0.9f, ScreenLight.Step(1f, -1)); Eq(1.3f, ScreenLight.Step(1.25f, 1)); Eq(1.2f, ScreenLight.Step(1.25f, -1));
+            Eq(3f, ScreenLight.Step(3f, 1)); Eq(0.4f, ScreenLight.Step(0.4f, -1)); Eq("Brightness 110%", ScreenLight.Text(1.1f));
+            float light = 0.4f;
+            for (int i = 0; i < 26; i++) light = ScreenLight.Step(light, 1);
+            Eq(3f, light);
+        });
         test("numbers on the stats page", () =>
         {
             Eq("1,234,567", RaidStats.Number(1234567.4)); Eq("+0", RaidStats.Change(-0.2)); Eq("-1,500", RaidStats.Change(-1500)); Eq("+20", RaidStats.Change(20));
