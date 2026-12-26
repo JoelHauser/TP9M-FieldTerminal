@@ -1,0 +1,489 @@
+using Comfort.Common;
+using EFT;
+using HarmonyLib;
+using FieldTerminal.Core;
+using UnityEngine;
+using Pose = FieldTerminal.Core.Pose;
+
+namespace FieldTerminal;
+
+/// <summary>Takes the PDA out and away, switches between two hands and one, and keeps it and the arms in place every frame.</summary>
+public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
+{
+    internal static PdaController? Instance;
+
+    // Where the right wrist is in one-handed mode with a pistol at rest (measured in raid).
+    private static readonly Vector3 RestWrist = new(0.192f, -0.198f, 0.240f);
+
+    private readonly PdaStateMachine _rules = new();
+    private readonly PosePlayer _poses = PdaPoses.CreatePlayer();
+    private readonly PdaSounds _sounds = new();
+    private Player? _player;
+    private Hands? _hands;
+    private ArmPoser? _left, _right;
+    private GameObject? _device;
+    private PdaScreen? _screen;
+    private bool _mapShown, _restoreWeapon;
+    private PdaMode _lastMode;
+    private string _measured = "";
+
+    // 0 to 1: held in one hand, aiming, right hand on the tablet, dropped out of view for a reload.
+    private float _oneHand, _aim, _rightHand, _lowered;
+    private Quaternion _followedView;
+    private Vector3 _steadyWrist;
+    private Quaternion _steadyHand, _lastView;
+
+    private readonly GameTasks _tasks = new();
+    private readonly TabletModel _model = new();
+    private bool _showTasks;
+    private int _contentMoves; // frames for which the screen's contents still count as moving
+    private float _nextStep;
+    private float _press, _nextStatus; // _press: 0 is idle, up to 1 through one press of the tab button
+    private float _nextMapTry, _nextLayerPass, _nextReport, _restoreUntil;
+    private int _posedFrame = -1, _playerFrame = -1, _cameraFrame = -1;
+    private bool _cameraLast;
+    private Transform? _eye;
+    private Vector3 _eyeWhenPosed, _follow;
+    private float _eyeMoved, _turn, _sprint, _clear;
+    private Vector3 _gunMiddle, _sway, _swaySpeed; // the running motion of the gun arm, and the tablet's share of it
+    private float _pulled, _missed, _swayMost;
+    private readonly GunClearance _clearance = new();
+
+    private void Awake()
+    {
+        Instance = this;
+        _model.Load(); // at the start, so that taking the PDA out does not make the game stutter
+    }
+
+    private void Update()
+    {
+        _sounds.Update(Time.deltaTime);
+        // Nothing has moved the camera yet, so this is how far off the last picture was.
+        if (_eye != null && _posedFrame == Time.frameCount - 1) _eyeMoved = Mathf.Max(_eyeMoved, Vector3.Distance(_eye.position, _eyeWhenPosed));
+        Player? player = Singleton<GameWorld>.Instance?.MainPlayer;
+        if (player == null || !player.HealthController.IsAlive)
+        {
+            if (_left != null) Remove();
+            _sounds.Stop();
+            _rules.Reset();
+            _lastMode = PdaMode.Hidden;
+            _restoreWeapon = false;
+            _player = null;
+            _hands = null;
+            return;
+        }
+        if (_hands == null || _player == null || _player.Pointer != player.Pointer) _hands = new Hands(player);
+        _player = player;
+
+        try { UpdateMode(); }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogError($"PDA update failed, putting it away: {e}");
+            Fail();
+        }
+    }
+
+    /// <summary>After an error: no PDA, and the weapon comes back.</summary>
+    private void Fail()
+    {
+        _rules.Reset();
+        _lastMode = PdaMode.Hidden;
+        Remove();
+        _restoreWeapon = true;
+        _restoreUntil = Time.time + 6f;
+    }
+
+    private void UpdateMode()
+    {
+        PlayerContext now = _hands!.Read();
+        ReadKeys(now);
+        _rules.Tick(now, Time.deltaTime);
+
+        PdaMode mode = _rules.Mode;
+        if (mode != _lastMode)
+        {
+            Plugin.Logger.LogInfo($"PDA: {_lastMode} to {mode}");
+            if (mode == PdaMode.Hidden) Close();
+            else
+            {
+                _restoreWeapon = false;
+                if (mode == PdaMode.TwoHanded) _hands.Empty(); else if (!now.HoldingHandgun) _hands.TakeHandgun();
+                if (_lastMode != PdaMode.Hidden) _sounds.ChangeHands();
+            }
+            _lastMode = mode;
+        }
+
+        // The left hand is free for the belt once the weapon is away.
+        bool isOut = _poses.Phase is PosePhase.Drawing or PosePhase.Holding;
+        if (mode != PdaMode.Hidden && !isOut && !now.HoldingOtherItem && (mode == PdaMode.OneHanded || !now.HoldingHandgun)) TakeOut();
+        if (mode == PdaMode.Hidden && _restoreWeapon && _poses.Phase == PosePhase.Hidden && !now.LongAction)
+        {
+            // Give up after a while: then the weapon never left the hands.
+            _restoreWeapon = !_hands.Restore() && Time.time < _restoreUntil;
+        }
+        if (_device == null) return;
+
+        float dt = Time.deltaTime;
+        _poses.Update(dt, false);
+        if (_poses.Phase == PosePhase.Hidden) { Remove(); return; }
+
+        bool holding = _poses.Phase == PosePhase.Holding, one = mode == PdaMode.OneHanded;
+        _oneHand = Mathf.MoveTowards(_oneHand, one && holding ? 1f : 0f, dt / 0.55f);
+        _aim = Mathf.MoveTowards(_aim, one && holding && _player!.ProceduralWeaponAnimation.IsAiming ? 1f : 0f, dt / 0.40f);
+        bool join = mode == PdaMode.TwoHanded && _hands.AreEmpty && _poses.Phase != PosePhase.PuttingAway && _poses.DeviceVisible && _poses.Current.Belt < 0.7f;
+        _rightHand = Mathf.MoveTowards(_rightHand, join ? 1f : 0f, dt / (join ? 0.50f : 0.25f));
+        _lowered = Mathf.MoveTowards(_lowered, _rules.Visible || mode == PdaMode.Hidden ? 0f : 1f, dt / 0.40f);
+
+        _device.SetActive(_poses.DeviceVisible && _lowered < 0.98f);
+        UpdatePress(dt);
+        UpdateScreen(dt);
+        if (Time.time >= _nextReport)
+        {
+            _nextReport = Time.time + 10f;
+            Plugin.Logger.LogInfo($"{mode}, {_poses.Phase}, map visible {_mapShown && DynamicMapsBridge.IsVisible}, frame {Time.smoothDeltaTime * 1000f:F1} ms, " +
+                $"placed after the {(_cameraLast ? "camera" : "player")}, camera moved {_eyeMoved * 100f:F2} cm later, " +
+                $"gun came to {(_clearance.Reach > 9f ? "-" : _clearance.Reach.ToString("F3"))}, tablet moved {_clear:F3}, " +
+                $"left hand off by up to {_missed * 100f:F2} cm, arm pulled by up to {_pulled * 100f:F2} cm, sway up to {_swayMost * 100f:F2} cm");
+            _pulled = _missed = _swayMost = 0f;
+            _eyeMoved = 0f;
+        }
+    }
+
+    /// <summary>
+    /// Key: out and away. With a modifier: change hands or tab. With both hands on the PDA, the arrows change tab and
+    /// pick a task, Enter unfolds it, and the wheel zooms the map or scrolls the tasks.
+    /// </summary>
+    private void ReadKeys(PlayerContext now)
+    {
+        Settings keys = Plugin.Settings;
+        if (Input.GetKeyDown(keys.Key.Value) && !now.LongAction)
+        {
+            if (Input.GetKey(keys.HandsModifier.Value))
+            {
+                _rules.ToggleHands(now);
+                if (_rules.Message.Length > 0) { _sounds.Refused(); _nextStatus = 0f; }
+            }
+            else if (Input.GetKey(keys.TabModifier.Value)) PressTab();
+            else _rules.ToggleDraw(now);
+        }
+        if (_screen == null || now.LongAction || !BothHandsReady || _press > 0f) return;
+
+        if (Input.GetKeyDown(_showTasks ? keys.Left.Value : keys.Right.Value)) { PressTab(); return; }
+
+        float wheel = Input.mouseScrollDelta.y * (keys.InvertScroll.Value ? -1f : 1f);
+        if (wheel != 0f && (_showTasks ? _screen.Tasks.Scroll(-wheel) : _mapShown && DynamicMapsBridge.Zoom(wheel))) _sounds.Scroll();
+        if (!_showTasks) return;
+
+        int step = (Input.GetKey(keys.Down.Value) ? 1 : 0) - (Input.GetKey(keys.Up.Value) ? 1 : 0);
+        bool pressed = Input.GetKeyDown(keys.Down.Value) || Input.GetKeyDown(keys.Up.Value);
+        if (step != 0 && (pressed || Time.time >= _nextStep))
+        {
+            _nextStep = Time.time + (pressed ? 0.38f : 0.11f); // held down: keeps going
+            if (_screen.Tasks.Move(step)) _sounds.Scroll();
+        }
+        if ((Input.GetKeyDown(keys.Select.Value) || (keys.Select.Value == KeyCode.Return && Input.GetKeyDown(KeyCode.KeypadEnter)))
+            && _screen.Tasks.Toggle()) _sounds.Tab();
+    }
+
+    private bool BothHandsReady => _rules.Mode == PdaMode.TwoHanded && _poses.Phase == PosePhase.Holding && _rightHand >= 1f;
+
+    /// <summary>The right thumb presses the button; the page changes when it gets there.</summary>
+    private void PressTab()
+    {
+        if (BothHandsReady)
+        {
+            if (_press <= 0f) _press = 0.001f;
+        }
+        else if (_rules.Mode == PdaMode.OneHanded) _sounds.Refused();
+    }
+
+    private void UpdatePress(float dt)
+    {
+        if (_press <= 0f) return;
+        float before = _press;
+        _press += dt / 0.65f;
+        if (before < ArmPoser.PressStart && _press >= ArmPoser.PressStart)
+        {
+            _showTasks = !_showTasks;
+            _tasks.Refresh();
+            _screen!.ShowTasks(_showTasks);
+            _contentMoves = 3;
+            _sounds.Tab();
+        }
+        if (_press >= 1f || _rightHand <= 0f) _press = 0f;
+    }
+
+    /// <summary>True while the wheel belongs to the PDA, so it does not also change the walking speed.</summary>
+    internal bool UsesWheel => _screen != null && _rules.Mode == PdaMode.TwoHanded;
+
+    private void UpdateScreen(float dt)
+    {
+        ShowMap();
+        if (_mapShown) DynamicMapsBridge.UpdateZoom(dt);
+        if (_tasks.Step(_player!) is { } tasks) _screen!.Tasks.SetTasks(tasks, _player!.Location);
+        if (_showTasks) _screen!.Tasks.Update(dt);
+        if (_showTasks ? _screen!.Tasks.IsMoving : _mapShown && DynamicMapsBridge.IsZooming) _contentMoves = 3;
+        else if (_contentMoves > 0) _contentMoves--;
+        _screen!.UpdateFoot(_rules.Message, _rules.Mode == PdaMode.TwoHanded, Traders.Place(_player!.Location), _mapShown ? DynamicMapsBridge.ZoomLevel : null);
+        if (Time.time < _nextStatus) return;
+        _nextStatus = Time.time + 1f;
+        // Maps have see-through parts, so nothing may stay behind them.
+        _screen!.SetNotice(_mapShown && DynamicMapsBridge.IsVisible ? "" : !Plugin.HasDynamicMaps ? "Install Dynamic Maps to see the map here" : "Finding your position");
+        string clock = "", left = "";
+        bool late = false;
+        try { clock = Singleton<GameWorld>.Instance.GameDateTime.Calculate().ToString("HH:mm"); }
+        catch (Exception) { /* Some maps have no clock. */ }
+        try
+        {
+            if (Singleton<AbstractGame>.Instance?.GameTimer is { } timer && GameTimerExtension.EscapeTimeSeconds(timer) is > 0f and < 36000f and var seconds)
+            {
+                left = $"{(int)seconds / 60:00}:{(int)seconds % 60:00}";
+                late = seconds < 300f;
+            }
+        }
+        catch (Exception) { /* The hideout has no raid time. */ }
+        _screen.SetTimes(left, late, clock);
+    }
+
+    private void Close()
+    {
+        _restoreWeapon = true;
+        _restoreUntil = Time.time + 6f;
+        if (_poses.Phase is not (PosePhase.Drawing or PosePhase.Holding)) return;
+        if (_poses.DeviceVisible) _sounds.PutAway(); else _sounds.CancelReach();
+        _poses.PutAway();
+    }
+
+    private void TakeOut()
+    {
+        if (_device == null)
+        {
+            _left = new ArmPoser(_player!, true);
+            _right = new ArmPoser(_player!, false);
+            BuildDevice();
+            _mapShown = false;
+            _measured = "";
+            _oneHand = _aim = _rightHand = _lowered = 0f;
+            _followedView = Quaternion.identity;
+            _nextMapTry = _nextReport = _nextStatus = _press = 0f;
+            _follow = Vector3.zero;
+            _gunMiddle = RestWrist;
+            _sway = _swaySpeed = Vector3.zero;
+            _turn = _sprint = _clear = 0f;
+            _clearance.Reset();
+            _screen!.ShowTasks(_showTasks);
+            _tasks.Refresh();
+        }
+        if (_poses.DeviceVisible) _sounds.Return(); else _sounds.Draw();
+        _poses.Draw();
+    }
+
+    private void ShowMap()
+    {
+        if (!_mapShown && Plugin.HasDynamicMaps && Time.time >= _nextMapTry)
+        {
+            _nextMapTry = Time.time + 1f;
+            _mapShown = DynamicMapsBridge.TryShow(_screen!.Host);
+            Plugin.Logger.LogInfo($"Dynamic Maps accepted the PDA screen: {_mapShown}");
+            _nextLayerPass = 0f;
+        }
+        if (_mapShown && Time.time >= _nextLayerPass)
+        {
+            _nextLayerPass = Time.time + 0.5f;
+            _screen!.ShowNewParts();
+        }
+    }
+
+    /// <summary>Called right after the game has posed the main player's body.</summary>
+    internal void AfterPlayerPosed(Player player)
+    {
+        if (_player == null || player.Pointer != _player.Pointer) return;
+        _playerFrame = Time.frameCount;
+        if (!_cameraLast || _cameraFrame < Time.frameCount - 2) Place();
+    }
+
+    /// <summary>
+    /// Called right after the game has moved the camera. When that is after the body, only now is the view final.
+    /// Placing the PDA earlier leaves it one frame behind: up to 8 cm while running, and different every frame.
+    /// </summary>
+    internal void AfterCameraMoved()
+    {
+        _cameraFrame = Time.frameCount;
+        _cameraLast = _playerFrame == Time.frameCount;
+        if (_cameraLast) Place();
+    }
+
+    private void Place()
+    {
+        if (_player == null || _device == null || _left == null || _posedFrame == Time.frameCount) return;
+        _posedFrame = Time.frameCount;
+
+        try { PlaceDeviceAndArms(); }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogError($"Posing failed, putting the PDA away: {e}");
+            Fail();
+        }
+    }
+
+    private void PlaceDeviceAndArms()
+    {
+        Camera? camera = Camera.main;
+        if (camera == null) return;
+        Transform eye = _eye = camera.transform;
+        _eyeWhenPosed = eye.position;
+        float one = Mathf.SmoothStep(0f, 1f, _oneHand), aim = Mathf.SmoothStep(0f, 1f, _aim);
+        Pose pose = Pose.Lerp(_poses.Current, Pose.Lerp(PdaPoses.OneHand, PdaPoses.Aim, aim) with { Weight = _poses.Current.Weight }, one);
+        aim *= one;
+
+        // Everything is in the size of the game's arms, which are smaller than real ones.
+        float scale = _left!.Scale, dt = Time.deltaTime;
+        Vector3 offset = new(pose.X, pose.Y, pose.Z);
+        Vector3 wrist = Quaternion.Inverse(eye.rotation) * (_right!.Palm.position - eye.position) / scale;
+
+        // Weight: the hands trail a little when the view turns, breathe, and move with the gun hand's steps.
+        Quaternion hand = Quaternion.Inverse(eye.rotation) * _right.Palm.rotation;
+        if (_followedView == Quaternion.identity) { _followedView = _lastView = eye.rotation; _steadyWrist = RestWrist; _steadyHand = hand; }
+        _followedView = Quaternion.Slerp(_followedView, eye.rotation, 1f - Mathf.Exp(-13f * dt));
+        _followedView = Quaternion.RotateTowards(eye.rotation, _followedView, 3.5f);
+
+        // Learn where the gun hand rests, but only while the view is calm: a turn swings the gun far to the left.
+        bool calm = Quaternion.Angle(_lastView, eye.rotation) < 12f * dt && _oneHand >= 1f && _aim <= 0f && _sprint <= 0f;
+        _lastView = eye.rotation;
+        if (calm)
+        {
+            float learn = 1f - Mathf.Exp(-2.5f * dt);
+            _steadyWrist = RestWrist + Vector3.ClampMagnitude(Vector3.Lerp(_steadyWrist, wrist, learn) - RestWrist, 0.05f);
+            _steadyHand = Quaternion.Slerp(_steadyHand, hand, learn);
+        }
+
+        // Steps move the tablet a little with the gun. When the gun swings towards the tablet, both arms swing
+        // together: the tablet keeps its place next to the gun, so the gun cannot cut into it.
+        Vector3 moved = wrist - _steadyWrist;
+        Vector3 follow = Vector3.ClampMagnitude(moved, 0.02f) * 0.6f;
+        if (moved.x < 0f) follow.x = Mathf.Max(moved.x, -0.22f);
+        // Sprinting pumps the gun hand up and down in front of the body: nothing to follow, only to stay clear of.
+        bool sprinting = _player!.IsSprintEnabled;
+        _sprint = Mathf.MoveTowards(_sprint, sprinting ? 1f : 0f, dt / (sprinting ? 0.26f : 0.50f));
+        float run = Mathf.SmoothStep(0f, 1f, _sprint), swing = one * (1f - aim) * (1f - run);
+        float turn = Mathf.Clamp(Mathf.DeltaAngle(0f, (hand * Quaternion.Inverse(_steadyHand)).eulerAngles.y), -25f, 0f);
+        // Quick to make room for the gun, slow to come back, and never in one jump.
+        _follow = Vector3.Lerp(_follow, follow, 1f - Mathf.Exp((follow.x < _follow.x ? -24f : -7f) * dt));
+        _turn = Mathf.Lerp(_turn, turn, 1f - Mathf.Exp((turn < _turn ? -24f : -7f) * dt));
+        Quaternion swung = Quaternion.Euler(0f, _turn * swing, 0f);
+        offset = _steadyWrist + swung * (offset - _steadyWrist) + _follow * swing;
+        offset.y += Mathf.Sin(Time.time * 1.7f) * 0.0018f;
+
+        // Sprinting with the gun: the tablet goes lower and to the left, and further if this gun swings further.
+        offset += PdaPoses.Sprint * (run * one * (1f - aim));
+        float clear = 0f;
+        if (_sprint > 0f && _oneHand >= 1f) clear = _clearance.Shift(GunPoints(eye, scale), offset.x, offset.y, offset.z, dt);
+        _clear = Mathf.Lerp(_clear, clear, 1f - Mathf.Exp((clear < _clear ? -9f : -4f) * dt));
+        offset.x += _clear * run * one * (1f - aim);
+
+        // Running sways the hand and the tablet together, in step with the gun arm. The arm moves in jerks, so the
+        // tablet takes a small part of it, through a spring that cannot jump.
+        _gunMiddle = Vector3.Lerp(_gunMiddle, wrist, 1f - Mathf.Exp(-1.8f * dt));
+        Vector3 pump = Vector3.ClampMagnitude((wrist - _gunMiddle) * 0.22f, 0.022f) * (run * one * (1f - aim));
+        _sway = Vector3.SmoothDamp(_sway, pump, ref _swaySpeed, 0.11f, 1f, Mathf.Max(dt, 0.0001f));
+        _swayMost = Mathf.Max(_swayMost, _sway.magnitude);
+        offset += _sway;
+
+        // Crossed arms: the PDA goes where the gun hand really is, so the wrists stay together.
+        offset += Vector3.ClampMagnitude(wrist - new Vector3(PdaPoses.AimWristX, PdaPoses.AimWristY, PdaPoses.AimWristZ), 0.2f) * aim;
+        float lowered = Mathf.SmoothStep(0f, 1f, _lowered);
+        offset.y -= 0.30f * lowered;
+
+        Quaternion view = Quaternion.Slerp(_followedView, eye.rotation, aim);
+        Quaternion body = Quaternion.Euler(0f, eye.eulerAngles.y, 0f);
+        Quaternion frame = Quaternion.Slerp(view, body, pose.Belt);
+        Vector3 position = eye.position + frame * offset * scale;
+        // The tablet gives a little under the thumb.
+        float push = _press is > 0.4f and < 0.8f ? Mathf.Sin((_press - 0.4f) / 0.4f * Mathf.PI) : 0f;
+        position += frame * new Vector3(0f, 0f, 0.003f * push);
+        Quaternion rotation = frame * swung * Quaternion.Euler(pose.Pitch - _sway.y * 130f, pose.Yaw + 1.6f * push + _sway.x * 90f, pose.Roll - _sway.x * 130f);
+
+        Vector3 elbow = Vector3.Lerp(new Vector3(-0.8f, -1f, -0.1f), new Vector3(-0.6f, -1f, 0.1f), aim);
+        elbow = Vector3.Lerp(elbow, new Vector3(-1f, -0.2f, -0.6f), pose.Belt);
+        float leftMiss = _left.Hold(position, rotation, pose.Grip, pose.Weight * (1f - lowered), frame, elbow), rightMiss = 0f;
+        if (_lowered <= 0f) { _missed = Mathf.Max(_missed, leftMiss); _pulled = Mathf.Max(_pulled, _left.Pulled); }
+        _screen!.PlaceGlass(eye.right, _contentMoves > 0);
+        if (_rightHand > 0f)
+        {
+            float on = Mathf.SmoothStep(0f, 1f, _rightHand);
+            rightMiss = _right.Hold(_device!.transform.position, _device.transform.rotation, on, on, frame, elbow, _press);
+        }
+        else _right.Release();
+
+        // Once per hold: how close the hands came to where they should be.
+        string hold = _poses.Phase != PosePhase.Holding ? "" : _aim >= 1f ? "aim" : _oneHand >= 1f && _aim <= 0f ? "one hand" : _rightHand >= 1f ? "two hands" : "";
+        if (hold.Length == 0 || _measured.Contains(hold)) return;
+        _measured += hold + ";";
+        Plugin.Logger.LogInfo($"Pose {hold}: arm scale {_left.Palm.lossyScale.ToString("F3")}, left short by {leftMiss * 100f:F1} cm, " +
+            $"right short by {rightMiss * 100f:F1} cm, right wrist {wrist.ToString("F3")}, fov {camera.fieldOfView:F0}");
+    }
+
+    /// <summary>Points from the gun hand to just past the muzzle, from the eyes and in the size of the arms.</summary>
+    private IEnumerable<(float, float, float)> GunPoints(Transform eye, float scale)
+    {
+        Quaternion toView = Quaternion.Inverse(eye.rotation);
+        Vector3 hand = toView * (_right!.Palm.position - eye.position) / scale, muzzle = hand;
+        try { if (_player!.Fireport is { } port) muzzle = toView * (port.position - eye.position) / scale; }
+        catch (Exception) { /* Between two weapons there is no muzzle: the hand alone is enough. */ }
+        for (int i = 0; i <= 6; i++)
+        {
+            Vector3 p = Vector3.LerpUnclamped(hand, muzzle, i / 5f);
+            yield return (p.x, p.y, p.z);
+        }
+    }
+
+    private void Remove()
+    {
+        _poses.Cancel();
+        if (_mapShown) DynamicMapsBridge.Hide();
+        _mapShown = false;
+        _left?.Restore();
+        _right?.Restore();
+        _left = _right = null;
+        _screen?.Destroy();
+        _screen = null;
+        if (_device != null) Destroy(_device);
+        _device = null;
+    }
+
+    private void BuildDevice()
+    {
+        _device = new GameObject("FieldTerminal");
+        bool modelled = _model.AddTo(_device.transform);
+        if (!modelled)
+        {
+            // Better a plain box than no PDA.
+            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Destroy(box.GetComponent<Collider>());
+            box.transform.SetParent(_device.transform, false);
+            box.transform.localScale = new Vector3(ArmPoser.DeviceWidth, ArmPoser.DeviceHeight, ArmPoser.DeviceDepth);
+        }
+
+        _left!.PutInHand(_device.transform);
+        _screen = new PdaScreen(_device.transform, modelled ? TabletModel.GlassFront : ArmPoser.DeviceDepth / 2f + 0.0008f);
+        _device.SetActive(false);
+    }
+}
+
+[HarmonyPatch(typeof(Player), nameof(Player.LateUpdate))]
+internal static class PlayerLateUpdatePatch
+{
+    private static void Postfix(Player __instance) => PdaController.Instance?.AfterPlayerPosed(__instance);
+}
+
+[HarmonyPatch(typeof(EFT.CameraControl.PlayerCameraController), nameof(EFT.CameraControl.PlayerCameraController.LateUpdate))]
+internal static class CameraLateUpdatePatch
+{
+    private static void Postfix() => PdaController.Instance?.AfterCameraMoved();
+}
+
+[HarmonyPatch(typeof(Player), nameof(Player.ChangeSpeed))]
+internal static class PlayerChangeSpeedPatch
+{
+    private static bool Prefix() => PdaController.Instance is not { UsesWheel: true };
+}

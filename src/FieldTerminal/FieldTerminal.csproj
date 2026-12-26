@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>FieldTerminal</AssemblyName>
+    <Version>0.8.2</Version>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <OutputPath>bin\$(Configuration)\FieldTerminal\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- Game folder. Override with: dotnet build -c Release -p:GameDir="E:\SPT" -->
+    <GameDir Condition="'$(GameDir)' == ''">D:\Games\SPT</GameDir>
+    <Bep>$(GameDir)\BepInEx</Bep>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FieldTerminal.Core\FieldTerminal.Core.csproj" />
+    <Reference Include="$(Bep)\core\BepInEx.Core.dll" Private="false" />
+    <Reference Include="$(Bep)\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
+    <Reference Include="$(Bep)\core\Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(Bep)\core\Il2CppInterop.Common.dll" Private="false" />
+    <Reference Include="$(Bep)\core\0Harmony.dll" Private="false" />
+    <Reference Include="$(Bep)\interop\*.dll" Private="false" />
+    <Reference Include="$(Bep)\plugins\mpstark-dynamicmaps\DynamicMaps.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="CheckGameDir" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(Bep)\interop\Assembly-CSharp.dll')"
+           Text="Assembly-CSharp.dll was not found in '$(Bep)\interop'. Set GameDir to your SPT folder and start the game once." />
+  </Target>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\assets\sounds\pda_*.wav" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\assets\model\build\pda_tablet.mesh;..\..\assets\model\build\T_PDA_DiffuseSpec.png;..\..\assets\model\build\T_PDA_NormalPacked.png;..\..\assets\model\build\T_PDA_Gloss.png" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

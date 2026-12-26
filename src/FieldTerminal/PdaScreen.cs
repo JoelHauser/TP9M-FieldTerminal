@@ -1,0 +1,280 @@
+using Il2CppInterop.Runtime;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace FieldTerminal;
+
+/// <summary>
+/// The PDA's screen: a small interface drawn by its own camera into a sharp picture.
+/// Drawing it straight into the game world made the map soft and blocky.
+/// </summary>
+internal sealed class PdaScreen
+{
+    public const float Width = 0.185f, Height = 0.122f;
+    private const int PixelsWide = 1480, PixelsHigh = 976, UiLayer = 5;
+    private const float UiScale = 3.4f, BarHeight = 26f, FootHeight = 21f; // UiScale sets how large all texts are
+
+    private readonly GameObject _root;
+    private readonly RenderTexture _picture;
+    private readonly HashSet<IntPtr> _outlined = [];
+    private bool _reported;
+
+    private readonly TMP_FontAsset? _font;
+    private readonly GameObject _tasksPanel;
+    private readonly TextMeshProUGUI _mapTab, _tasksTab, _raid, _clock, _raidName, _notice;
+    private readonly Image _mapFill, _tasksFill;
+    private readonly ScreenFoot _foot;
+    private bool _showsTasks;
+
+    private const float MapTab = 52f, TasksTab = 80f;
+
+    public RectTransform Host { get; }
+
+    public TaskListView Tasks { get; }
+
+    /// <param name="front">How far the glass is in front of the tablet's middle.</param>
+    public PdaScreen(Transform device, float front)
+    {
+        _picture = new RenderTexture(PixelsWide, PixelsHigh, 24, RenderTextureFormat.ARGB32)
+        {
+            name = "FieldTerminal screen", filterMode = FilterMode.Trilinear, useMipMap = true, autoGenerateMips = true, anisoLevel = 8,
+        };
+        _picture.Create();
+        try { _picture.mipMapBias = -0.5f; }
+        catch (Exception e) { Plugin.Logger.LogWarning($"The screen stays a little softer: {e.Message}"); }
+
+        _root = new GameObject("FieldTerminal screen");
+        _root.transform.position = new Vector3(0f, -5000f, 0f);
+        Camera camera = _root.AddComponent<Camera>();
+        camera.orthographic = true;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = new Color(0.06f, 0.067f, 0.063f);
+        camera.cullingMask = 1 << UiLayer;
+        camera.nearClipPlane = 0.1f;
+        camera.farClipPlane = 5f;
+        camera.allowHDR = camera.allowMSAA = false;
+        camera.targetTexture = _picture;
+
+        var canvasObject = new GameObject("Canvas", Il2CppType.Of<RectTransform>()) { layer = UiLayer };
+        canvasObject.transform.SetParent(_root.transform, false);
+        Canvas canvas = canvasObject.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceCamera;
+        canvas.worldCamera = camera;
+        canvas.planeDistance = 1f;
+        canvas.scaleFactor = UiScale;
+        var canvasRect = canvasObject.GetComponent<RectTransform>();
+        float width = PixelsWide / UiScale, height = PixelsHigh / UiScale;
+        float viewHeight = height - BarHeight - FootHeight;
+        _font = FindFont();
+        Palette.Use(MeasureColours(camera, canvasRect));
+
+        _notice = Text(canvasRect, 0f, BarHeight + viewHeight / 2f - 10f, width, 20f, 14f, Palette.Ash, TextAlignmentOptions.Center);
+
+        // The host has a fixed size, so Dynamic Maps can use it before the first layout pass.
+        var hostObject = new GameObject("Map", Il2CppType.Of<RectTransform>()) { layer = UiLayer };
+        hostObject.transform.SetParent(canvasObject.transform, false);
+        Host = hostObject.GetComponent<RectTransform>();
+        Host.sizeDelta = new Vector2(width, viewHeight);
+        Host.anchoredPosition = new Vector2(0f, (FootHeight - BarHeight) / 2f);
+        hostObject.AddComponent<RectMask2D>();
+
+        // The tasks page covers the map instead of replacing it, so Dynamic Maps keeps following the player.
+        RectTransform panel = Box(canvasRect, 0f, BarHeight, width, viewHeight, Palette.Ink).rectTransform;
+        _tasksPanel = panel.gameObject;
+        _tasksPanel.AddComponent<RectMask2D>();
+        Tasks = new TaskListView(this, panel, width, viewHeight);
+
+        Box(canvasRect, 0f, 0f, width, BarHeight, Palette.Panel);
+        Box(canvasRect, 0f, BarHeight - 0.8f, width, 0.8f, Palette.Line);
+        _mapFill = Box(canvasRect, 0f, 0f, MapTab, BarHeight, Palette.Bone);
+        _tasksFill = Box(canvasRect, MapTab, 0f, TasksTab, BarHeight, Palette.Bone);
+        _mapTab = Text(canvasRect, 0f, 0f, MapTab, BarHeight, 14f, Palette.Ink, TextAlignmentOptions.Center, "Map");
+        _tasksTab = Text(canvasRect, MapTab, 0f, TasksTab, BarHeight, 14f, Palette.Ash, TextAlignmentOptions.Center, "Tasks");
+        _raidName = Text(canvasRect, width - 175f, 0f, 45f, BarHeight, 13f, Palette.Ash, TextAlignmentOptions.Right, "Raid");
+        _raid = Text(canvasRect, width - 126f, 0f, 50f, BarHeight, 13.5f, Palette.Text, TextAlignmentOptions.Left);
+        Text(canvasRect, width - 84f, 0f, 36f, BarHeight, 13f, Palette.Ash, TextAlignmentOptions.Right, "Time");
+        _clock = Text(canvasRect, width - 44f, 0f, 40f, BarHeight, 13.5f, Palette.Text, TextAlignmentOptions.Left);
+        _foot = new ScreenFoot(this, canvasRect, height - FootHeight, width, FootHeight);
+        ShowTasks(false);
+
+        Shader? shader = Shader.Find("Unlit/Texture") ?? Shader.Find("UI/Default");
+        if (shader == null) throw new InvalidOperationException("No shader found for the PDA screen");
+        Plugin.Logger.LogInfo($"Screen shader: {shader.name}");
+        _inFront = new Vector3(0f, 0f, -front);
+        for (int i = 0; i < 2; i++)
+        {
+            GameObject glass = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            UnityEngine.Object.Destroy(glass.GetComponent<Collider>());
+            glass.transform.SetParent(device, false);
+            glass.transform.localPosition = _inFront;
+            glass.transform.localScale = new Vector3(Width, Height, 1f);
+            var renderer = glass.GetComponent<Renderer>();
+            renderer.material = new Material(shader) { mainTexture = _picture };
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
+            _glass[i] = glass.transform;
+        }
+    }
+
+    private readonly Transform[] _glass = new Transform[2];
+    private readonly Vector3 _inFront;
+    private int _shownGlass;
+
+    /// <summary>
+    /// Upscaling and anti-aliasing build a picture partly from earlier ones. They follow the tablet, but cannot see
+    /// that a text scrolls on it, so old lines stayed visible. There are two identical glasses, one of them far out
+    /// of view. Changing them over makes the screen look new to the game, and it forgets the old picture.
+    /// </summary>
+    public void PlaceGlass(Vector3 right, bool contentMoves)
+    {
+        if (contentMoves) _shownGlass = 1 - _shownGlass;
+        _glass[_shownGlass].localPosition = _inFront;
+        Transform hidden = _glass[1 - _shownGlass];
+        hidden.position = _glass[_shownGlass].position + right * 3f;
+    }
+
+    public void ShowTasks(bool tasks)
+    {
+        _showsTasks = tasks;
+        _tasksPanel.SetActive(tasks);
+        _mapTab.color = tasks ? Palette.Ash : Palette.Ink;
+        _tasksTab.color = tasks ? Palette.Ink : Palette.Ash;
+        _mapFill.enabled = !tasks;
+        _tasksFill.enabled = tasks;
+    }
+
+    /// <summary>The bottom line: what is shown, and which keys work right now.</summary>
+    public void UpdateFoot(string message, bool twoHands, string place, float? zoom)
+    {
+        Set(_tasksTab, Tasks.Count == 0 ? "Tasks" : $"Tasks {Tasks.Count}");
+        _foot.Show(message, twoHands, _showsTasks, place, Tasks, zoom);
+    }
+
+    internal static void Set(TextMeshProUGUI label, string text) { if (label.text != text) label.text = text; }
+
+    /// <summary>
+    /// Interface colours can come out of the game much brighter than they were set: dark greys turned light green.
+    /// This draws one known grey and looks at what arrives. Returns true when colours have to be converted first.
+    /// </summary>
+    private bool MeasureColours(Camera camera, RectTransform canvas)
+    {
+        const float set = 0.2f;
+        try
+        {
+            Image probe = Box(canvas, 0f, 0f, 500f, 400f, new Color(set, set, set));
+            Canvas.ForceUpdateCanvases();
+            camera.Render();
+            RenderTexture before = RenderTexture.active;
+            RenderTexture.active = _picture;
+            var pixel = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            pixel.ReadPixels(new Rect(PixelsWide / 2, PixelsHigh / 2, 1, 1), 0, 0);
+            pixel.Apply();
+            RenderTexture.active = before;
+            float got = pixel.GetPixel(0, 0).g;
+            UnityEngine.Object.DestroyImmediate(probe.gameObject);
+            UnityEngine.Object.Destroy(pixel);
+            bool bright = got is < 0.12f or > 0.33f; // too dark means nothing was drawn: go by what the raid video showed
+            Plugin.Logger.LogInfo($"Screen colours: set {set:F2}, got {got:F2}, {(bright ? "correcting them" : "right as they are")}");
+            return bright;
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogWarning($"Screen colours could not be measured, correcting them: {e.Message}");
+            return true;
+        }
+    }
+
+    /// <summary>Shown where the map belongs while there is no map.</summary>
+    public void SetNotice(string text) { Set(_notice, text); }
+
+    public void SetTimes(string raidLeft, bool late, string clock)
+    {
+        Set(_raid, raidLeft);
+        _raid.color = late ? Palette.Rust : Palette.Text;
+        _raidName.enabled = raidLeft.Length > 0;
+        Set(_clock, clock);
+    }
+
+    /// <summary>The game's own font, which also has the letters of the game's other languages.</summary>
+    private static TMP_FontAsset? FindFont()
+    {
+        TMP_FontAsset[] fonts = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
+        string[] unwanted = ["bold", "italic", "light", "don't use"];
+        TMP_FontAsset? font = fonts.Where(f => f.name.Contains("bender", StringComparison.OrdinalIgnoreCase)
+                && !unwanted.Any(u => f.name.Contains(u, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(f => f.name.Length).FirstOrDefault() ?? TMP_Settings.defaultFontAsset;
+        Plugin.Logger.LogInfo($"PDA font: {(font == null ? "none" : font.name)}, from: {string.Join(" | ", fonts.Select(f => f.name))}");
+        return font;
+    }
+
+    /// <summary>Places something by its top left corner, measured from the parent's.</summary>
+    internal static RectTransform Place(Transform parent, float x, float y, float width, float height)
+    {
+        var part = new GameObject("Part", Il2CppType.Of<RectTransform>()) { layer = UiLayer };
+        part.transform.SetParent(parent, false);
+        var rect = part.GetComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+        rect.sizeDelta = new Vector2(width, height);
+        rect.anchoredPosition = new Vector2(x, -y);
+        return rect;
+    }
+
+    internal static Image Box(Transform parent, float x, float y, float width, float height, Color color)
+    {
+        var image = Place(parent, x, y, width, height).gameObject.AddComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
+        return image;
+    }
+
+    internal TextMeshProUGUI Text(Transform parent, float x, float y, float width, float height, float size, Color color, TextAlignmentOptions align, string text = "")
+    {
+        var label = Place(parent, x, y, width, height).gameObject.AddComponent<TextMeshProUGUI>();
+        if (_font != null) label.font = _font;
+        label.fontSize = size;
+        label.color = color;
+        label.alignment = align;
+        label.raycastTarget = false;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+        label.text = text;
+        return label;
+    }
+
+    /// <summary>The screen camera only sees the UI layer; markers that Dynamic Maps adds later must be on it too.</summary>
+    public void ShowNewParts()
+    {
+        SetLayer(Host);
+        // Most labels are white on a nearly white map: a thick dark edge keeps them readable at arm's length.
+        // Labels that are not active yet have no material and would throw, so they wait for a later pass.
+        foreach (TMP_Text text in Host.GetComponentsInChildren<TMP_Text>(false))
+        {
+            if (_outlined.Contains(text.Pointer) || text.fontSharedMaterial == null) continue;
+            _outlined.Add(text.Pointer);
+            try
+            {
+                text.outlineColor = new Color32(0, 0, 0, 255);
+                text.outlineWidth = 0.28f;
+            }
+            catch (Exception e)
+            {
+                if (_reported) continue;
+                _reported = true;
+                Plugin.Logger.LogWarning($"A map label kept its thin outline: {e.Message}");
+            }
+        }
+    }
+
+    private static void SetLayer(Transform t)
+    {
+        t.gameObject.layer = UiLayer;
+        for (int i = 0; i < t.childCount; i++) SetLayer(t.GetChild(i));
+    }
+
+    public void Destroy()
+    {
+        if (_root != null) UnityEngine.Object.Destroy(_root);
+        if (_picture != null) { _picture.Release(); UnityEngine.Object.Destroy(_picture); }
+    }
+}

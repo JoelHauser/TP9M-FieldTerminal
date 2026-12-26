@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+.claude/
+__pycache__/
+*.blend1
+*.user
+# Pictures the tools make again
+/tools/pose_preview/*.png
+/assets/model/build/review*.png
