@@ -1,113 +1,141 @@
+using EFT;
 using FieldTerminal.Core;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace FieldTerminal;
 
-/// <summary>The stats page: worth of what is carried on the left, kills on the right.</summary>
+/// <summary>The stats page: the character on the left, the numbers of this raid on the right.</summary>
 internal sealed class StatsView
 {
-    private const float Pad = 10f, Middle = 222f, KillTop = 48f, KillStep = 17f, LastStep = 31f;
-    private const int MostLast = 4;
+    private const float Left = 146f, Pad = 10f, RowStep = 17f, Between = 14f, KillStep = 31f;
+    private const int MostLast = 10;
+
+    private sealed record Row(TextMeshProUGUI Name, TextMeshProUGUI Value);
+    private sealed record Heading(TextMeshProUGUI Text, Image Line);
 
     private readonly PdaScreen _screen;
-    private readonly RectTransform _panel;
-    private readonly float _width, _height;
-    private readonly TextMeshProUGUI _value, _gained, _best, _bestValue, _total, _lastTitle;
-    private readonly TextMeshProUGUI[] _facts;
-    private readonly (TextMeshProUGUI Name, TextMeshProUGUI Count)[] _kinds = new (TextMeshProUGUI, TextMeshProUGUI)[Enum.GetValues<KillKind>().Length];
-    private readonly (TextMeshProUGUI Who, TextMeshProUGUI How)[] _last = new (TextMeshProUGUI, TextMeshProUGUI)[MostLast];
+    private readonly RectTransform _content;
+    private readonly CharacterView _character;
+    private readonly PageScroll _scroll;
+    private readonly float _wide;
+    private readonly TextMeshProUGUI _who, _level, _value, _gained, _total, _best, _bestValue;
+    private readonly List<Heading> _headings = [];
+    private readonly List<Row> _rows = [], _last = [];
     private readonly string _rubles;
     private StatsPage? _shown;
+
+    public bool CanScroll => _scroll.CanScroll;
 
     public StatsView(PdaScreen screen, RectTransform panel, float width, float height)
     {
         _screen = screen;
-        _panel = panel;
-        _width = width;
-        _height = height;
         _rubles = screen.Has('₽') ? " ₽" : " RUB";
-        float left = Middle - 2f * Pad;
 
-        Label(Pad, 7f, left, "Carried value");
-        _value = screen.Text(panel, Pad, 21f, left, 30f, 25f, Palette.Bone, TextAlignmentOptions.Left);
-        _gained = screen.Text(panel, Pad, 51f, left, 17f, 12.5f, Palette.Ash, TextAlignmentOptions.Left);
-        PdaScreen.Box(panel, Pad, 74f, left, 0.8f, Palette.Line);
-        Label(Pad, 80f, left, "Most valuable item");
-        _best = screen.Text(panel, Pad, 95f, left, 20f, 15f, Palette.Text, TextAlignmentOptions.Left);
+        PdaScreen.Box(panel, 0f, 0f, Left, height, Palette.Panel);
+        _character = new CharacterView(screen, panel, 3f, 2f, Left - 6f, height - 40f);
+        _who = screen.Text(panel, 6f, height - 37f, Left - 12f, 18f, 14f, Palette.Text, TextAlignmentOptions.Center);
+        _who.overflowMode = TextOverflowModes.Ellipsis;
+        _level = screen.Text(panel, 6f, height - 20f, Left - 12f, 16f, 12f, Palette.Ash, TextAlignmentOptions.Center);
+        PdaScreen.Box(panel, Left, 0f, 0.8f, height, Palette.Line);
+
+        // Its own window, so that scrolling numbers do not run over the character's part.
+        RectTransform window = PdaScreen.Place(panel, Left + 1f, 0f, width - Left - 1f, height);
+        window.gameObject.AddComponent<RectMask2D>();
+        _content = PdaScreen.Place(window, Pad, 0f, width - Left - 1f - 2f * Pad, 10f);
+        _scroll = new PageScroll(window, _content, width - Left - 1f, height);
+        _wide = width - Left - 1f - 2f * Pad;
+
+        Label(0f, 7f, "Carried value", TextAlignmentOptions.Left, 12f, Palette.Ash);
+        Label(0f, 7f, "Kills", TextAlignmentOptions.Right, 12f, Palette.Ash);
+        _value = Label(0f, 21f, "", TextAlignmentOptions.Left, 24f, Palette.Bone, 28f);
+        _total = Label(0f, 21f, "", TextAlignmentOptions.Right, 24f, Palette.Bone, 28f);
+        _gained = Label(0f, 49f, "", TextAlignmentOptions.Left, 12.5f, Palette.Ash);
+        Label(0f, 72f, "Most valuable item", TextAlignmentOptions.Left, 12f, Palette.Ash);
+        _best = Label(0f, 87f, "", TextAlignmentOptions.Left, 14.5f, Palette.Text, 18f);
+        _best.rectTransform.sizeDelta = new Vector2(_wide - 92f, 18f);
         _best.overflowMode = TextOverflowModes.Ellipsis;
-        _bestValue = screen.Text(panel, Pad, 114f, left, 17f, 13f, Palette.Brass, TextAlignmentOptions.Left);
-        PdaScreen.Box(panel, Pad, 137f, left, 0.8f, Palette.Line);
-        string[] names = ["Headshots", "Accuracy", "Damage dealt", "Longest kill", "Distance covered"];
-        _facts = new TextMeshProUGUI[names.Length];
-        for (int i = 0; i < names.Length; i++)
-        {
-            float y = 142f + i * 18.5f;
-            screen.Text(panel, Pad, y, left, 18f, 13f, Palette.Soft, TextAlignmentOptions.Left, names[i]);
-            _facts[i] = screen.Text(panel, Pad, y, left, 18f, 13f, Palette.Text, TextAlignmentOptions.Right);
-        }
-
-        PdaScreen.Box(panel, Middle, 0f, 0.8f, height, Palette.Line);
-        float x = Middle + Pad, right = width - x - Pad;
-        Label(x, 7f, right, "Kills");
-        _total = screen.Text(panel, x, 5f, right, 34f, 25f, Palette.Bone, TextAlignmentOptions.Right);
-        for (int i = 0; i < _kinds.Length; i++)
-            _kinds[i] = (screen.Text(panel, x, 0f, right, KillStep, 13f, Palette.Text, TextAlignmentOptions.Left),
-                screen.Text(panel, x, 0f, right, KillStep, 13f, Palette.Text, TextAlignmentOptions.Right));
-        _lastTitle = screen.Text(panel, x, 0f, right, 16f, 12f, Palette.Ash, TextAlignmentOptions.Left, "Last kills");
-        for (int i = 0; i < MostLast; i++)
-        {
-            _last[i] = (screen.Text(panel, x, 0f, right, 16f, 13f, Palette.Text, TextAlignmentOptions.Left),
-                screen.Text(panel, x, 0f, right, 14f, 11.5f, Palette.Ash, TextAlignmentOptions.Left));
-            _last[i].Who.overflowMode = _last[i].How.overflowMode = TextOverflowModes.Ellipsis;
-        }
+        _bestValue = Label(0f, 87f, "", TextAlignmentOptions.Right, 13.5f, Palette.Brass, 18f);
     }
 
-    private void Label(float x, float y, float width, string text) => _screen.Text(_panel, x, y, width, 16f, 12f, Palette.Ash, TextAlignmentOptions.Left, text);
+    private TextMeshProUGUI Label(float x, float y, string text, TextAlignmentOptions align, float size, Color color, float height = 16f) =>
+        _screen.Text(_content, x, y, _wide, height, size, color, align, text);
 
-    /// <summary>Returns true when something on the page changed.</summary>
-    public bool Update(StatsPage page)
+    public bool Scroll(float notches) => _scroll.By(notches);
+
+    /// <summary>Every frame while the page is shown. Returns true when something on it moved or changed.</summary>
+    public bool Update(StatsPage page, Player player, float deltaTime)
     {
-        if (ReferenceEquals(page, _shown)) return false;
+        bool changed = _character.Update(player) | _scroll.Update(deltaTime);
+        if (ReferenceEquals(page, _shown)) return changed;
         _shown = page;
-        bool changed = Put(_value, RaidStats.Number(page.Value) + _rubles);
+        ProfileInfo info = player.Profile.Info;
+        changed |= Put(_who, TaskPage.Plain(info.Nickname)) | Put(_level, $"Level {info.Level}");
+        changed |= Put(_value, RaidStats.Number(page.Value) + _rubles) | Put(_total, RaidStats.Number(page.Kills.Count));
         changed |= Put(_gained, $"{RaidStats.Change(page.Gained)} since the raid started");
         _gained.color = page.Gained >= 0.5 ? Palette.Green : page.Gained <= -0.5 ? Palette.Rust : Palette.Ash;
         changed |= Put(_best, page.BestName.Length > 0 ? page.BestName : "Nothing of value");
         changed |= Put(_bestValue, page.BestValue > 0 ? RaidStats.Number(page.BestValue) + _rubles : "");
-        float longest = page.Kills.Count == 0 ? 0f : page.Kills.Max(k => k.Metres);
-        string[] facts = [page.Headshots.ToString(), RaidStats.Accuracy(page.Shots, page.Hits), RaidStats.Number(page.Damage),
-            longest > 0f ? RaidStats.Distance(longest) : "-", RaidStats.Distance(page.Walked)];
-        for (int i = 0; i < facts.Length; i++) changed |= Put(_facts[i], facts[i]);
 
-        changed |= Put(_total, page.Kills.Count.ToString());
-        List<(KillKind Kind, int Count)> rows = RaidStats.Rows(page.Kills);
-        for (int i = 0; i < _kinds.Length; i++)
+        float top = 112f, column = (_wide - Between) / 2f;
+        int heading = 0, row = 0;
+        foreach ((string title, List<(string Name, string Value)> rows) in RaidStats.Groups(page))
         {
-            var (name, count) = _kinds[i];
-            name.enabled = count.enabled = i < rows.Count;
-            if (i >= rows.Count) continue;
-            name.color = count.color = rows[i].Count > 0 ? Palette.Text : Palette.Ash;
-            At(name, KillTop + i * KillStep);
-            At(count, KillTop + i * KillStep);
-            changed |= Put(name, RaidStats.Name(rows[i].Kind, false)) | Put(count, rows[i].Count.ToString());
+            changed |= Head(heading++, title, top);
+            top += 19f;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (row == _rows.Count) _rows.Add(new Row(Label(0f, 0f, "", TextAlignmentOptions.Left, 12.5f, Palette.Soft, RowStep), Label(0f, 0f, "", TextAlignmentOptions.Right, 12.5f, Palette.Text, RowStep)));
+                Row cell = _rows[row++];
+                var place = new Vector2(i % 2 * (column + Between), -(top + i / 2 * RowStep));
+                foreach (TextMeshProUGUI part in new[] { cell.Name, cell.Value })
+                {
+                    part.enabled = true;
+                    part.rectTransform.anchoredPosition = place;
+                    part.rectTransform.sizeDelta = new Vector2(column, RowStep);
+                }
+                changed |= Put(cell.Name, rows[i].Name) | Put(cell.Value, rows[i].Value);
+            }
+            top += (rows.Count + 1) / 2 * RowStep + 9f;
         }
+        for (; row < _rows.Count; row++) _rows[row].Name.enabled = _rows[row].Value.enabled = false;
 
-        float top = KillTop + rows.Count * KillStep + 8f;
-        int fit = Math.Min(Math.Min(MostLast, page.Kills.Count), Math.Max(0, (int)((_height - top - 18f) / LastStep)));
-        _lastTitle.enabled = fit > 0;
-        At(_lastTitle, top);
-        for (int i = 0; i < MostLast; i++)
+        int last = Math.Min(MostLast, page.Kills.Count);
+        if (last > 0)
         {
-            var (who, how) = _last[i];
-            who.enabled = how.enabled = i < fit;
-            if (i >= fit) continue;
+            changed |= Head(heading++, "Last kills", top);
+            top += 20f;
+        }
+        for (int i = 0; i < last; i++)
+        {
+            if (i == _last.Count) _last.Add(new Row(Label(0f, 0f, "", TextAlignmentOptions.Left, 13f, Palette.Text), Label(0f, 0f, "", TextAlignmentOptions.Left, 11.5f, Palette.Ash, 14f)));
             Kill kill = page.Kills[page.Kills.Count - 1 - i];
-            At(who, top + 17f + i * LastStep);
-            At(how, top + 32f + i * LastStep);
             string kind = RaidStats.Name(kill.Kind, true);
-            changed |= Put(who, kill.Name.Length > 0 ? $"{kill.Name}, {kind}" : kind) | Put(how, RaidStats.Details(kill));
+            _last[i].Name.rectTransform.anchoredPosition = new Vector2(0f, -top);
+            _last[i].Value.rectTransform.anchoredPosition = new Vector2(0f, -(top + 15f));
+            changed |= Put(_last[i].Name, kill.Name.Length > 0 ? $"{kill.Name}, {kind}" : kind) | Put(_last[i].Value, RaidStats.Details(kill));
+            top += KillStep;
         }
+        for (int i = 0; i < _headings.Count; i++) _headings[i].Text.enabled = _headings[i].Line.enabled = i < heading;
+        _scroll.SetHeight(top + 4f);
+        return changed;
+    }
+
+    /// <summary>Another page is shown.</summary>
+    public void Pause() => _character.Pause();
+
+    public void Destroy() => _character.Destroy();
+
+    private bool Head(int i, string title, float top)
+    {
+        if (i == _headings.Count) _headings.Add(new Heading(Label(0f, 0f, "", TextAlignmentOptions.Left, 12f, Palette.Brass), PdaScreen.Box(_content, 0f, 0f, 10f, 0.8f, Palette.Line)));
+        Heading heading = _headings[i];
+        bool changed = Put(heading.Text, title);
+        heading.Text.rectTransform.anchoredPosition = new Vector2(0f, -top);
+        float x = heading.Text.GetPreferredValues(title).x + 8f;
+        heading.Line.rectTransform.anchoredPosition = new Vector2(x, -(top + 8f));
+        heading.Line.rectTransform.sizeDelta = new Vector2(_wide - x, 0.8f);
         return changed;
     }
 
@@ -117,7 +145,4 @@ internal sealed class StatsView
         label.text = text;
         return true;
     }
-
-    private static void At(TextMeshProUGUI label, float top) =>
-        label.rectTransform.anchoredPosition = new Vector2(label.rectTransform.anchoredPosition.x, -top);
 }

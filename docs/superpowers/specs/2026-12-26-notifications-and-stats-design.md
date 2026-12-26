@@ -21,3 +21,8 @@ were a start, not a fixed list.
 - Values are the game's handbook prices. Attachments, plates and loaded ammunition count with the item they are in.
 - Kills: scavs, sniper scavs, PMCs, bosses, boss guards, raiders, rogues, cultists, others. Scavs, PMCs and bosses are always listed.
 - Items are counted in small steps, so the game does not stutter.
+
+**Added the same day**
+- Stats: the player's 3D character from the character menu on the left, and on the right as many numbers as are useful (combat, body, looting, raid, last kills), scrolled with Up, Down or the wheel.
+- The character is a copy of the menu's own display with its camera and lights. If it cannot be shown, the numbers still are.
+- Dynamic Maps is used by name through its public functions for other mods. After an update of it, a part that no longer fits is switched off alone and named in the log.

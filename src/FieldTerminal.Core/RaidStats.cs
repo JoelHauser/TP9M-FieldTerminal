@@ -15,8 +15,37 @@ public sealed record Kill(KillKind Kind, string Name, string Weapon, float Metre
 public readonly record struct Valued(string Id, string Owner, double Price);
 
 /// <summary>Everything on the stats page.</summary>
-public sealed record StatsPage(double Value, double Gained, string BestName, double BestValue, IReadOnlyList<Kill> Kills,
-    int Headshots, int Shots, int Hits, double Damage, double Walked);
+public sealed record StatsPage
+{
+    public double Value { get; init; }
+    public double Gained { get; init; }
+    public string BestName { get; init; } = "";
+    public double BestValue { get; init; }
+    public IReadOnlyList<Kill> Kills { get; init; } = [];
+    public int Headshots { get; init; }
+    public int Shots { get; init; }
+    public int Hits { get; init; }
+    public double Damage { get; init; }
+    public double ArmorDamage { get; init; }
+    public double Health { get; init; }
+    public double MostHealth { get; init; }
+    public double HealthLost { get; init; }
+    public double Healed { get; init; }
+    public double Energy { get; init; }
+    public double Water { get; init; }
+    public int Fractures { get; init; }
+    public int Medicines { get; init; }
+    public int Meals { get; init; }
+    public int Bodies { get; init; }
+    public int Containers { get; init; }
+    public int Safes { get; init; }
+    public int Items { get; init; }
+    public double Cash { get; init; }
+    public double Walked { get; init; }
+    public double Weight { get; init; }
+    public double Experience { get; init; }
+    public double Seconds { get; init; }
+}
 
 public static class RaidStats
 {
@@ -60,6 +89,24 @@ public static class RaidStats
         var best = owners.MaxBy(o => o.Value);
         return best.Value > 0 ? (owners.Values.Sum(), best.Key, best.Value) : (0, "", 0);
     }
+
+    /// <summary>The groups of numbers under the big ones, in the order they are shown.</summary>
+    public static List<(string Title, List<(string Name, string Value)> Rows)> Groups(StatsPage p)
+    {
+        float longest = p.Kills.Count == 0 ? 0f : p.Kills.Max(k => k.Metres);
+        return
+        [
+            ("Kills", Rows(p.Kills).Select(r => (Name(r.Kind, false), Number(r.Count))).ToList()),
+            ("Combat", [("Accuracy", Accuracy(p.Shots, p.Hits)), ("Headshots", Number(p.Headshots)), ("Shots fired", Number(p.Shots)), ("Hits", Number(p.Hits)),
+                ("Damage dealt", Number(p.Damage)), ("Armor damage", Number(p.ArmorDamage)), ("Longest kill", longest > 0f ? Distance(longest) : "-")]),
+            ("Body", [("Health", $"{Number(p.Health)} / {Number(p.MostHealth)}"), ("Health lost", Number(p.HealthLost)), ("Energy", Number(p.Energy)),
+                ("Hydration", Number(p.Water)), ("Healed", Number(p.Healed)), ("Fractures", Number(p.Fractures)), ("Medicine used", Number(p.Medicines)), ("Food and drink", Number(p.Meals))]),
+            ("Looting", [("Items found", Number(p.Items)), ("Bodies", Number(p.Bodies)), ("Containers", Number(p.Containers)), ("Safes", Number(p.Safes)), ("Cash found", Number(p.Cash))]),
+            ("Raid", [("Time", Time(p.Seconds)), ("Distance", Distance(p.Walked)), ("Weight", p.Weight.ToString("0.0", CultureInfo.InvariantCulture) + " kg"), ("Experience", Number(p.Experience))]),
+        ];
+    }
+
+    public static string Time(double seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
 
     public static string Number(double value) => Math.Round(value).ToString("#,0", CultureInfo.InvariantCulture);
 

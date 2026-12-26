@@ -34,10 +34,10 @@ internal sealed class ScreenFoot
             _zoom[i] = PdaScreen.Box(_root, width - 7f - (Steps - i) * 9f + 2f, height / 2f - 2.5f, 7f, 5f, Palette.Line);
     }
 
-    public void Show(string message, bool twoHands, PdaPage page, string place, TaskListView tasks, NoticeListView notices, float? zoom)
+    public void Show(string message, bool twoHands, PdaPage page, string place, TaskListView tasks, bool scrolls, float? zoom)
     {
         int lit = zoom is { } level ? 1 + Mathf.RoundToInt(level * (Steps - 1)) : 0;
-        string state = $"{message}|{twoHands}|{page}|{place}|{notices.CanScroll}|{tasks.Here}|{tasks.Count}|{tasks.Index}|{tasks.IsOpen}|{lit}";
+        string state = $"{message}|{twoHands}|{page}|{place}|{scrolls}|{tasks.Here}|{tasks.Count}|{tasks.Index}|{tasks.IsOpen}|{lit}";
         if (state == _shown) return;
         _shown = state;
 
@@ -63,7 +63,7 @@ internal sealed class ScreenFoot
         else if (!twoHands) hints.Add(($"{Name(keys.HandsModifier.Value)} + {Name(keys.Key.Value)}", "Two hands"));
         else
         {
-            if (page == PdaPage.Tasks ? tasks.Count > 0 : page == PdaPage.Notices && notices.CanScroll)
+            if (page == PdaPage.Tasks ? tasks.Count > 0 : page is PdaPage.Notices or PdaPage.Stats && scrolls)
             {
                 hints.Add((Name(keys.Up.Value), ""));
                 hints.Add((Name(keys.Down.Value), page == PdaPage.Tasks ? "Pick" : "Scroll"));

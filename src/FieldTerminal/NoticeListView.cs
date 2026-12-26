@@ -8,7 +8,7 @@ namespace FieldTerminal;
 /// <summary>The notifications page: what was finished in this raid, newest first.</summary>
 internal sealed class NoticeListView
 {
-    private const float Side = 6f, Gap = 4f, Face = 34f, Left = Face + 10f, AgoWidth = 76f, Notch = 34f;
+    private const float Side = 6f, Gap = 4f, Face = 34f, Left = Face + 10f, AgoWidth = 76f;
 
     private sealed class Row
     {
@@ -19,37 +19,30 @@ internal sealed class NoticeListView
     }
 
     private readonly PdaScreen _screen;
-    private readonly RectTransform _content, _scrollBar;
+    private readonly RectTransform _content;
+    private readonly PageScroll _scroll;
     private readonly TextMeshProUGUI _empty, _emptyHint;
     private readonly List<Row> _rows = [];
-    private readonly float _width, _view;
+    private readonly float _width;
     private IReadOnlyList<Notice> _notices = [];
     private int _filled = -1;
-    private float _height, _scroll, _target;
 
     public int Count { get; private set; }
     public bool IsMoving { get; private set; }
-    public bool CanScroll => _height > _view;
+    public bool CanScroll => _scroll.CanScroll;
 
     public NoticeListView(PdaScreen screen, Transform panel, float width, float height)
     {
         _screen = screen;
         _width = width - 2f * Side;
-        _view = height;
         _content = PdaScreen.Place(panel, Side, 0f, _width, 10f);
         _empty = screen.Text(panel, 0f, height / 2f - 26f, width, 22f, 15.5f, Palette.Text, TextAlignmentOptions.Center, "Nothing finished yet");
         _emptyHint = screen.Text(panel, 0f, height / 2f - 3f, width, 18f, 12.5f, Palette.Ash, TextAlignmentOptions.Center, "Achievements and objectives you finish in this raid show up here.");
-        _scrollBar = PdaScreen.Box(panel, width - 3.5f, 0f, 2.2f, 10f, Palette.Edge).rectTransform;
-        _scrollBar.gameObject.SetActive(false);
+        _scroll = new PageScroll(panel, _content, width, height);
     }
 
     /// <param name="notches">Positive is down.</param>
-    public bool Scroll(float notches)
-    {
-        float before = _target;
-        _target = Mathf.Clamp(_target + notches * Notch, 0f, Mathf.Max(0f, _height - _view));
-        return Mathf.Abs(before - _target) > 0.01f;
-    }
+    public bool Scroll(float notches) => _scroll.By(notches);
 
     /// <summary>Every frame while the page is shown.</summary>
     public void Update(IReadOnlyList<Notice> notices, float seconds, float deltaTime)
@@ -73,15 +66,7 @@ internal sealed class NoticeListView
             row.Initial.text = "";
             changed = true;
         }
-        IsMoving = changed || Mathf.Abs(_scroll - _target) > 0.15f;
-
-        _scroll = Mathf.Lerp(_scroll, _target, 1f - Mathf.Exp(-16f * deltaTime));
-        _content.anchoredPosition = new Vector2(Side, _scroll);
-        _scrollBar.gameObject.SetActive(CanScroll);
-        if (!CanScroll) return;
-        float part = _view / _height;
-        _scrollBar.sizeDelta = new Vector2(2.2f, _view * part);
-        _scrollBar.anchoredPosition = new Vector2(_scrollBar.anchoredPosition.x, -Mathf.Clamp01(_scroll / (_height - _view)) * _view * (1f - part));
+        IsMoving = _scroll.Update(deltaTime) || changed;
     }
 
     private void Fill()
@@ -115,8 +100,7 @@ internal sealed class NoticeListView
             row.Back.rectTransform.sizeDelta = new Vector2(_width, height);
             top += height + Gap;
         }
-        _height = Count == 0 ? 0f : top + Side - Gap;
-        Scroll(0f);
+        _scroll.SetHeight(Count == 0 ? 0f : top + Side - Gap);
     }
 
     private Row NewRow()

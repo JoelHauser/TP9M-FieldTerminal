@@ -2,6 +2,7 @@ using Comfort.Common;
 using EFT;
 using EFT.Counters;
 using EFT.HandBook;
+using EFT.HealthSystem;
 using EFT.InventoryLogic;
 using EFT.UI;
 using FieldTerminal.Core;
@@ -17,7 +18,8 @@ internal sealed class GameStats(Player player)
 {
     private const double MostMilliseconds = 0.4;
 
-    private readonly SinceStart _headshots = new(), _shots = new(), _hits = new(), _damage = new();
+    private readonly SinceStart _headshots = new(), _shots = new(), _hits = new(), _damage = new(), _armor = new(), _healed = new(), _fractures = new(), _medicines = new(), _meals = new(),
+        _bodies = new(), _containers = new(), _safes = new(), _found = new(), _cash = new(), _experience = new();
     private readonly Dictionary<string, double> _prices = [];
     private readonly System.Diagnostics.Stopwatch _watch = new();
     private readonly List<Kill> _kills = [];
@@ -27,11 +29,14 @@ internal sealed class GameStats(Player player)
     private float _nextCount, _nextItems;
     private bool _reportedError;
     private double? _startValue;
-    private double _value, _bestValue, _walked;
+    private double _value, _bestValue, _walked, _healthLost;
+    private float _health = -1f, _nextHealth;
+    private readonly float _start = Time.time;
+    private bool _listed;
     private string _best = "";
     private Vector3? _lastPlace;
 
-    public StatsPage Page { get; private set; } = new(0, 0, "", 0, [], 0, 0, 0, 0, 0);
+    public StatsPage Page { get; private set; } = new();
 
     /// <param name="shown">The page is in view, so the worth of the items is kept up to date.</param>
     public void Step(bool shown)
@@ -39,6 +44,7 @@ internal sealed class GameStats(Player player)
         try
         {
             Walk();
+            WatchHealth();
             if (shown || _startValue == null) CountItems();
             if (Time.time < _nextCount) return;
             _nextCount = Time.time + 1f;
@@ -64,13 +70,22 @@ internal sealed class GameStats(Player player)
         _lastPlace = place;
     }
 
+    /// <summary>Adds up what was lost, whatever took it: bullets, bleeding, a fall, thirst.</summary>
+    private void WatchHealth()
+    {
+        if (Time.time < _nextHealth) return;
+        _nextHealth = Time.time + 0.2f;
+        float health = player.HealthController.GetBodyPartHealth(EBodyPart.Common).Current;
+        if (health < _health) _healthLost += _health - health;
+        _health = health;
+    }
+
     private void Count()
     {
         ProfileStats stats = player.Profile.EftStats;
         CountersCollection counters = stats.SessionCounters;
-        int headshots = (int)_headshots.Read(counters.Get(PredefinedCounters.HeadShots)), shots = (int)_shots.Read(counters.Get(PredefinedCounters.AmmoUsed)),
-            hits = (int)_hits.Read(counters.Get(PredefinedCounters.HitCount));
-        double damage = _damage.Read(counters.Get(PredefinedCounters.CauseBodyDamage));
+        if (!_listed && Time.time > _start + 120f) List(counters);
+        double Sum(params CountersCollection.Identifier[] keys) => keys.Sum(k => counters.Get(k));
 
         // The list can still hold the last raid at the very start, until the game clears it.
         var victims = stats.Victims;
@@ -79,7 +94,34 @@ internal sealed class GameStats(Player player)
         if (count < _victims) { _oldVictims = _victims = 0; _kills.Clear(); }
         for (; _victims < count; _victims++) _kills.Add(Read(victims![_victims]));
 
-        Page = new StatsPage(_value, _value - (_startValue ?? _value), _best, _bestValue, _kills.ToArray(), headshots, shots, hits, damage, _walked);
+        IHealthController health = player.HealthController;
+        Page = new StatsPage
+        {
+            Value = _value, Gained = _value - (_startValue ?? _value), BestName = _best, BestValue = _bestValue, Kills = _kills.ToArray(),
+            Headshots = (int)_headshots.Read(Sum(PredefinedCounters.HeadShots)), Shots = (int)_shots.Read(Sum(PredefinedCounters.AmmoUsed)),
+            Hits = (int)_hits.Read(Sum(PredefinedCounters.HitCount)), Damage = _damage.Read(Sum(PredefinedCounters.CauseBodyDamage)),
+            ArmorDamage = _armor.Read(Sum(PredefinedCounters.CauseArmorDamage)),
+            Health = health.GetBodyPartHealth(EBodyPart.Common).Current, MostHealth = health.GetBodyPartHealth(EBodyPart.Common).Maximum,
+            HealthLost = _healthLost, Energy = health.Energy.Current, Water = health.Hydration.Current,
+            Healed = _healed.Read(Sum(PredefinedCounters.Heal)), Fractures = (int)_fractures.Read(Sum(PredefinedCounters.Fractures)),
+            Medicines = (int)_medicines.Read(Sum(PredefinedCounters.Medicines)), Meals = (int)_meals.Read(Sum(PredefinedCounters.UsedFoods, PredefinedCounters.UsedDrinks)),
+            Bodies = (int)_bodies.Read(Sum(PredefinedCounters.BodiesLooted)), Containers = (int)_containers.Read(Sum(PredefinedCounters.LockableContainers)),
+            Safes = (int)_safes.Read(Sum(PredefinedCounters.SafeLooted)), Cash = _cash.Read(Sum(PredefinedCounters.MoneyRub)),
+            Items = (int)_found.Read(Sum(PredefinedCounters.Weapons, PredefinedCounters.Ammunitions, PredefinedCounters.Mods, PredefinedCounters.ThrowWeapons, PredefinedCounters.SpecialItems,
+                PredefinedCounters.FoodDrinks, PredefinedCounters.Keys, PredefinedCounters.BartItems, PredefinedCounters.MobContainers, PredefinedCounters.Equipments)),
+            Walked = _walked, Weight = player.Inventory.TotalWeight.Value, Experience = _experience.Read(stats.TotalSessionExperience), Seconds = Time.time - _start,
+        };
+    }
+
+    /// <summary>Once per raid: what the game counts, to compare the page with.</summary>
+    private void List(CountersCollection counters)
+    {
+        _listed = true;
+        (string, CountersCollection.Identifier)[] all = [("Hits", PredefinedCounters.HitCount), ("AmmoUsed", PredefinedCounters.AmmoUsed), ("AmmoReached", PredefinedCounters.AmmoReached),
+            ("BodyDamage", PredefinedCounters.CauseBodyDamage), ("ArmorDamage", PredefinedCounters.CauseArmorDamage), ("Heal", PredefinedCounters.Heal), ("Pedometer", PredefinedCounters.Pedometer),
+            ("Bodies", PredefinedCounters.BodiesLooted), ("Safes", PredefinedCounters.SafeLooted), ("Lockable", PredefinedCounters.LockableContainers), ("MobContainers", PredefinedCounters.MobContainers),
+            ("Rubles", PredefinedCounters.MoneyRub), ("Barter", PredefinedCounters.BartItems), ("LongestKill", PredefinedCounters.LongestKillShot)];
+        Plugin.Logger.LogInfo($"Game counters after two minutes: {string.Join(", ", all.Select(c => $"{c.Item1} {counters.Get(c.Item2):F1}"))}");
     }
 
     private static Kill Read(VictimStats v)

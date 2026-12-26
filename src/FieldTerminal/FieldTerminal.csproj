@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>FieldTerminal</AssemblyName>
-    <Version>0.9.0</Version>
+    <Version>0.9.1</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OutputPath>bin\$(Configuration)\TP9M-FieldTerminal\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -20,7 +20,6 @@
     <Reference Include="$(Bep)\core\Il2CppInterop.Common.dll" Private="false" />
     <Reference Include="$(Bep)\core\0Harmony.dll" Private="false" />
     <Reference Include="$(Bep)\interop\*.dll" Private="false" />
-    <Reference Include="$(Bep)\plugins\mpstark-dynamicmaps\DynamicMaps.dll" Private="false" />
   </ItemGroup>
   <Target Name="CheckGameDir" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('$(Bep)\interop\Assembly-CSharp.dll')"

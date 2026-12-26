@@ -181,7 +181,7 @@ internal sealed class PdaScreen
     public void UpdateFoot(string message, bool twoHands, string place, float? zoom)
     {
         Set(_tabs[(int)PdaPage.Tasks], Tasks.Count == 0 ? "Tasks" : $"Tasks {Tasks.Count}");
-        _foot.Show(message, twoHands, _page, place, Tasks, Notices, zoom);
+        _foot.Show(message, twoHands, _page, place, Tasks, _page == PdaPage.Notices ? Notices.CanScroll : Stats.CanScroll, zoom);
     }
 
     internal static void Set(TextMeshProUGUI label, string text) { if (label.text != text) label.text = text; }
@@ -306,6 +306,7 @@ internal sealed class PdaScreen
 
     public void Destroy()
     {
+        Stats.Destroy();
         if (_root != null) UnityEngine.Object.Destroy(_root);
         if (_picture != null) { _picture.Release(); UnityEngine.Object.Destroy(_picture); }
     }

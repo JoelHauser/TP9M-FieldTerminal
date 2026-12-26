@@ -224,16 +224,16 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         if (wheel != 0f && _page switch
         {
             PdaPage.Map => _mapShown && DynamicMapsBridge.Zoom(wheel), PdaPage.Tasks => _screen.Tasks.Scroll(-wheel),
-            PdaPage.Notices => _screen.Notices.Scroll(-wheel), _ => false,
+            PdaPage.Notices => _screen.Notices.Scroll(-wheel), _ => _screen.Stats.Scroll(-wheel),
         }) _sounds.Scroll();
-        if (_page is not (PdaPage.Tasks or PdaPage.Notices)) return;
+        if (_page == PdaPage.Map) return;
 
         int step = (Input.GetKey(keys.Down.Value) ? 1 : 0) - (Input.GetKey(keys.Up.Value) ? 1 : 0);
         bool pressed = Input.GetKeyDown(keys.Down.Value) || Input.GetKeyDown(keys.Up.Value);
         if (step != 0 && (pressed || Time.time >= _nextStep))
         {
             _nextStep = Time.time + (pressed ? 0.38f : 0.11f); // held down: keeps going
-            if (_page == PdaPage.Tasks ? _screen.Tasks.Move(step) : _screen.Notices.Scroll(step)) _sounds.Scroll();
+            if (_page switch { PdaPage.Tasks => _screen.Tasks.Move(step), PdaPage.Notices => _screen.Notices.Scroll(step), _ => _screen.Stats.Scroll(step) }) _sounds.Scroll();
         }
         if ((Input.GetKeyDown(keys.Select.Value) || (keys.Select.Value == KeyCode.Return && Input.GetKeyDown(KeyCode.KeypadEnter)))
             && _page == PdaPage.Tasks && _screen.Tasks.Toggle()) _sounds.Tab();
@@ -345,8 +345,9 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
                 moving = _screen.Notices.IsMoving;
                 if (_poses.Phase == PosePhase.Holding) _watch.Notices.MarkRead();
                 break;
-            case PdaPage.Stats: moving = _screen!.Stats.Update(_stats!.Page); break;
+            case PdaPage.Stats: moving = _screen!.Stats.Update(_stats!.Page, _player!, dt); break;
         }
+        if (_page != PdaPage.Stats) _screen!.Stats.Pause();
         _screen!.MarkUnread(_watch!.Notices.Unread > 0);
         if (moving) _contentMoves = 3;
         else if (_contentMoves > 0) _contentMoves--;
@@ -354,7 +355,8 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         if (Time.time < _nextStatus) return;
         _nextStatus = Time.time + 1f;
         // Maps have see-through parts, so nothing may stay behind them.
-        _screen!.SetNotice(_mapShown && DynamicMapsBridge.IsVisible ? "" : !Plugin.HasDynamicMaps ? "Install Dynamic Maps to see the map here" : "Finding your position");
+        _screen!.SetNotice(_mapShown && DynamicMapsBridge.IsVisible ? "" : !Plugin.HasDynamicMaps ? "Install Dynamic Maps to see the map here"
+            : DynamicMapsBridge.Failed ? "This Dynamic Maps version has no map for the PDA" : "Finding your position");
         string clock = "", left = "";
         bool late = false;
         try { clock = Singleton<GameWorld>.Instance.GameDateTime.Calculate().ToString("HH:mm"); }
