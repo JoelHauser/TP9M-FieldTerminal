@@ -98,7 +98,7 @@ internal sealed class PdaScreen
         _foot = new ScreenFoot(this, canvasRect, height - FootHeight, width, FootHeight);
         camera.backgroundColor = Palette.Ink;
         // Lies over everything, so the map and the trader pictures keep their details. See Palette.Dim.
-        Box(canvasRect, 0f, 0f, width, height, new Color(0f, 0f, 0f, 1f - Mathf.Clamp01(Palette.Dim * Plugin.Settings.Brightness.Value)));
+        Box(canvasRect, 0f, 0f, width, height, new Color(0f, 0f, 0f, 1f - Mathf.Clamp01(Palette.Light * Plugin.Settings.Brightness.Value)));
         ShowTasks(false);
 
         Shader? shader = Shader.Find("Unlit/Texture") ?? Shader.Find("UI/Default");

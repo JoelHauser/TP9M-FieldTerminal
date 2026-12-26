@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace FieldTerminal;
 
-[BepInPlugin(Id, "TP-9M Field Terminal (PDA)", "0.8.5")]
+[BepInPlugin(Id, "TP-9M Field Terminal (PDA)", "0.8.6")]
 [BepInDependency(DynamicMapsId, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BasePlugin
 {

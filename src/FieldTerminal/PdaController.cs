@@ -47,7 +47,8 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     private Vector3 _eyeWhenPosed, _follow;
     private float _eyeMoved, _turn, _sprint, _clear;
     private Vector3 _gunMiddle, _sway, _swaySpeed; // the running motion of the gun arm, and the tablet's share of it
-    private float _pulled, _missed, _swayMost;
+    private float _pulled, _missed, _swayMost, _swung;
+    private float _effort; // 0 to 1: how much the arms have to be kept calm
     private readonly StrideSway _stride = new();
     private readonly GunClearance _clearance = new();
 
@@ -160,8 +161,8 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             Plugin.Logger.LogInfo($"{mode}, {_poses.Phase}, map visible {_mapShown && DynamicMapsBridge.IsVisible}, frame {Time.smoothDeltaTime * 1000f:F1} ms, " +
                 $"placed after the {(_cameraLast ? "camera" : "player")}, camera moved {_eyeMoved * 100f:F2} cm later, " +
                 $"gun came to {(_clearance.Reach > 9f ? "-" : _clearance.Reach.ToString("F3"))}, tablet moved {_clear:F3}, " +
-                $"left hand off by up to {_missed * 100f:F2} cm, arm pulled by up to {_pulled * 100f:F2} cm, sway up to {_swayMost * 100f:F2} cm");
-            _pulled = _missed = _swayMost = 0f;
+                $"left hand off by up to {_missed * 100f:F2} cm, arm pulled by up to {_pulled * 100f:F2} cm, sway up to {_swayMost * 100f:F2} cm, shoulders calmed by up to {_swung * 100f:F2} cm");
+            _pulled = _missed = _swayMost = _swung = 0f;
             _eyeMoved = 0f;
         }
     }
@@ -500,12 +501,18 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
 
         Vector3 elbow = Vector3.Lerp(new Vector3(-0.8f, -1f, -0.1f), new Vector3(-0.6f, -1f, 0.1f), aim);
         elbow = Vector3.Lerp(elbow, new Vector3(-1f, -0.2f, -0.6f), pose.Belt);
+        // With both hands on the tablet, walking and running must not swing the elbows.
+        _effort = Mathf.MoveTowards(_effort, Mathf.Clamp01(effort * 2.5f), dt / 0.25f);
+        float rate = Mathf.Lerp(14f, 1.2f, _effort);
+        _left.Steady(eye, 1f - one, rate, dt);
+        _right.Steady(eye, 1f - one, rate, dt);
         float leftMiss = _left.Hold(position, rotation, pose.Grip, pose.Weight * (1f - lowered) * (1f - vault), frame, elbow), rightMiss = 0f;
         if (_lowered <= 0f && _vault <= 0f) { _missed = Mathf.Max(_missed, leftMiss); _pulled = Mathf.Max(_pulled, _left.Pulled); }
         _screen!.PlaceGlass(eye.right, _contentMoves > 0);
         if (_rightHand > 0f)
         {
             float on = Mathf.SmoothStep(0f, 1f, _rightHand);
+            _swung = Mathf.Max(_swung, _left.Swung, _right.Swung);
             Transform held = _device!.transform;
             // While the right hand carries the tablet, the tablet follows the hand and not the other way round.
             rightMiss = _right.Hold(_inRightHand ? position : held.position, _inRightHand ? rotation : held.rotation, on, on, frame, elbow, _press);

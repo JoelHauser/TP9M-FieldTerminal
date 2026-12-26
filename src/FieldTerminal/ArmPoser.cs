@@ -35,6 +35,12 @@ internal sealed class ArmPoser
     private readonly Quaternion[] _game, _before;
     private Vector3 _shoulderRest, _shoulderSet;
 
+    // A calm copy of the game's arm, as seen from the head: see Steady.
+    private Vector3 _head, _calmShoulder;
+    private Quaternion _heading, _calmUpper, _calmFore;
+    private float _calm, _calmBlend;
+    private bool _calmKnown;
+
     public ArmPoser(Player player, bool left)
     {
         _side = left ? 1f : -1f;
@@ -73,6 +79,41 @@ internal sealed class ArmPoser
 
     /// <summary>The game shrinks the first-person arms depending on the field of view.</summary>
     public float Scale { get { Vector3 s = _palm.lossyScale; return (s.x + s.y + s.z) / 3f; } }
+
+    /// <summary>
+    /// To be called before Hold. Running, the game swings the shoulders and turns the upper arms. With the hands kept
+    /// on the tablet, all of that ends up in the elbows, so they flap around. Hold then starts from a calm copy of
+    /// the arm that only follows slowly.
+    /// </summary>
+    /// <param name="amount">0: the game's own arm, 1: the calm copy.</param>
+    /// <param name="rate">How quickly the copy follows, per second.</param>
+    public void Steady(Transform eye, float amount, float rate, float seconds)
+    {
+        _head = eye.position;
+        _heading = Quaternion.Euler(0f, eye.eulerAngles.y, 0f);
+        _calm = amount;
+        _calmBlend = 1f - Mathf.Exp(-rate * seconds);
+    }
+
+    /// <summary>How far the game's shoulder was from its calm copy, in metres.</summary>
+    public float Swung { get; private set; }
+
+    private void Calm(float weight)
+    {
+        Quaternion toHead = Quaternion.Inverse(_heading);
+        Vector3 shoulder = toHead * (_upper.position - _head);
+        Quaternion upper = toHead * _upper.rotation, fore = _fore1.localRotation;
+        if (!_calmKnown) { _calmKnown = true; _calmShoulder = shoulder; _calmUpper = upper; _calmFore = fore; }
+        _calmShoulder = Vector3.Lerp(_calmShoulder, shoulder, _calmBlend);
+        _calmUpper = Quaternion.Slerp(_calmUpper, upper, _calmBlend);
+        _calmFore = Quaternion.Slerp(_calmFore, fore, _calmBlend);
+        Swung = _calm * Vector3.Distance(shoulder, _calmShoulder);
+        if (_calm <= 0f) return;
+
+        _upper.position = _head + _heading * Vector3.Lerp(shoulder, _calmShoulder, _calm * weight);
+        _upper.rotation = _heading * Quaternion.Slerp(upper, _calmUpper, _calm);
+        _fore1.localRotation = Quaternion.Slerp(fore, _calmFore, _calm);
+    }
 
     /// <summary>
     /// Moves the hand so that a tablet held in it is at the given place. Returns how far the arm fell short, in metres.
@@ -172,6 +213,7 @@ internal sealed class ArmPoser
     /// <summary>Puts the shoulder back when the hand lets go of the tablet.</summary>
     public void Release()
     {
+        _calmKnown = false;
         if (_upper == null || _shoulderSet == _shoulderRest) return;
         if (_upper.localPosition == _shoulderSet) _upper.localPosition = _shoulderRest;
         _shoulderSet = _shoulderRest;
@@ -185,6 +227,7 @@ internal sealed class ArmPoser
     {
         if (_upper.localPosition == _shoulderSet) _upper.localPosition = _shoulderRest;
         else _shoulderRest = _upper.localPosition;
+        Calm(weight);
 
         Vector3 toWrist = wrist - _upper.position;
         float length = Vector3.Distance(_upper.position, _fore1.position) + Vector3.Distance(_fore1.position, _palm.position);

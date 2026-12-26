@@ -17,6 +17,9 @@ internal static class Palette
     /// </summary>
     public const float Dim = 0.235f;
 
+    /// <summary>What it really keeps: a touch more than looks as drawn, because that was a little too dark in a raid.</summary>
+    public const float Light = Dim * 1.12f;
+
     static Palette() => Use(false);
 
     private static float Tame(float seen)
