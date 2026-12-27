@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using FieldTerminal.Core;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
@@ -6,10 +7,11 @@ using UnityEngine;
 namespace FieldTerminal;
 
 /// <summary>
-/// The PDA's meshes and textures, made by assets/model/build_pda.py and stored inside the plugin. They are put
-/// together here with the game's own shader, so no asset bundle is needed.
+/// The meshes and textures of one device, made by assets/model/build_*.py and stored inside the plugin. They are put
+/// together here with the game's own shader, so no asset bundle is needed. The files are read and unpacked on another thread, without
+/// the game, and handed to the game one at a time, so that changing the device does not make it stutter.
 /// </summary>
-internal sealed class DeviceModel
+internal sealed class DeviceModel(DeviceUnit unit)
 {
     private sealed record Part(string Name, Vector3 Pivot, Mesh Mesh);
 
@@ -18,17 +20,67 @@ internal sealed class DeviceModel
     private Material? _material;
     private Lamp? _red, _green;
 
-    public void Load()
+    /// <summary>A texture as the graphics card wants it, and a mesh as the file has it: plain numbers.</summary>
+    private sealed record Picture(string Name, int Width, int Height, bool Alpha, byte[] Data);
+    private sealed record Shape(string Name, float[] Pivot, float[] Points, int[] Corners);
+
+    private Task<(Shape[] Shapes, Picture[] Pictures)>? _files;
+    private int _step;
+
+    public DeviceUnit Unit => unit;
+    /// <summary>Nothing more is to come. If it failed there is a plain box instead.</summary>
+    public bool IsReady { get; private set; }
+
+    /// <summary>Starts to read the files, on another thread.</summary>
+    public void Begin() => _files ??= Task.Run(() => (ReadShapes(unit.Mesh), new[] { "_DiffuseSpec", "_NormalPacked", "_Gloss" }.Select(p => ReadPicture(unit.Pictures + p + ".tex")).ToArray()));
+
+    /// <summary>Every frame until it is ready: gives the game one more thing.</summary>
+    public void Step()
     {
+        if (IsReady) return;
+        Begin();
+        if (!_files!.IsCompleted) return;
         try
         {
-            ReadMeshes("pda.mesh");
-            _color = ReadTexture("T_PDA_DiffuseSpec.png", linear: false);
-            _normal = ReadTexture("T_PDA_NormalPacked.png", linear: true);
-            _gloss = ReadTexture("T_PDA_Gloss.png", linear: true);
-            Plugin.Logger.LogInfo($"PDA model: {string.Join(", ", _parts.Select(p => $"{p.Name} {p.Mesh.vertexCount}"))} points, textures {_color.width} and {_gloss.width}");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            (Shape[] shapes, Picture[] pictures) = _files.Result;
+            if (_step < 3)
+            {
+                Texture2D made = Make(pictures[_step], linear: _step > 0);
+                if (_step == 0) _color = made; else if (_step == 1) _normal = made; else _gloss = made;
+            }
+            else MakePart(shapes[_step - 3]);
+            _most = Math.Max(_most, watch.Elapsed.TotalMilliseconds);
+            if (++_step < 3 + shapes.Length) return;
+            Plugin.Logger.LogInfo($"Model of the {unit.Name}: {string.Join(", ", _parts.Select(p => $"{p.Name} {p.Mesh.vertexCount}"))} points, textures {_color!.width} and {_gloss!.width}, at most {_most:F1} ms at a time");
         }
-        catch (Exception e) { Plugin.Logger.LogError($"The PDA model could not be loaded: {e}"); }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogError($"The model of the {unit.Name} could not be loaded: {e}");
+            _parts.Clear();
+        }
+        IsReady = true;
+        _files = null;
+    }
+
+    private double _most;
+
+    /// <summary>All that is left at once: the PDA is needed now.</summary>
+    public void Finish()
+    {
+        Begin();
+        try { _files?.Wait(); } catch (AggregateException) { /* Step tells what happened. */ }
+        while (!IsReady) Step();
+    }
+
+    /// <summary>Another device has taken its place.</summary>
+    public void Destroy()
+    {
+        foreach (Part part in _parts) UnityEngine.Object.Destroy(part.Mesh);
+        _parts.Clear();
+        foreach (Texture2D? texture in (Texture2D?[])[_color, _normal, _gloss]) if (texture != null) UnityEngine.Object.Destroy(texture);
+        if (_material != null) UnityEngine.Object.Destroy(_material);
+        (_color, _normal, _gloss, _material, _paint) = (null, null, null, null, null);
     }
 
     private PdaCase? _paint;
@@ -91,10 +143,13 @@ internal sealed class DeviceModel
         _green ??= Lamp.Make(new Color(0.07f, 0.52f, 0.10f));
 
         Transform? power = null, pad = null, ok = null;
+        var keys = new Transform?[4];
+        var all = new List<GameObject>();
         Renderer? red = null, green = null;
         foreach (Part part in _parts)
         {
             var body = new GameObject(part.Name);
+            all.Add(body);
             body.transform.SetParent(device, false);
             body.transform.localPosition = part.Pivot;
             body.AddComponent<MeshFilter>().sharedMesh = part.Mesh;
@@ -105,55 +160,91 @@ internal sealed class DeviceModel
                 case "Power": power = body.transform; break;
                 case "Pad": pad = body.transform; break;
                 case "Ok": ok = body.transform; break;
+                case "KeyUp": keys[0] = body.transform; break;
+                case "KeyDown": keys[1] = body.transform; break;
+                case "KeyLeft": keys[2] = body.transform; break;
+                case "KeyRight": keys[3] = body.transform; break;
                 case "LedRed": red = renderer; break;
                 case "LedGreen": green = renderer; break;
             }
         }
         return power == null || pad == null || ok == null || red == null || green == null
             ? throw new InvalidDataException("the PDA model has no buttons")
-            : new DeviceBody(power, pad, ok, red, _red, green, _green, _material);
+            : new DeviceBody(unit, all, power, pad, ok, keys, red, _red, green, _green, _material);
     }
 
     /// <summary>
     /// Number of parts, then for each: name, pivot, and points (position, normal, texture place: 8 floats each) with
     /// 16-bit triangle corners.
     /// </summary>
-    private void ReadMeshes(string name)
+    private static Shape[] ReadShapes(string name)
     {
-        using var reader = new BinaryReader(Open(name));
-        int parts = reader.ReadInt32();
-        for (int p = 0; p < parts; p++)
+        using var reader = new BinaryReader(new MemoryStream(Bytes(name)));
+        var shapes = new Shape[reader.ReadInt32()];
+        for (int p = 0; p < shapes.Length; p++)
         {
             string part = Encoding.UTF8.GetString(reader.ReadBytes(reader.ReadInt32()));
-            var pivot = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-            _parts.Add(new Part(part, pivot, ReadMesh(reader, part, pivot)));
+            float[] pivot = [reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle()];
+            var points = new float[reader.ReadInt32() * 8];
+            var corners = new int[reader.ReadInt32()];
+            for (int i = 0; i < points.Length; i++) points[i] = reader.ReadSingle();
+            for (int i = 0; i < corners.Length; i++) corners[i] = reader.ReadUInt16();
+            shapes[p] = new Shape(part, pivot, points, corners);
         }
+        return shapes;
     }
 
-    private Mesh ReadMesh(BinaryReader reader, string name, Vector3 pivot)
+    private void MakePart(Shape shape)
     {
-        int points = reader.ReadInt32(), corners = reader.ReadInt32();
+        float[] from = shape.Points;
+        int points = from.Length / 8;
         var positions = new Vector3[points];
         var normals = new Vector3[points];
         var places = new Vector2[points];
-        for (int i = 0; i < points; i++)
-        {
-            positions[i] = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-            normals[i] = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-            places[i] = new Vector2(reader.ReadSingle(), reader.ReadSingle());
-        }
-        var triangles = new int[corners];
-        for (int i = 0; i < corners; i++) triangles[i] = reader.ReadUInt16();
-        if (name == "Body") FindSpots(positions, normals, places, triangles, pivot);
+        for (int i = 0, k = 0; i < points; i++, k += 8)
+            (positions[i], normals[i], places[i]) = (new Vector3(from[k], from[k + 1], from[k + 2]), new Vector3(from[k + 3], from[k + 4], from[k + 5]), new Vector2(from[k + 6], from[k + 7]));
+        var pivot = new Vector3(shape.Pivot[0], shape.Pivot[1], shape.Pivot[2]);
+        if (shape.Name == "Body") FindSpots(positions, normals, places, shape.Corners, pivot);
 
-        var mesh = new Mesh { name = "FieldTerminal " + name, hideFlags = HideFlags.DontUnloadUnusedAsset };
+        var mesh = new Mesh { name = "FieldTerminal " + shape.Name, hideFlags = HideFlags.DontUnloadUnusedAsset };
         mesh.vertices = new Il2CppStructArray<Vector3>(positions);
         mesh.normals = new Il2CppStructArray<Vector3>(normals);
         mesh.uv = new Il2CppStructArray<Vector2>(places);
-        mesh.triangles = new Il2CppStructArray<int>(triangles);
+        mesh.triangles = new Il2CppStructArray<int>(shape.Corners);
         mesh.RecalculateBounds();
         mesh.RecalculateTangents();
-        return mesh;
+        _parts.Add(new Part(shape.Name, pivot, mesh));
+    }
+
+    /// <summary>Written by tools/model/pack_textures.py: width, height, with or without alpha, then all sizes of it in the graphics card's own format.</summary>
+    private static Picture ReadPicture(string name)
+    {
+        using var reader = new BinaryReader(new MemoryStream(Bytes(name)));
+        int width = reader.ReadInt32(), height = reader.ReadInt32();
+        bool alpha = reader.ReadInt32() == 1;
+        var data = new byte[reader.ReadInt32()];
+        using var unpacked = new DeflateStream(reader.BaseStream, CompressionMode.Decompress);
+        unpacked.ReadExactly(data);
+        return new Picture(name, width, height, alpha, data);
+    }
+
+    private static Texture2D Make(Picture picture, bool linear)
+    {
+        var texture = new Texture2D(picture.Width, picture.Height, picture.Alpha ? TextureFormat.DXT5 : TextureFormat.DXT1, true, linear)
+        {
+            name = picture.Name, hideFlags = HideFlags.DontUnloadUnusedAsset, anisoLevel = 8, filterMode = FilterMode.Trilinear,
+        };
+        texture.LoadRawTextureData(new Il2CppStructArray<byte>(picture.Data));
+        texture.Apply(false, true);
+        return texture;
+    }
+
+    private static byte[] Bytes(string name)
+    {
+        using Stream stream = Open(name);
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
     }
 
     /// <summary>Spread over the front by its area. Not where the screen or the buttons are.</summary>
@@ -175,8 +266,7 @@ internal sealed class DeviceModel
             while (low < high) { int middle = (low + high) / 2; if (front[middle].Until < pick) low = middle + 1; else high = middle; }
             int i = front[low].First, a = corners[i], b = corners[i + 1], c = corners[i + 2];
             Vector3 spot = at[a] * u + at[b] * v + at[c] * w + pivot;
-            bool screen = PdaScreen.Covers(spot.x, spot.y, 0.002f), pad = spot.x > 0.082f && Mathf.Abs(spot.y - 0.01f) < 0.022f, power = Mathf.Abs(spot.x + 0.104f) < 0.009f && Mathf.Abs(spot.y - 0.008f) < 0.012f;
-            if (screen || pad || power || Spots.Any(s => (s.At - spot).sqrMagnitude < 0.0000090f)) continue;
+            if (unit.Screen.Covers(spot.x, spot.y, 0.002f) || unit.Busy.Any(b => b.Covers(spot.x, spot.y)) || Spots.Any(s => (s.At - spot).sqrMagnitude < 0.0000090f)) continue;
             Spots.Add(new CaseSpot(spot, (normals[a] * u + normals[b] * v + normals[c] * w).normalized, places[a] * u + places[b] * v + places[c] * w));
         }
     }
@@ -184,9 +274,7 @@ internal sealed class DeviceModel
     /// <summary>Reads one of the pictures stored inside the plugin.</summary>
     internal static Texture2D ReadTexture(string name, bool linear, bool mips = true)
     {
-        using Stream stream = Open(name);
-        var bytes = new byte[stream.Length];
-        stream.ReadExactly(bytes);
+        byte[] bytes = Bytes(name);
         var texture = new Texture2D(2, 2, TextureFormat.RGBA32, mips, linear)
         {
             name = name, hideFlags = HideFlags.DontUnloadUnusedAsset, anisoLevel = 8, filterMode = mips ? FilterMode.Trilinear : FilterMode.Bilinear,
@@ -217,25 +305,35 @@ internal sealed record Lamp(Material Lit)
 }
 
 /// <summary>The parts of a PDA in the hand that move or light up.</summary>
-internal sealed class DeviceBody(Transform power, Transform pad, Transform ok, Renderer red, Lamp? redLamp, Renderer green, Lamp? greenLamp, Material dark)
+internal sealed class DeviceBody(DeviceUnit unit, IReadOnlyList<GameObject> all, Transform power, Transform pad, Transform ok, Transform?[] keys, Renderer red, Lamp? redLamp, Renderer green, Lamp? greenLamp, Material dark)
 {
-    // How far the buttons go in, in metres. The thumb poses are made for these.
-    private const float PowerTravel = 0.0014f, OkTravel = 0.0008f, PadSink = 0.0003f, PadTilt = 4.5f;
-
     private readonly Vector3 _power = power.localPosition, _pad = pad.localPosition, _ok = ok.localPosition;
+    private readonly Vector3[] _keys = keys.Select(k => k != null ? k.localPosition : Vector3.zero).ToArray();
     private bool _redLit, _greenLit;
 
     /// <summary>Buttons go down exactly as far as the thumbs are on them.</summary>
     public void Move(ButtonPress left, PadThumb right)
     {
-        power.localPosition = _power + new Vector3(0f, 0f, PowerTravel * left.Depth);
+        power.localPosition = _power + new Vector3(0f, 0f, unit.PowerTravel * left.Depth);
         float down = right.Depth, aside = Mathf.Min(1f, Mathf.Sqrt(right.X * right.X + right.Y * right.Y));
-        ok.localPosition = _ok + new Vector3(0f, 0f, down * Mathf.Lerp(OkTravel, PadSink, aside));
+        ok.localPosition = _ok + new Vector3(0f, 0f, down * Mathf.Lerp(unit.OkTravel, unit.PadSink, aside));
+        if (unit.Pad == PadKind.Keys)
+        {
+            // Only the key under the thumb goes in, and OK stays up beside it.
+            ok.localPosition = _ok + new Vector3(0f, 0f, down * unit.OkTravel * (1f - aside));
+            for (int i = 0; i < 4; i++)
+                if (keys[i] is { } key) key.localPosition = _keys[i] + new Vector3(0f, 0f, down * unit.PadSink * Mathf.Clamp01(i switch { 0 => right.Y, 1 => -right.Y, 2 => -right.X, _ => right.X }));
+            return;
+        }
         // The side under the thumb goes away from the player, a little already when the thumb only leans on it.
-        float lean = Mathf.Max(down, right.Push * 0.35f) * PadTilt;
+        float lean = Mathf.Max(down, right.Push * 0.35f) * unit.PadTilt;
         pad.localRotation = ok.localRotation = Quaternion.Euler(right.Y * lean, -right.X * lean, 0f);
-        pad.localPosition = _pad + new Vector3(0f, 0f, PadSink * down * aside);
+        // A stick goes down as a whole when it is pressed.
+        pad.localPosition = unit.Pad == PadKind.Stick ? _pad + (ok.localPosition - _ok) : _pad + new Vector3(0f, 0f, unit.PadSink * down * aside);
     }
+
+    /// <summary>Another case takes its place.</summary>
+    public void Destroy() { foreach (GameObject part in all) if (part != null) UnityEngine.Object.Destroy(part); }
 
     /// <summary>Red: something new in the diary. Green: it is on.</summary>
     public void Light(ScreenState state, float since, bool unread)

@@ -12,8 +12,6 @@ namespace FieldTerminal;
 /// </summary>
 internal sealed class PdaScreen
 {
-    /// <summary>The glass: its size, and its middle seen from the middle of the PDA. Same as in assets/model/build_pda.py.</summary>
-    public const float Width = 0.168f, Height = 0.1108f, Right = -0.0045f, Up = 0.0012f, Front = 0.0118f;
     private const int PixelsWide = 1480, PixelsHigh = 976, UiLayer = 5;
     private const float UiScale = 3.4f; // sets how large all texts are
 
@@ -95,7 +93,7 @@ internal sealed class PdaScreen
 
     /// <param name="options">The lines of the settings page.</param>
     /// <param name="changed">Called when one of them was changed there.</param>
-    public PdaScreen(Transform device, PdaActions actions, IReadOnlyList<PdaOption> options, Action changed)
+    public PdaScreen(Transform device, PdaActions actions, IReadOnlyList<PdaOption> options, Action changed, DeviceUnit unit)
     {
         Shader? shader = Shader.Find("Unlit/Texture") ?? Shader.Find("UI/Default");
         if (shader == null) throw new InvalidOperationException("No shader found for the PDA screen");
@@ -150,20 +148,34 @@ internal sealed class PdaScreen
         _shade = Box(canvasRect, 0f, 0f, width, height, Color.black);
         SetLight(Plugin.Settings.Brightness.Value);
 
-        _inFront = new Vector3(Right, Up, -Front);
         for (int i = 0; i < 2; i++)
         {
             var glass = new GameObject("Glass");
             glass.transform.SetParent(device, false);
-            glass.transform.localPosition = _inFront;
-            glass.AddComponent<MeshFilter>().sharedMesh = Glass.Pane(Width, Height);
+            _shapes[i] = glass.AddComponent<MeshFilter>();
             MeshRenderer renderer = glass.AddComponent<MeshRenderer>();
             _panes[i] = renderer;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
             _glass[i] = glass.transform;
         }
+        Fit(unit);
         MakeGlass();
+    }
+
+    /// <summary>The device it is the screen of.</summary>
+    public DeviceUnit Unit { get; private set; } = DeviceUnit.Pda;
+
+    /// <summary>Goes into another case, just as it is: the page, what is open on it and the map stay.</summary>
+    public void Fit(DeviceUnit unit)
+    {
+        Unit = unit;
+        _inFront = new Vector3(unit.Screen.X, unit.Screen.Y, -unit.Front);
+        for (int i = 0; i < 2; i++)
+        {
+            _shapes[i].sharedMesh = Glass.Pane(unit.Screen.Width, unit.Screen.Height);
+            _glass[i].localPosition = _inFront;
+        }
     }
 
     private readonly Reboot _boot = new();
@@ -392,7 +404,8 @@ internal sealed class PdaScreen
 
     private readonly Transform[] _glass = new Transform[2];
     private readonly Glass[] _surface = new Glass[2];
-    private readonly Vector3 _inFront;
+    private readonly MeshFilter[] _shapes = new MeshFilter[2];
+    private Vector3 _inFront;
     private int _shownGlass;
 
     /// <summary>
@@ -423,10 +436,6 @@ internal sealed class PdaScreen
 
     /// <summary>The middle of the glass on the PDA.</summary>
     public Vector3 Middle => _inFront;
-
-    /// <summary>A place on the PDA, from its middle in metres, that lies on the glass.</summary>
-    /// <param name="edge">Counts as much around it too.</param>
-    public static bool Covers(float right, float up, float edge) => Mathf.Abs(right - Right) < Width / 2f + edge && Mathf.Abs(up - Up) < Height / 2f + edge;
 
     /// <summary>The PDA is put away: the screen is kept for the next time, and costs nothing until then.</summary>
     public void Rest()

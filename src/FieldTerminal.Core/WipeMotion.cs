@@ -42,7 +42,7 @@ public sealed class WipeMotion(int seed = 0)
     /// <param name="Weight">How hard it presses, 0 to 1.</param>
     /// <param name="Turns">When the hand starts to turn to the glass, has done so, starts to turn back, and has done so.</param>
     /// <param name="Path">Time and wrist. It is on the glass from the sixth to the eighth.</param>
-    private sealed record Way(float From, float To, float Trails, float Weight, float[] Turns, float[][] Path)
+    internal sealed record Way(float From, float To, float Trails, float Weight, float[] Turns, float[][] Path)
     {
         public float[][] Slopes { get; } = Smooth(Path);
         public float End => Path[^1][0];
@@ -107,12 +107,13 @@ public sealed class WipeMotion(int seed = 0)
     private readonly Random _random = seed == 0 ? new() : new(seed);
     private float _time, _whole = 1f, _pace = 1f, _higher; // _whole 1: nothing has interrupted it
     private WipeStyle? _last;
+    private Way[] _ways = Ways;
     private Way _way = Ways[0];
 
     public bool IsOn { get; private set; }
     public WipeStyle Style { get; private set; }
     /// <summary>X, Y, Z: the wrist. HandAngle: from the hold (0) to flat on the glass (1). Away: how far the fingers lean to the left of straight up, in degrees. Grip: the fingers.</summary>
-    public Pose Now { get; private set; } = Rest;
+    public Pose Now { get; private set; } = At(Ways[0], 0f, 0f);
     /// <summary>Seconds since it started.</summary>
     public float Seconds => _time / _pace;
     /// <summary>When the glove comes onto the glass, leaves it, and has hold of the PDA again, in seconds from the start.</summary>
@@ -135,7 +136,15 @@ public sealed class WipeMotion(int seed = 0)
         }
     }
 
-    private static Pose Rest => At(Ways[0], 0f, 0f);
+    private Pose Rest => At(_ways[0], 0f, 0f);
+
+    /// <summary>From here on it wipes the screen of this device.</summary>
+    public void Use(PdaUnit unit)
+    {
+        _ways = unit switch { PdaUnit.RuggedTablet => WipeWays.Rugged, PdaUnit.HandheldConsole => WipeWays.Console, _ => Ways };
+        _way = _ways[0];
+        Reset();
+    }
 
     /// <param name="cover">How much is on the glass, 0 to 1. The light way is only for a little, and never the same way comes twice in a row.</param>
     public void Start(float cover = 1f)
@@ -152,7 +161,7 @@ public sealed class WipeMotion(int seed = 0)
     public void Start(WipeStyle style, float pace = 1f, float higher = 0f)
     {
         if (IsOn) return;
-        (IsOn, _time, _whole, _pace, _higher, _way, Style, _last) = (true, 0f, 1f, pace, higher, Ways[(int)style], style, style);
+        (IsOn, _time, _whole, _pace, _higher, _way, Style, _last) = (true, 0f, 1f, pace, higher, _ways[(int)style], style, style);
         Now = At(_way, 0f, 0f);
     }
 

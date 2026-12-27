@@ -111,7 +111,7 @@ Test("a gun swinging in front moves the tablet clear of it, and it stays clear b
 {
     var c = new GunClearance();
     float shift = c.Shift([(-0.04f, -0.18f, 0.34f)], -0.155f, -0.185f, 0.34f, 0f);
-    if (-0.155f + shift + GunClearance.HalfWidth > -0.04f - 0.029f) throw new Exception($"still touches: {shift}");
+    if (-0.155f + shift + new GunClearance().HalfWidth > -0.04f - 0.029f) throw new Exception($"still touches: {shift}");
     Eq(shift, c.Shift([], -0.155f, -0.185f, 0.34f, 0f));
     if (c.Shift([], -0.155f, -0.185f, 0.34f, 1f) <= shift) throw new Exception("never comes back");
     c.Reset(); Eq(0f, c.Shift([], -0.155f, -0.185f, 0.34f, 0f));
@@ -321,6 +321,7 @@ PoseTests.Run(Test);
 PowerTests.Run(Test);
 RaidTests.Run(Test);
 LookTests.Run(Test);
+UnitTests.Run(Test);
 
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

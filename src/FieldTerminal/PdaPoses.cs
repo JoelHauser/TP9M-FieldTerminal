@@ -34,10 +34,11 @@ internal static class PdaPoses
 
     /// <param name="low">1: both hands have taken it down, out of the way of the view.</param>
     /// <param name="fov">A wider view reaches further down, so it goes lower there. Else a narrow one would lose it altogether.</param>
-    public static Pose Lowered(Pose pose, float low, float fov)
+    /// <param name="height">Of the case, in metres: a low one stays higher, so that as much of its edge is left in the view.</param>
+    public static Pose Lowered(Pose pose, float low, float fov, float height)
     {
         low *= 1f - pose.Away;
-        float y = Low.Y - 0.25f * (Math.Clamp(MathF.Tan(fov * MathF.PI / 360f), 0.46f, 0.77f) - NearTan);
+        float y = Low.Y - 0.25f * (Math.Clamp(MathF.Tan(fov * MathF.PI / 360f), 0.46f, 0.77f) - NearTan) + 0.5f * (DeviceUnit.Pda.Height - height) * MathF.Cos(Low.Pitch * MathF.PI / 180f);
         return low <= 0f ? pose : pose with { X = pose.X + (Low.X - pose.X) * low, Y = pose.Y + (y - pose.Y) * low, Z = pose.Z + (Low.Z - pose.Z) * low, Pitch = pose.Pitch + (Low.Pitch - pose.Pitch) * low };
     }
 
@@ -63,13 +64,18 @@ internal static class PdaPoses
     public static bool FacesPlayer(Pose pose) => pose.Away < 0.35f && MathF.Abs(pose.Yaw) < 32f;
 
     // Which way the elbows point, written for the left arm, as the player sees it.
-    public static readonly UnityEngine.Vector3 LeftElbow = new(-0.7f, -1f, 0.3f), RightElbow = new(-0.8f, -1f, -0.3f),
-        LowElbow = new(-0.8f, -2.4f, -1.7f), BackElbow = new(-1.05f, -0.8f, 0.1f), WipeElbow = new(-2.09f, -2.08f, 1.38f),
-        // On its way between the case and the glass.
-        TurnElbow = new(-0.41f, -2.13f, 0.47f);
+    public static readonly UnityEngine.Vector3 LeftElbow = new(-0.7f, -1f, 0.3f),
+        BackElbow = new(-1.05f, -0.8f, 0.1f), WipeElbow = new(-2.09f, -2.08f, 1.38f);
+
+    public static UnityEngine.Vector3 Way((float X, float Y, float Z) to) => new(to.X, to.Y, to.Z);
 
     /// <summary>Where the right elbow points while the hand turns from the case to the glass, 0 to 1.</summary>
-    public static UnityEngine.Vector3 WipingElbow(float flat) => UnityEngine.Vector3.Lerp(UnityEngine.Vector3.Lerp(RightElbow, TurnElbow, flat), UnityEngine.Vector3.Lerp(TurnElbow, WipeElbow, flat), flat);
+    /// <param name="unit">The device that it wipes.</param>
+    public static UnityEngine.Vector3 WipingElbow(float flat, DeviceUnit unit)
+    {
+        UnityEngine.Vector3 turn = Way(unit.WipeElbow); // on its way between the two
+        return UnityEngine.Vector3.Lerp(UnityEngine.Vector3.Lerp(Way(unit.RightElbow), turn, flat), UnityEngine.Vector3.Lerp(turn, WipeElbow, flat), flat);
+    }
 
     /// <summary>How the right glove lies flat on the glass, on the PDA: the palm to it, the fingers up and a little to the left.</summary>
     /// <param name="lean">So far to the left of straight up, in degrees.</param>
@@ -82,7 +88,7 @@ internal static class PdaPoses
     }
 
     /// <summary>What the hand turns from the hold on its way to the glass and back, so that the arm turns it as an arm does.</summary>
-    public static UnityEngine.Quaternion HalfTurned => UnityEngine.Quaternion.AngleAxis(TurnOver, UnityEngine.Vector3.right)
+    public static UnityEngine.Quaternion HalfTurned(DeviceUnit unit) => unit.WipeTurn is { } t ? new(t.X, t.Y, t.Z, t.W) : UnityEngine.Quaternion.AngleAxis(TurnOver, UnityEngine.Vector3.right)
         * UnityEngine.Quaternion.AngleAxis(TurnSide, UnityEngine.Vector3.forward) * UnityEngine.Quaternion.AngleAxis(TurnUp, UnityEngine.Vector3.up);
 
     private const float GlassRoll = 19.8f, TurnOver = -46.9f, TurnSide = 33.1f, TurnUp = -5.1f;

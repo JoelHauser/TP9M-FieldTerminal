@@ -229,17 +229,21 @@ internal static class PowerTests
         });
         test("the right hand comes from beside the case and closes last", () =>
         {
-            float before = 1f;
-            for (float t = 0f; t <= 1f; t += 0.01f) { float x = HandJoin.Beside(t).X; True(x <= before + 1e-6f && (HandJoin.Reach(t) > 0.99f || x > 0.08f) && (HandJoin.Grip(t) == 0f || x < 0.09f), $"at {t}"); before = x; }
-            True(HandJoin.Beside(1f) == (0f, 0f, 0f) && HandJoin.Grip(1f) == 1f && HandJoin.Reach(1f) == 1f, "ends on the case");
+            foreach (PdaUnit unit in Enum.GetValues<PdaUnit>())
+            {
+                (float X, float Y, float Z) from = DeviceUnit.Of(unit).JoinsFrom; float before = 1f;
+                for (float t = 0f; t <= 1f; t += 0.01f) { float x = HandJoin.Beside(t, from).X; True(x <= before + 1e-6f && (HandJoin.Reach(t) > 0.99f || x > 0.76f * from.X) && (HandJoin.Grip(t) == 0f || x < 0.86f * from.X), $"{unit} at {t}"); before = x; }
+                True(HandJoin.Beside(1f, from) == (0f, 0f, 0f), "ends on the case");
+            }
+            True(HandJoin.Grip(1f) == 1f && HandJoin.Reach(1f) == 1f, "ends on the case");
         });
-        test("looking it over starts and ends at the hold, and moves smoothly", () =>
+        foreach (PdaUnit unit in Enum.GetValues<PdaUnit>()) test($"looking the {DeviceUnit.Of(unit).Name} over starts and ends at the hold, and moves smoothly", () =>
         {
-            var m = new InspectMotion(); m.Start(); Pose last = default, speed = default; bool freed = false; float most = 0f;
+            var m = new InspectMotion { Room = DeviceUnit.Of(unit).Room }; m.Start(); Pose last = default, speed = default; bool freed = false; float most = 0f;
             for (int i = 0; m.IsOn; i++)
             {
                 m.Update(0.004f); Pose v = Pose.Add(default, Pose.Add(m.Now, last, -1f), 250f); freed |= m.FreesRight; most = MathF.Max(most, MathF.Abs(m.Now.Yaw));
-                True(MathF.Abs(v.Yaw) < 420f && MathF.Abs(v.Yaw - speed.Yaw) < 16f && MathF.Abs(v.X - speed.X) < 0.01f, $"at {i * 0.004f}: {v.Yaw} after {speed.Yaw}"); (last, speed) = (m.Now, v); True(i < 3000, "ends");
+                True(MathF.Abs(v.Yaw) < 420f && MathF.Abs(v.Yaw - speed.Yaw) < 16f && MathF.Abs(v.X - speed.X) < 0.01f && MathF.Abs(v.Z - speed.Z) < 0.01f, $"at {i * 0.004f}: {v.Yaw} after {speed.Yaw}"); (last, speed) = (m.Now, v); True(i < 3000, "ends");
             }
             True(freed && most is > 80f and < 110f && m.Amount == 0f && m.Now == default, $"{most}");
         });
@@ -265,20 +269,20 @@ internal static class PowerTests
             True(most > 0.8f && loose > 0.9f && still > 600, $"{most} {loose} {still}");
             for (int i = 0; i < 120; i++) m.Update(1f / 60f, true); True(MathF.Abs(m.Now.Yaw) < 0.01f && MathF.Abs(m.Now.X) < 0.0001f, "rests"); m.Reset(); Same(default, m.Now);
         });
-        foreach (WipeStyle style in Enum.GetValues<WipeStyle>())
-            test($"wiping, {style}: one smooth sweep from right to left, turning out of view before and after it", () =>
+        foreach (PdaUnit unit in Enum.GetValues<PdaUnit>()) foreach (WipeStyle style in Enum.GetValues<WipeStyle>())
+            test($"wiping, {unit}, {style}: one smooth sweep from right to left, turning out of view before and after it", () =>
             {
                 const float Dt = 1f / 480f;
                 foreach ((float pace, float higher) in new[] { (1f, 0f), (0.95f, -0.003f), (1.05f, 0.003f) })
                 {
-                    var m = new WipeMotion(1); Pose start = m.Now, last = start, speed = default, push = default; Glove? first = null, glove = null; m.Start(style, pace, higher); last = m.Now; True(m.IsOn && m.Wiped == null && m.Style == style, "starts dry");
-                    float length = m.Length; int n = 0; True(length is > 2.4f and < 3.5f, $"{length} s"); True(m.Lands < m.Lifts && m.Lifts < length, "in this order");
+                    var m = new WipeMotion(1); m.Use(unit); Pose start = m.Now, last = start, speed = default, push = default; Glove? first = null, glove = null; m.Start(style, pace, higher); last = m.Now; True(m.IsOn && m.Wiped == null && m.Style == style, "starts dry");
+                    float length = m.Length; int n = 0; True(length is > 2.4f and < 3.6f, $"{length} s"); True(m.Lands < m.Lifts && m.Lifts < length, "in this order");
                     for (; m.IsOn; n++)
                     {
                         m.Update(Dt); Pose now = m.IsOn ? m.Now : last, v = Pose.Add(default, Pose.Add(now, last, -1f), 1f / Dt), a = Pose.Add(default, Pose.Add(v, speed, -1f), 1f / Dt), jolt = Pose.Add(a, push, -1f);
                         // Neither speed nor push jumps, from letting go to taking hold.
                         True(MathF.Abs(v.X) + MathF.Abs(v.Y) + MathF.Abs(v.Z) < 1.8f, $"{v} at {m.Seconds}"); True(MathF.Abs(a.X) < 14f && MathF.Abs(a.Y) < 14f && MathF.Abs(a.Z) < 14f, $"{a} at {m.Seconds}");
-                        True(MathF.Abs(jolt.X) < 1.5f && MathF.Abs(jolt.Y) < 1.5f && MathF.Abs(jolt.Z) < 1.5f, $"jolt {jolt} at {m.Seconds}"); True(MathF.Abs(v.HandAngle) < 5f && MathF.Abs(a.HandAngle) < 45f && MathF.Abs(v.Away) < 60f, $"turns {v} at {m.Seconds}");
+                        True(MathF.Abs(jolt.X) < 1.5f && MathF.Abs(jolt.Y) < 1.5f && MathF.Abs(jolt.Z) < 1.5f, $"jolt {jolt} at {m.Seconds}"); True(MathF.Abs(v.HandAngle) < 5f && MathF.Abs(a.HandAngle) < 45f && MathF.Abs(v.Away) < 62f, $"turns {v} at {m.Seconds}");
                         if (m.Wiped is { } on)
                         {
                             if (glove is { } was) True(was.TipX - on.TipX > -0.0001f, $"goes back at {m.Seconds}");
@@ -311,13 +315,14 @@ internal static class PowerTests
         });
         test("each way clears the middle of the glass, and only where the glove goes", () =>
         {
-            foreach (WipeStyle style in Enum.GetValues<WipeStyle>())
+            foreach (PdaUnit unit in Enum.GetValues<PdaUnit>()) foreach (WipeStyle style in Enum.GetValues<WipeStyle>())
             {
-                var g = new WetGlass(90, 0.084f, 0.0554f, 3); for (int i = 0; i < 1200; i++) g.Update(new Weather(1f, false, 0f, -0.95f), 1f / 30f);
-                float wet = g.Cover; var m = new WipeMotion(1); var hands = new List<Glove>(); m.Start(style); while (m.IsOn) { m.Update(1f / 30f); if (m.Wiped is { } now) { hands.Add(now); g.Wipe(now); } }
+                Area s = DeviceUnit.Of(unit).Screen; float wide = s.Width / 0.168f, high = s.Height / 0.1108f;
+                var g = new WetGlass(90, s.Width / 2f, s.Height / 2f, 3); for (int i = 0; i < 1200; i++) g.Update(new Weather(1f, false, 0f, -0.95f), 1f / 30f);
+                float wet = g.Cover; var m = new WipeMotion(1); m.Use(unit); var hands = new List<Glove>(); m.Start(style); while (m.IsOn) { m.Update(1f / 30f); if (m.Wiped?.Moved(-s.X, -s.Y) is { } now) { hands.Add(now); g.Wipe(now); } }
                 bool Under(Bead b) => hands.Any(h => h.Covers(b.X, b.Y)); True(g.Beads.Where(b => b.IsThere && Under(b)).All(b => b.R < 0.0009f), "left some"); True(g.Beads.Any(b => b.R > 0.001f && !Under(b)), "took drops it never touched");
-                for (float x = -0.03f; x <= 0.041f; x += 0.01f) for (float y = -0.02f; y <= 0.041f; y += 0.01f) True(hands.Any(h => h.Covers(x, y)), $"{style} misses {x:F2}, {y:F2}");
-                g.Update(new Weather(0f, false, 0f, -1f), 1f / 30f); True(g.Cover < 0.45f * wet, $"{style}: {wet} to {g.Cover}");
+                for (float x = -0.03f; x <= 0.041f; x += 0.01f) for (float y = -0.02f; y <= 0.041f; y += 0.01f) True(hands.Any(h => h.Covers(x * wide, y * high)), $"{unit} {style} misses {x:F2}, {y:F2}");
+                g.Update(new Weather(0f, false, 0f, -1f), 1f / 30f); True(g.Cover < 0.45f * wet, $"{unit} {style}: {wet} to {g.Cover}");
             }
         });
         test("it is wiped when it is wet and the hands are free, and not again at once", () =>

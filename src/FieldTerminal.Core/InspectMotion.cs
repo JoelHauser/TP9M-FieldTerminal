@@ -37,6 +37,8 @@ public sealed class InspectMotion
     public bool IsRunning => IsOn && !_stopping;
     /// <summary>The left hand has the PDA alone.</summary>
     public bool FreesRight => IsRunning && _time is >= LetsGo and < TakesHold;
+    /// <summary>So much further from the eyes while the forearm turns over, in metres. A wide device needs it, or the elbow would fold too far.</summary>
+    public float Room { get; set; }
     /// <summary>
     /// What to add to the hold. Pitch, Yaw and Roll are one turn: the axis, as long as the degrees around it.
     /// HandAngle says how far the left arm is turned over, 0 to 1.
@@ -63,7 +65,9 @@ public sealed class InspectMotion
         if (_stopping) _amount -= seconds / Stop; else _time += seconds;
         if (_amount <= 0f || _time >= Length) { Reset(); return; }
         float s = _amount * _amount * (3f - 2f * _amount), edge = Math.Min(_time, Length - _time) / 0.6f;
-        Now = Pose.Add(default, Way.Sample(_time), s);
+        Pose at = Way.Sample(_time);
+        float over = at.HandAngle;
+        Now = Pose.Add(default, at with { Z = at.Z + Room * (4f * over * (1f - over) + 0.5f * over) }, s);
         edge = Math.Clamp(edge, 0f, 1f);
         Amount = edge * edge * (3f - 2f * edge) * s;
     }

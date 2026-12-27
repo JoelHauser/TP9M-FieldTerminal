@@ -21,7 +21,7 @@ internal sealed class Glass
     private const int Across = 16, Down = 10;
 
     private static Texture2D? _dust, _gloss;
-    private static Mesh? _mesh;
+    private static readonly Dictionary<(float, float), Mesh> Panes = []; // one for each size of screen
     private static bool _reported;
 
     private readonly Material _material;
@@ -147,7 +147,7 @@ internal sealed class Glass
     /// <summary>A flat pane that is lit as if it bulged.</summary>
     public static Mesh Pane(float width, float height)
     {
-        if (_mesh != null) return _mesh;
+        if (Panes.TryGetValue((width, height), out Mesh? made) && made != null) return made;
         const int points = (Across + 1) * (Down + 1);
         var positions = new Vector3[points];
         var normals = new Vector3[points];
@@ -168,14 +168,14 @@ internal sealed class Glass
             corners[i++] = at; corners[i++] = above; corners[i++] = above + 1;
             corners[i++] = at; corners[i++] = above + 1; corners[i++] = at + 1;
         }
-        _mesh = new Mesh { name = "FieldTerminal glass", hideFlags = HideFlags.DontUnloadUnusedAsset };
-        _mesh.vertices = new Il2CppStructArray<Vector3>(positions);
-        _mesh.normals = new Il2CppStructArray<Vector3>(normals);
-        _mesh.uv = new Il2CppStructArray<Vector2>(places);
-        _mesh.triangles = new Il2CppStructArray<int>(corners);
-        _mesh.RecalculateBounds();
-        _mesh.RecalculateTangents();
-        return _mesh;
+        var mesh = new Mesh { name = "FieldTerminal glass", hideFlags = HideFlags.DontUnloadUnusedAsset };
+        mesh.vertices = new Il2CppStructArray<Vector3>(positions);
+        mesh.normals = new Il2CppStructArray<Vector3>(normals);
+        mesh.uv = new Il2CppStructArray<Vector2>(places);
+        mesh.triangles = new Il2CppStructArray<int>(corners);
+        mesh.RecalculateBounds();
+        mesh.RecalculateTangents();
+        return Panes[(width, height)] = mesh;
     }
 
     public void Destroy() { if (_material != null) UnityEngine.Object.Destroy(_material); }

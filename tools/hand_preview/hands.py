@@ -38,11 +38,12 @@ def turned(a, b, c, t):
     a, b, c = (np.asarray(q, float) / np.linalg.norm(q) for q in (a, b, c)); b = b if a @ b >= 0 else -b; c = c if b @ c >= 0 else -c
     q = (1-t)**2 * a + 2*t*(1-t) * b + t*t * c; return q / np.linalg.norm(q)
 WIPE_ROLL, WIPE_TURN = 19.8, (-46.9, 33.1, -5.1)
+WIPE = None                                                       # the same for another device than the PDA: units.py
 def wiping(hold, flat, lean):
     """PdaPoses.OnGlass and HalfTurned, joined as PdaController does"""
     a = math.radians(lean); x = np.array([math.sin(a), -math.cos(a), 0]); y = np.array([0, 0, -1.])
     glass = m2q(np.stack([x, y, np.cross(x, y)], 1) @ axis((1, 0, 0), WIPE_ROLL) @ axis((0, 0, 1), 8.3))
-    middle = m2q(hold @ axis((1, 0, 0), WIPE_TURN[0]) @ axis((0, 0, 1), WIPE_TURN[1]) @ axis((0, 1, 0), WIPE_TURN[2])); held = m2q(hold)
+    middle = m2q(hold @ (axis((1, 0, 0), WIPE_TURN[0]) @ axis((0, 0, 1), WIPE_TURN[1]) @ axis((0, 1, 0), WIPE_TURN[2]) if WIPE is None else q2m(WIPE))); held = m2q(hold)
     return q2m(turned(held, middle, glass, flat))
 def between(a, b):
     a, b = a / np.linalg.norm(a), b / np.linalg.norm(b); return q2m([*np.cross(a, b), 1 + a @ b])
@@ -53,8 +54,17 @@ DEEP = float(os.environ.get("PDA_SQUASH", ".8"))
 def in_game(place): return np.asarray(place, float) * (2 + DEEP) / 3 / (1, 1, DEEP)
 def in_game_fov(fov): return math.degrees(2 * math.atan(DEEP * math.tan(math.radians(fov) / 2)))
 def fingers(side): return np.array([side * math.sin(FINGER_ANGLE), math.cos(FINGER_ANGLE), 0])
-def wrist_from_device(side): return np.array([-side*PALM_SIDE, -PALM_BELOW, DEPTH/2 + PALM_GAP]) - fingers(side) * WRIST_TO_PALM
+GRIP = None                                                       # how another device than the PDA is held: units.py
+def use(device):
+    """From here on the hands hold this device."""
+    global GRIP, CLOSED, WIPE
+    import units; WIPE = units.ALL[device].get("wipe", {}).get("turn"); g = units.ALL[device].get("grip"); GRIP = None
+    if g: GRIP = {s: units.grip(device, s)[:2] for s in (1, -1)}; CLOSED = g["closed"]
+def wrist_from_device(side):
+    if GRIP: return GRIP[side][0].copy()
+    return np.array([-side*PALM_SIDE, -PALM_BELOW, DEPTH/2 + PALM_GAP]) - fingers(side) * WRIST_TO_PALM
 def hand_in_device(side):
+    if GRIP: return GRIP[side][1].copy()
     x, y = -fingers(side), np.array([0, 0, 1.]); return np.stack([x, y, np.cross(x, y)], 1)
 
 class Arms:
@@ -101,6 +111,7 @@ class Arms:
         self.rot[f2] = self.rot[f3] = axis((1, 0, 0), math.degrees(math.atan2(turn[0], turn[3]))); self.set_rot(palm, hand); gap = wrist - self.world(palm)[1]
         for f in range(4):
             for j in range(3): self.rot[self.B(f"{s}Digit{f+2}{j+1}")] = axis((0, 0, 1), (OPEN[j] + (CLOSED[f][j] - OPEN[j]) * max(0, grip)) * (1 + min(0, grip)))
+            if len(CLOSED[f]) > 3: n = self.B(f"{s}Digit{f+2}1"); self.rot[n] = axis((0, 1, 0), side * CLOSED[f][3] * max(0, grip)) @ self.rot[n]                # to the side, against the next finger
         self.rot[self.B(s + "Digit11")] = q2m(sided(thumb[0], side))
         for j in (0, 1): self.rot[self.B(f"{s}Digit1{j+2}")] = axis((0, 0, 1), thumb[1 + j] * max(0, grip))
         if weight < 1:

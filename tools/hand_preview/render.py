@@ -30,12 +30,13 @@ root = bpy.data.objects.new("device", None); sc.collection.objects.link(root); p
 import struct
 glass = None
 if model:
-    d, n, g = (tex(os.path.join(model, f"T_PDA_{x}.png"), x == "DiffuseSpec") for x in ("DiffuseSpec", "Normal", "Gloss"))
+    MESH = next(x for x in sorted(os.listdir(model)) if x.endswith(".mesh")); LOOK = next(x for x in sorted(os.listdir(model)) if x.startswith("T_") and x.endswith("_Gloss.png"))[:-len("_Gloss.png")]
+    d, n, g = (tex(os.path.join(model, f"{LOOK}_{x}.png"), x == "DiffuseSpec") for x in ("DiffuseSpec", "Normal", "Gloss"))
     m = material("pda", d); T = m.node_tree; b = next(x for x in T.nodes if x.type == "BSDF_PRINCIPLED")
     def node(i): x = T.nodes.new("ShaderNodeTexImage"); x.image = i; return x
     nm = T.nodes.new("ShaderNodeNormalMap"); T.links.new(node(n).outputs[0], nm.inputs["Color"]); T.links.new(nm.outputs[0], b.inputs["Normal"])
     iv = T.nodes.new("ShaderNodeInvert"); T.links.new(node(g).outputs[0], iv.inputs["Color"]); T.links.new(iv.outputs[0], b.inputs["Roughness"]); T.links.new(node(d).outputs[1], b.inputs["Specular IOR Level"])
-    with open(os.path.join(model, "pda.mesh"), "rb") as f:
+    with open(os.path.join(model, MESH), "rb") as f:
         for _ in range(struct.unpack("<i", f.read(4))[0]):
             name = f.read(struct.unpack("<i", f.read(4))[0]).decode(); pivot = np.array(struct.unpack("<3f", f.read(12))); nv, ni = struct.unpack("<2i", f.read(8))
             vb = np.frombuffer(f.read(nv*32), "<f4").reshape(-1, 8); ib = np.frombuffer(f.read(ni*2), "<u2").reshape(-1, 3)

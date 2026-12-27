@@ -16,6 +16,8 @@ A worn, metal-cased PDA in the style of the Zone that you take out during a raid
 
 ![The pages, drawn with example contents](docs/images/pages.png)
 
+![The three devices](docs/images/devices.png)
+
 ![The four themes](docs/images/themes.png)
 
 ![Changing the theme restarts the PDA](docs/forge/clip-themes.gif)
@@ -34,6 +36,7 @@ A worn, metal-cased PDA in the style of the Zone that you take out during a raid
 - **Tasks:** all active tasks, those for the current map first, with trader, description and progress. Buttons above the list show or hide tasks by map.
 - **Diary:** finished objectives, finished tasks and achievements of this raid.
 - **Stats:** your character with the gear you wear, carried value, the most valuable thing you found in this raid, kills, combat, health, looting and more.
+- **Three devices:** the metal PDA, a rugged tablet with rubber corners, or a handheld game console with sticks. Choose another one and your character puts the old one away and takes out the new one, on the page where you were. The hands hold each one its own way.
 - **Four themes:** a worn Zone PDA, a text terminal, an old handheld computer and a modern field display. Each has its own layout, its own colours and its own way to start. Change it and the PDA restarts, back on the page where you were.
 - **Make it yours:** a settings page on the PDA itself, with ready-made or your own colours for every theme, ten paints for the case, glass, brightness, how you hold it, weather, sound and mouse. Everything is saved.
 - **Two hands or one:** normally held with both hands. With a handgun you can hold it in one hand and still shoot and aim.
@@ -82,6 +85,8 @@ The **Hold** settings page sets how high and how close you hold the PDA, how muc
 
 Open the **Settings** page on the PDA. What you change there works at once and is saved in `BepInEx/config/com.maximozev.fieldterminal.cfg`, so it is still there after a restart and after an update. The keys can be changed in that file or in the F12 menu. The last page puts everything back except the keys.
 
+**Device**, on the **Look** page and in the F12 menu, changes the unit. All three show the same pages and take the same paints and themes. If your hands are busy, or the PDA is away, the new one comes out the next time you press `J`.
+
 ## If something does not work
 
 Look in `BepInEx/LogOutput.log` for lines with `Maximozev-FieldTerminal`. Everything you do with the PDA is written there too, in lines that start with `Action:`. If an update of Dynamic Maps changes something this mod needs, only that part stops, and one of these lines says which.
@@ -101,13 +106,14 @@ The build is in `src/FieldTerminal/bin/Release/TP9M-FieldTerminal`, the zip in `
 The sources of the model, sounds and hand poses are here too:
 
 - `assets/model/build_pda.py` makes the model, its moving parts and its textures in Blender 4.5. The results are in `assets/model/build`.
+- `assets/model/build_rugged.py` and `assets/model/build_console.py` make the tablet and the console in the same way, with `kit.py`. `tools/model/pack_textures.py` packs the textures of all three into the small files the mod loads.
 - `tools/screen/make_chrome.py` draws the frame around the pages, the icons and the pointer, `tools/screen/make_tabs.py` the signs of the Field theme, `tools/screen/make_glass.py` the marks on the glass.
 - `tools/sounds/make_sounds.py` makes the device's own sounds, `tools/sounds/make_candidates.py` the ones to choose from (run it first, into `assets/sounds/candidates`).
-- The movements are calculated in code: `src/FieldTerminal/PdaPoses.cs`, `src/FieldTerminal/ArmPoser.cs` and `src/FieldTerminal.Core`. `tools/hand_preview` finds the thumb poses and draws everything in Blender. It needs the hand mesh from your own game, which is not included.
+- The movements are calculated in code: `src/FieldTerminal/PdaPoses.cs`, `src/FieldTerminal/ArmPoser.cs` and `src/FieldTerminal.Core`. `tools/hand_preview` finds how the hands hold each device (`units.json`, written into the code by `write_units.py`) and draws everything in Blender. It needs the hand mesh from your own game, which is not included.
 
 ## Tests
 
-The rules that need no game are tested automatically (149 tests, all pass for 0.20.0). 0.14.0 was played in a raid with both hands on the PDA and worked. The rest has to be seen in a raid, and is still open for 0.20.0:
+The rules that need no game are tested automatically (166 tests, all pass for 0.21.0). 0.14.0 was played in a raid with both hands on the PDA and worked. The rest has to be seen in a raid, and is still open for 0.21.0:
 
 - [ ] Taking out and putting away, with both hands and with a handgun: calm and without the hands going through the case, and the thumb is on the button when the screen changes
 - [ ] The right thumb on the pad and OK while changing pages, picking and opening tasks, scrolling and zooming
@@ -120,6 +126,8 @@ The rules that need no game are tested automatically (149 tests, all pass for 0.
 - [ ] Free look with the PDA out
 - [ ] Rain and snow on the glass and the case, outside and under a roof, and wiping it off, by itself and with a key
 - [ ] The four themes: the restart, the page and line it comes back to, the map after it, their colours, and the paints of the case
+- [ ] The three devices: changing on the Settings page and in the F12 menu, with both hands and one, while it is away, several times quickly, and interrupted by the inventory key, `J`, healing or a weapon key
+- [ ] The tablet and the console in the hands: holding, closest, thumbs on the buttons, looking them over, wiping
 - [ ] Frame rate with the PDA away, out, and on the map and stats pages; no stutter when it is taken out
 - [ ] Reflections: sun behind you, lamps, torch, indoors, night
 - [ ] Winter: no snow on the PDA when looking down
@@ -134,6 +142,6 @@ The rules that need no game are tested automatically (149 tests, all pass for 0.
 
 ## Credits and license
 
-Original mod by [Maximozev](https://github.com/Maximozev/TP9M-FieldTerminal). This fork, with the new PDA, screen, animations, mouse and sounds, by [JoelHauser](https://github.com/JoelHauser). The PDA, its textures and its electronic sounds are original. Its look is a nod to the S.T.A.L.K.E.R. games; nothing from them is included, and this mod has no connection to them. The handling sounds are played from your own game installation and are not included. The map comes from Dynamic Maps by mpstark, CJ, acidphantasm and contributors, which is a separate mod.
+Original mod by [Maximozev](https://github.com/Maximozev/TP9M-FieldTerminal). This fork, with the new PDA, screen, animations, mouse and sounds, by [JoelHauser](https://github.com/JoelHauser). The three devices, their textures and the electronic sounds are original. Its look is a nod to the S.T.A.L.K.E.R. games; nothing from them is included, and this mod has no connection to them. The handling sounds are played from your own game installation and are not included. The map comes from Dynamic Maps by mpstark, CJ, acidphantasm and contributors, which is a separate mod.
 
 MIT license, see [LICENSE](LICENSE).

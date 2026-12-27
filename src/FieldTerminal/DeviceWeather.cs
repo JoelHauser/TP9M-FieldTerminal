@@ -18,7 +18,8 @@ internal sealed class DeviceWeather
     // How far in front of the glass they start, so that they never flicker with it.
     private const float Before = 0.00012f;
 
-    private readonly WetGlass _glass = new(OnGlass, PdaScreen.Width / 2f, PdaScreen.Height / 2f);
+    private readonly WetGlass _glass;
+    private readonly Area _screen;
     private readonly WetCase _case;
     private readonly BeadMesh _drops, _beads, _flakes;
     private readonly IReadOnlyList<CaseSpot> _spots;
@@ -37,7 +38,8 @@ internal sealed class DeviceWeather
     /// <param name="middle">The middle of the glass on the PDA.</param>
     public DeviceWeather(Transform device, Vector3 middle, DeviceModel model, Texture page)
     {
-        (_middle, _model, _spots) = (middle, model, model.Spots);
+        (_middle, _model, _spots, _screen) = (middle, model, model.Spots, model.Unit.Screen);
+        _glass = new WetGlass(OnGlass, _screen.Width / 2f, _screen.Height / 2f);
         _case = new WetCase(Math.Max(1, _spots.Count));
         Texture2D white = Texture2D.whiteTexture, black = Texture2D.blackTexture;
         _drops = new BeadMesh("Drops", device, OnGlass, Glass.Water(black, page, 0.55f, new Color(0.05f, 0.05f, 0.05f)));
@@ -86,7 +88,7 @@ internal sealed class DeviceWeather
     }
 
     /// <param name="glove">In metres from the middle of the PDA.</param>
-    public void Wipe(in Glove glove) => _glass.Wipe(glove.Moved(-PdaScreen.Right, -PdaScreen.Up));
+    public void Wipe(in Glove glove) => _glass.Wipe(glove.Moved(-_screen.X, -_screen.Y));
 
     /// <summary>It was put away, and dried on the way.</summary>
     public void Clear()
@@ -108,12 +110,12 @@ internal sealed class DeviceWeather
             _glass.Changed[i] = false;
             Bead b = _glass.Beads[i];
             var at = new Vector3(_middle.x + b.X, _middle.y + b.Y, _middle.z - Before);
-            var place = new Vector2(b.X / PdaScreen.Width + 0.5f, b.Y / PdaScreen.Height + 0.5f);
+            var place = new Vector2(b.X / _screen.Width + 0.5f, b.Y / _screen.Height + 0.5f);
             // While it melts the flake gets smaller, and the water under it bigger.
             float water = b.Ice > 0f ? 0.7f * (1f - b.Ice) : 1f;
             // It hits the glass flat and wide, and draws together.
             float splash = b.Ice > 0f ? 0f : Mathf.Clamp01(1f - b.Age / WetGlass.Splash);
-            _drops.Dome(i, at, Vector3.back, b.R * water * (1f + 0.55f * splash * splash), 1f + Mathf.Min(0.7f, b.Speed * 14f), 0.45f * (1f - 0.7f * splash), _tail, place, new Vector2(1f / PdaScreen.Width, 1f / PdaScreen.Height), 2.6f);
+            _drops.Dome(i, at, Vector3.back, b.R * water * (1f + 0.55f * splash * splash), 1f + Mathf.Min(0.7f, b.Speed * 14f), 0.45f * (1f - 0.7f * splash), _tail, place, new Vector2(1f / _screen.Width, 1f / _screen.Height), 2.6f);
             _flakes.Flake(i, at + Vector3.back * 0.0002f, Vector3.back, b.R * Mathf.Sqrt(b.Ice), b.Turn);
             // The sky in the drop: a small spot near its top, as bright as the light around the player.
             float r = b.R * water;
@@ -151,6 +153,7 @@ internal sealed class BeadMesh
     private readonly Il2CppStructArray<Vector3> _at, _normals;
     private readonly Il2CppStructArray<Vector4> _tangents;
     private readonly Il2CppStructArray<Vector2> _places;
+    private readonly GameObject _holder;
     private readonly Mesh _mesh;
     private readonly MeshRenderer _renderer;
     private readonly Material _material;
@@ -180,8 +183,8 @@ internal sealed class BeadMesh
         _mesh.tangents = _tangents;
         _mesh.uv = _places;
         _mesh.triangles = new Il2CppStructArray<int>(corners);
-        _mesh.bounds = new Bounds(Vector3.zero, new Vector3(0.26f, 0.17f, 0.06f));
-        var holder = new GameObject(name);
+        _mesh.bounds = new Bounds(Vector3.zero, new Vector3(0.32f, 0.17f, 0.06f));
+        GameObject holder = _holder = new GameObject(name);
         holder.transform.SetParent(device, false);
         holder.AddComponent<MeshFilter>().sharedMesh = _mesh;
         _renderer = holder.AddComponent<MeshRenderer>();
@@ -277,6 +280,7 @@ internal sealed class BeadMesh
 
     public void Destroy()
     {
+        if (_holder != null) UnityEngine.Object.Destroy(_holder);
         UnityEngine.Object.Destroy(_mesh);
         UnityEngine.Object.Destroy(_material);
     }

@@ -12,9 +12,7 @@ namespace FieldTerminal;
 /// </summary>
 internal sealed class ArmPoser
 {
-    public const float DeviceWidth = 0.235f, DeviceHeight = 0.146f, DeviceDepth = 0.022f;
-
-    // Palm centre from the middle of the PDA, wrist to palm centre, and how far the fingers lean from straight up.
+    // How the PDA is held; other devices have a grip of their own, see DeviceUnit. Palm centre from the middle of the PDA, wrist to palm centre, and how far the fingers lean from straight up.
     private const float PalmToSide = 0.116f, PalmBelow = 0.042f, PalmGap = 0.030f, WristToPalmCentre = 0.075f;
     private const float FingerAngle = 56f * Mathf.Deg2Rad;
 
@@ -29,21 +27,29 @@ internal sealed class ArmPoser
             new(Quaternion.Slerp(a.Root, b.Root, t), Mathf.Lerp(a.Curl1, b.Curl1, t), Mathf.Lerp(a.Curl2, b.Curl2, t));
     }
 
-    private static readonly ThumbPose
-        LeftRest = new(new Quaternion(0.934f, 0.3456f, -0.089f, 0.0185f).normalized, 8.6f, 41.1f),
-        LeftHover = new(new Quaternion(0.7495f, 0.407f, 0.1036f, 0.5118f).normalized, 18.3f, 40.8f),
-        OnPower = new(new Quaternion(0.8098f, 0.4918f, 0.0253f, 0.3188f).normalized, 41.4f, 41.2f),
-        RightRest = new(new Quaternion(0.9015f, 0.3998f, -0.0681f, 0.1512f).normalized, 22.1f, 25.4f),
-        OverOk = new(new Quaternion(0.7421f, 0.4055f, 0.0742f, 0.5286f).normalized, 32.6f, 32.1f),
-        OverUp = new(new Quaternion(0.8354f, 0.4251f, 0.0292f, 0.3471f).normalized, 28.8f, 22.0f),
-        OverDown = new(new Quaternion(0.7991f, 0.4214f, 0.1061f, 0.4154f).normalized, 28.5f, 43.4f),
-        OverLeft = new(new Quaternion(0.7872f, 0.3802f, 0.0997f, 0.4753f).normalized, 23.6f, 38.9f),
-        OverRight = new(new Quaternion(0.7126f, 0.4861f, 0.0271f, 0.5051f).normalized, 44.7f, 36.3f),
-        OnOk = new(new Quaternion(0.8047f, 0.3579f, 0.0829f, 0.4663f).normalized, 15.4f, 59.1f),
-        OnUp = new(new Quaternion(0.8579f, 0.3635f, 0.0379f, 0.3611f).normalized, 14.3f, 47.0f),
-        OnDown = new(new Quaternion(0.8673f, 0.4737f, 0.073f, 0.1341f).normalized, 33.7f, 45.0f),
-        OnLeft = new(new Quaternion(0.8457f, 0.3685f, 0.078f, 0.3781f).normalized, 16.0f, 56.4f),
-        OnRight = new(new Quaternion(0.7672f, 0.4633f, 0.0176f, 0.4433f).normalized, 36.9f, 53.1f);
+    /// <summary>The thumbs' places on one device.</summary>
+    private sealed class ThumbSet(Thumbs t)
+    {
+        public readonly ThumbPose LeftRest = Of(t.LeftRest), LeftHover = Of(t.LeftHover), OnPower = Of(t.OnPower), RightRest = Of(t.RightRest),
+            OverOk = Of(t.OverOk), OverUp = Of(t.OverUp), OverDown = Of(t.OverDown), OverLeft = Of(t.OverLeft), OverRight = Of(t.OverRight),
+            OnOk = Of(t.OnOk), OnUp = Of(t.OnUp), OnDown = Of(t.OnDown), OnLeft = Of(t.OnLeft), OnRight = Of(t.OnRight);
+        private static ThumbPose Of(ThumbAt at) => new(new Quaternion(at.Root.X, at.Root.Y, at.Root.Z, at.Root.W).normalized, at.Curl1, at.Curl2);
+    }
+
+    private static ThumbSet _thumbs = new(DeviceUnit.Pda.Thumbs);
+    private static DeviceUnit _unit = DeviceUnit.Pda;
+    private static float[,] _closed = Closed;
+
+    /// <summary>From here on both hands are made for this device.</summary>
+    public static void Use(DeviceUnit unit)
+    {
+        if (_unit == unit) return;
+        (_unit, _thumbs, _closed) = (unit, new ThumbSet(unit.Thumbs), Closed);
+        if (unit.Grip is not { } grip) return;
+        _closed = new float[4, 3];
+        for (int f = 0; f < 4; f++) for (int j = 0; j < 3; j++) _closed[f, j] = grip.Closed[f][j];
+    }
+
     private static readonly ThumbPose Flat = new(new Quaternion(0.5809f, 0.3853f, -0.047f, 0.7155f).normalized, 0f, 0f);
     private static readonly Quaternion WristRest = new Quaternion(-0.718f, -0.013f, -0.038f, 0.695f).normalized;
 
@@ -194,7 +200,11 @@ internal sealed class ArmPoser
         for (int j = 0; j < 3; j++) Set(5 + j, j == 0 ? Sided(pose.Root) : Quaternion.AngleAxis((j == 1 ? pose.Curl1 : pose.Curl2) * Mathf.Max(0f, grip), Vector3.forward));
         float curled = 1f + Mathf.Min(0f, grip);
         for (int f = 1; f < 5; f++)
-            for (int j = 0; j < 3; j++) Set(5 + f * 3 + j, Quaternion.AngleAxis(Mathf.Lerp(Open[j], Closed[f - 1, j], grip) * curled, Vector3.forward));
+            for (int j = 0; j < 3; j++)
+            {
+                Quaternion curl = Quaternion.AngleAxis(Mathf.Lerp(Open[j], _closed[f - 1, j], grip) * curled, Vector3.forward);
+                Set(5 + f * 3 + j, f == 1 && j == 0 && _unit.Grip is { } held ? Quaternion.AngleAxis(_side * held.Aside * Mathf.Max(0f, grip), Vector3.up) * curl : curl);
+            }
     }
 
     /// <summary>The PDA is a child of the left palm, so it cannot drift away from the hand, whatever the game scales later.</summary>
@@ -208,13 +218,13 @@ internal sealed class ArmPoser
     }
 
     /// <summary>The left thumb, on its rest or on the power button.</summary>
-    public static ThumbPose LeftThumb(ButtonPress thumb) => ThumbPose.Blend(ThumbPose.Blend(LeftRest, LeftHover, thumb.Hover), OnPower, thumb.Press);
+    public static ThumbPose LeftThumb(ButtonPress thumb) => ThumbPose.Blend(ThumbPose.Blend(_thumbs.LeftRest, _thumbs.LeftHover, thumb.Hover), _thumbs.OnPower, thumb.Press);
 
     /// <summary>The right thumb, on its rest or anywhere on the pad.</summary>
     public static ThumbPose RightThumb(PadThumb thumb)
     {
-        ThumbPose over = At(OverOk, OverLeft, OverRight, OverDown, OverUp), on = At(OnOk, OnLeft, OnRight, OnDown, OnUp);
-        return ThumbPose.Blend(ThumbPose.Blend(RightRest, over, thumb.Lift), on, thumb.Push);
+        ThumbPose over = At(_thumbs.OverOk, _thumbs.OverLeft, _thumbs.OverRight, _thumbs.OverDown, _thumbs.OverUp), on = At(_thumbs.OnOk, _thumbs.OnLeft, _thumbs.OnRight, _thumbs.OnDown, _thumbs.OnUp);
+        return ThumbPose.Blend(ThumbPose.Blend(_thumbs.RightRest, over, thumb.Lift), on, thumb.Push);
 
         ThumbPose At(ThumbPose middle, ThumbPose left, ThumbPose right, ThumbPose down, ThumbPose up) =>
             ThumbPose.Blend(ThumbPose.Blend(middle, thumb.X < 0f ? left : right, Mathf.Abs(thumb.X)), thumb.Y < 0f ? down : up, Mathf.Abs(thumb.Y));
@@ -223,12 +233,26 @@ internal sealed class ArmPoser
     /// <summary>The right thumb on its way (0) to lying beside the fingers, when the hand is flat (1).</summary>
     public static ThumbPose FlatThumb(ThumbPose from, float flat) => ThumbPose.Blend(from, Flat, flat);
 
-    private Vector3 Fingers() => new(_side * Mathf.Sin(FingerAngle), Mathf.Cos(FingerAngle), 0f);
+    private Vector3 Fingers() => Fingers(_side);
+    private static Vector3 Fingers(float side) => new(side * Mathf.Sin(FingerAngle), Mathf.Cos(FingerAngle), 0f);
 
-    private Vector3 WristFromDevice() =>
-        new Vector3(-_side * PalmToSide, -PalmBelow, DeviceDepth / 2f + PalmGap) - Fingers() * WristToPalmCentre;
+    private Vector3 WristFromDevice() => Wrist(_unit, _side);
+    private static Vector3 Wrist(DeviceUnit unit, float side) => unit.Grip is { } grip ? new Vector3(side * grip.X, grip.Y, grip.Z) :
+        new Vector3(-side * PalmToSide, -PalmBelow, unit.Depth / 2f + PalmGap) - Fingers(side) * WristToPalmCentre;
 
-    private Quaternion HandInDevice() => Quaternion.LookRotation(Vector3.Cross(-Fingers(), Vector3.forward), Vector3.forward);
+    /// <summary>The device that the hands are made for now.</summary>
+    public static DeviceUnit Unit => _unit;
+    /// <summary>From this device's left wrist to where the PDA's would be.</summary>
+    public static Vector3 WristMoved => _unit.Grip == null ? Vector3.zero : Wrist(DeviceUnit.Pda, 1f) - Wrist(_unit, 1f);
+
+    private Quaternion HandInDevice()
+    {
+        if (_unit.Grip is not { Hand: var h }) return HandAroundPda();
+        // The right hand is the left one in a mirror, and its bones are mirrored too.
+        return (_side > 0f ? new Quaternion(h.X, h.Y, h.Z, h.W) : new Quaternion(h.X, -h.Y, -h.Z, h.W) * new Quaternion(0f, 1f, 0f, 0f)).normalized;
+    }
+
+    private Quaternion HandAroundPda() => Quaternion.LookRotation(Vector3.Cross(-Fingers(), Vector3.forward), Vector3.forward);
 
     private Quaternion Sided(Quaternion q) => _side > 0f ? q : new Quaternion(-q.x, -q.y, q.z, q.w);
 

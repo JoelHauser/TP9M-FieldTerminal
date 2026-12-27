@@ -9,7 +9,9 @@ namespace FieldTerminal.Core;
 /// </summary>
 public sealed class GunClearance
 {
-    public const float HalfWidth = 0.1175f, HalfHeight = 0.080f; // of the PDA
+    public const float HalfHeight = 0.080f;
+    /// <summary>Of the device.</summary>
+    public float HalfWidth { get; set; } = 0.1175f;
     const float Gap = 0.03f, MostShift = 0.05f, Forget = 0.015f; // metres; Forget is per second
 
     private float _reach = float.MaxValue;
