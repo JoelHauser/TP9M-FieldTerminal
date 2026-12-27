@@ -10,6 +10,8 @@ internal static class RaidTests
     private static Kill K(KillKind kind) => new(kind, "", "", 0f, false);
 
     private class Old { public string Show(string a, int b) => a + b; }
+    private struct Inner { internal float Zoom; internal int Level; }
+    private sealed class Holder { internal Inner State; }
     private enum Kinds { Main, Mini }
     private class Base { private readonly int _hidden = 7; public int Seen => _hidden; }
     private sealed class Newer : Base
@@ -27,8 +29,8 @@ internal static class RaidTests
         test("pages go one by one and stop at the ends", () =>
         {
             Eq(PdaPage.Tasks, PdaPages.Beside(PdaPage.Map, 1)); Eq(PdaPage.Notices, PdaPages.Beside(PdaPage.Tasks, 1));
-            Eq(PdaPage.Stats, PdaPages.Beside(PdaPage.Stats, 1)); Eq(PdaPage.Map, PdaPages.Beside(PdaPage.Map, -1));
-            Eq(PdaPage.Map, PdaPages.After(PdaPage.Stats));
+            Eq(PdaPage.Settings, PdaPages.Beside(PdaPage.Settings, 1)); Eq(PdaPage.Map, PdaPages.Beside(PdaPage.Map, -1));
+            Eq(PdaPage.Map, PdaPages.After(PdaPage.Settings));
         });
         test("what was done before the raid is no news", () =>
         {
@@ -50,7 +52,13 @@ internal static class RaidTests
         {
             var n = new RaidNotices();
             n.Add(new Notice(NoticeKind.Subtask, "1", "", "", "", 1f)); n.Add(new Notice(NoticeKind.Achievement, "2", "", "", "", 2f));
-            Eq("2", n.All[0].Id); Eq(2, n.Unread); n.MarkRead(); Eq(0, n.Unread); Eq(2, n.All.Count);
+            Eq("2", n.All[0].Id); Eq(2, n.Unread()); n.MarkRead(); Eq(0, n.Unread()); Eq(2, n.All.Count);
+        });
+        test("news of a hidden kind stays new until that kind is shown", () =>
+        {
+            var n = new RaidNotices();
+            n.Add(new Notice(NoticeKind.Subtask, "1", "", "", "", 1f)); n.Add(new Notice(NoticeKind.Achievement, "2", "", "", "", 2f));
+            Eq(1, n.Unread(achievements: false)); n.MarkRead(achievements: false); Eq(0, n.Unread(achievements: false)); Eq(1, n.Unread());
         });
         test("time of a notice", () => { Eq("Just now", RaidNotices.Ago(59f)); Eq("1 min ago", RaidNotices.Ago(60f)); Eq("12 min ago", RaidNotices.Ago(779f)); });
         test("kinds of enemies", () =>
@@ -113,6 +121,31 @@ internal static class RaidTests
             Eq(7, LooseCall.Get(new Newer(), "_hidden")); Eq(true, LooseCall.Has(new Old(), "Show"));
             try { LooseCall.Invoke(new Old(), "Gone"); } catch (MissingMethodException) { return; }
             throw new Exception("a missing function has to be an error");
+        });
+        test("the page to open on", () => { Eq(PdaPage.Stats, PdaPages.First(PdaStart.LastPage, PdaPage.Stats)); Eq(PdaPage.Notices, PdaPages.First(PdaStart.Diary, PdaPage.Map)); });
+        test("a number setting goes in whole steps and stops at its ends", () =>
+        {
+            float v = 1.23f; var o = PdaOption.Number("S", "N", 0.5f, 2f, 0.1f, () => v, x => v = x);
+            o.Step(1); Eq(1.3f, v); o.Step(-1); Eq(1.2f, v); Eq("120%", o.Value()); v = 2f; Eq(false, o.Step(1)); Eq(2f, v); Eq(true, o.Step(1, true)); Eq(0.5f, v); Eq(false, o.Step(-1));
+            o.To(1f); Eq(2f, v); o.To(0.5f); Eq(true, Math.Abs(v - 1.25f) < 0.06f); Eq(0f, (v = 0.5f) - 0.5f + o.Part()!.Value);
+        });
+        test("choices go around, switches turn over", () =>
+        {
+            var a = PdaAccent.Teal; var c = PdaOption.Choice("S", "A", () => a, x => a = x); c.Step(-1); Eq(PdaAccent.Bone, a); c.Step(1); Eq(PdaAccent.Teal, a); Eq("Teal", c.Value());
+            bool on = false; var s = PdaOption.Switch("S", "B", () => on, x => on = x); s.Step(-1); Eq(true, on); Eq((bool?)true, s.IsOn()); Eq(false, s.To(1f));
+        });
+        test("the keys go through every section of the settings", () =>
+        {
+            bool x = false; PdaOption Line(string s) => PdaOption.Switch(s, "n", () => x, v => x = v);
+            var c = new OptionCursor([Line("A"), Line("A"), Line("B")]);
+            Eq("0 1", string.Join(" ", c.Shown)); c.Move(1); c.Move(1); Eq("B", c.Section); Eq("2", string.Join(" ", c.Shown)); Eq(false, c.Move(1)); Eq(true, c.Open("A")); Eq(0, c.Index); Eq(false, c.Open("A")); Eq(false, c.Open("Z")); Eq(false, c.Pick(9));
+        });
+        test("a value inside a value of another mod can be changed", () =>
+        {
+            var holder = new Holder();
+            object state = LooseCall.Get(holder, "State")!;
+            LooseCall.Set(state, "Zoom", 2.5f); LooseCall.Set(state, "Level", 3); LooseCall.Set(holder, "State", state);
+            Eq((2.5f, 3), (holder.State.Zoom, holder.State.Level));
         });
         test("a part of another mod is found by what it can do", () =>
         {

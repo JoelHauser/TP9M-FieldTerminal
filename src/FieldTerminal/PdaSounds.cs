@@ -1,17 +1,19 @@
 using Comfort.Common;
+using EFT;
 using EFT.UI;
+using FieldTerminal.Core;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
 
 namespace FieldTerminal;
 
 /// <summary>
-/// Belt and pouch sounds are the game's own item sounds, asked for by name. The PDA's beeps are ours
+/// The sounds of handling it are the game's own item sounds, asked for by name. The PDA's beeps are ours
 /// (tools/sounds/make_sounds.py). Only the player hears them; bots do not react.
 /// </summary>
 internal sealed class PdaSounds
 {
-    private const string Cloth = "item_cloth_generic", Pouch = "container_pouch", Plastic = "item_plastic_generic";
+    private const string Cloth = "item_cloth_generic", Fabric = "container_pouch", Plastic = "item_plastic_generic";
 
     private readonly Dictionary<string, AudioClip> _own = [];
     private readonly HashSet<string> _reported = [];
@@ -22,34 +24,61 @@ internal sealed class PdaSounds
 
     /// <summary>Times match the keys in PdaPoses.</summary>
     public void Draw() => Start(
-        (0.10f, () => Item(Cloth, EInventorySoundType.pickup, 0.9f)),
-        (0.62f, () => Game(GameClips.HeavyDraw, 0.75f)),
-        (0.95f, () => Game(GameClips.Draw, 1f)),
-        (1.55f, () => Item(Plastic, EInventorySoundType.pickup, 0.8f)),
-        (2.10f, () => Own("pda_on")));
+        (0.02f, () => Item(Cloth, EInventorySoundType.pickup, 0.9f)),
+        (0.20f, () => Game(GameClips.HeavyDraw, 0.75f)),
+        (0.42f, () => Game(GameClips.Draw, 1f)),
+        (1.12f, () => Item(Plastic, EInventorySoundType.pickup, 0.8f)));
 
-    public void PutAway(float speed) => Start(
-        (0.00f, () => Own("pda_off")),
-        (0.75f / speed, () => Game(GameClips.PutAway, 1f)),
-        (1.22f / speed, () => Item(Pouch, EInventorySoundType.drop, 1f)),
-        (1.55f / speed, () => Item(Cloth, EInventorySoundType.drop, 0.8f)));
+    /// <param name="from">Seconds into the movement at which it starts, when the PDA was not all the way up.</param>
+    public void PutAway(float speed, float from) => Start(new (float At, Action Play)[]
+    {
+        (0.55f, () => Game(_game.Has(GameClips.Stow) ? GameClips.Stow : GameClips.PutAway, 1f)),
+        (0.95f, () => { if (!_game.Has(GameClips.Stow)) Item(Fabric, EInventorySoundType.drop, 1f); }),
+        (1.18f, () => Item(Cloth, EInventorySoundType.drop, 0.8f)),
+    }.Where(c => c.At >= from).Select(c => ((c.At - from) / speed, c.Play)).ToArray());
+
+    /// <summary>At the moment the power button is down.</summary>
+    public void SwitchOn() => Own("pda_on");
+
+    public void SwitchOff() => Own("pda_off");
 
     /// <summary>One hand to two hands or back.</summary>
-    public void ChangeHands() => Start((0f, () => Item(Plastic, EInventorySoundType.pickup, 0.7f)));
+    public void ChangeHands() => Start((0f, () =>
+    {
+        if (_game.Has(GameClips.Sleeve)) Game(GameClips.Sleeve, 1f); else Item(Plastic, EInventorySoundType.pickup, 0.7f);
+    }));
+
+    /// <summary>Looking it over: the case creaks when it is tilted, and the glove moves when it is turned around.</summary>
+    public void Inspect() => Start(
+        (0.05f, () => Item(Cloth, EInventorySoundType.pickup, 0.35f)),
+        (1.60f, () => Item(Plastic, EInventorySoundType.pickup, 0.30f)),
+        (3.10f, () => Item(Cloth, EInventorySoundType.drop, 0.55f)),
+        (5.60f, () => Item(Cloth, EInventorySoundType.pickup, 0.45f)),
+        (InspectMotion.TakesHold + 0.50f, () => Item(Plastic, EInventorySoundType.pickup, 0.45f)));
 
     public void Refused() => Own("pda_denied");
 
-    public void Tab() => Own("pda_tab");
+    /// <summary>The pad goes down: arrows, OK and mouse clicks alike.</summary>
+    public void Pad() => Own("pda_pad");
 
-    public void Scroll() => Own("pda_scroll" + UnityEngine.Random.Range(1, 4));
+    /// <summary>One step of the wheel, or of a key that is held down.</summary>
+    public void Scroll() => Own("pda_scroll");
+
+    /// <summary>Something new in the diary.</summary>
+    public void Entry() => Own("pda_message");
+
+    /// <summary>In a raid the game has two more sounds ready.</summary>
+    public void Listen(Player player)
+    {
+        try { _game.Listen(player); }
+        catch (Exception e) { ReportOnce("raid sounds", $"Reading the raid's sounds failed: {e.Message}"); }
+    }
 
     /// <summary>The hand turned back before it had the PDA.</summary>
     public void CancelReach() => Start((0f, () => Item(Cloth, EInventorySoundType.drop, 0.45f)));
 
-    /// <summary>The PDA was on its way to the belt and comes back up.</summary>
-    public void Return() => Start(
-        (0f, () => Item(Cloth, EInventorySoundType.pickup, 0.45f)),
-        (0.25f, () => Own("pda_on")));
+    /// <summary>The PDA was on its way down and comes back up.</summary>
+    public void Return() => Start((0f, () => Item(Cloth, EInventorySoundType.pickup, 0.45f)));
 
     public void Stop() => _cues.Clear();
 
@@ -87,14 +116,19 @@ internal sealed class PdaSounds
     private void Game(string name, float volume)
     {
         AudioClip? clip = _game.Get(name);
-        ReportOnce(name, clip == null ? $"No game sound {name}, using the pouch" : $"Playing game sound {name}, {clip.length:F2} s, {clip.loadState}");
-        if (clip != null) Play(clip, volume); else Item(Pouch, EInventorySoundType.open, 1f);
+        ReportOnce(name, clip == null ? $"No game sound {name}, using plain fabric" : $"Playing game sound {name}, {clip.length:F2} s, {clip.loadState}");
+        if (clip != null) Play(clip, volume); else Item(Fabric, EInventorySoundType.open, 1f);
     }
 
     private void Own(string name)
     {
-        if (!_own.TryGetValue(name, out AudioClip? clip) || clip == null || clip.length < 0.01f) _own[name] = clip = Load(name);
-        Play(clip, 0.7f);
+        if (!(name == "pda_message" ? Plugin.Settings.DiarySound : Plugin.Settings.KeySounds).Value) return;
+        try
+        {
+            if (!_own.TryGetValue(name, out AudioClip? clip) || clip == null || clip.length < 0.01f) _own[name] = clip = Load(name);
+            Play(clip, 1f); // the files have the right level already
+        }
+        catch (Exception e) { ReportOnce("error", $"A PDA sound failed: {e.Message}"); }
     }
 
     private static void Play(AudioClip clip, float volume)

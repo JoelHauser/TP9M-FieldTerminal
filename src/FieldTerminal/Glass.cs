@@ -1,0 +1,154 @@
+using EFT.EnvironmentEffect;
+using EFT.Weather;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using UnityEngine;
+
+namespace FieldTerminal;
+
+/// <summary>
+/// The glass of the screen, lit by the game itself. It uses the shader of the game's own monitors: the page is what
+/// glows, and the sun, lamps, torches, muzzle flashes, shadows and the sky are mirrored on top of it. Dust and finger
+/// marks are only seen where light falls on them, as on a real screen.
+/// </summary>
+internal sealed class Glass
+{
+    private const string ShaderName = "p0/Reflective/Bumped Emissive Specular SMap";
+
+    // How strongly it mirrors. Bare glass would be 0.22, but the page is dim for the game's light and has to stay readable.
+    private const float Shine = 0.13f, Sky = 0.06f;
+    // The glass bulges a little, so a light finds a place to shine back from more often than on a flat one.
+    private const float Bulge = 5f;
+    private const int Across = 16, Down = 10;
+
+    private static Texture2D? _dust, _gloss;
+    private static Mesh? _mesh;
+    private static bool _reported;
+
+    private readonly Material _material;
+    private readonly bool _mirrors;
+    private Texture? _sky;
+    private float _next, _outside = -1f, _strength = -1f, _wear = -1f;
+
+    public Material Material => _material;
+
+    public static void LoadPictures()
+    {
+        _dust = DeviceModel.ReadTexture("glass_dust.png", true);
+        _gloss = DeviceModel.ReadTexture("glass_gloss.png", true);
+    }
+
+    public Glass(Texture page, Shader plain)
+    {
+        Shader? shader = Plugin.Settings.Reflections.Value > 0f && _dust != null && _gloss != null ? Shader.Find(ShaderName) : null;
+        _mirrors = shader != null && shader.isSupported;
+        if (!_reported) Plugin.Logger.LogInfo($"Screen glass: {(_mirrors ? "mirrors the light" : $"plain, {plain.name}")}");
+        _reported = true;
+        if (!_mirrors)
+        {
+            _material = new Material(plain) { mainTexture = page };
+            return;
+        }
+        // Drawn after the case: this shader cannot mark its pixels, so they keep the mark of the case behind the glass,
+        // and no snow lies on the screen (see DeviceModel).
+        _material = new Material(shader!) { name = "FieldTerminal glass", renderQueue = 2010 };
+        _material.SetTexture("_MainTex", _dust);  // colour: the dust, alpha: how well it mirrors
+        _material.SetTexture("_SpecMap", _gloss); // red: how smooth it is
+        _material.SetTexture("_EmissionMap", page);
+        _material.SetVector("_DefVals", new Vector4(1f, 0f, 0f, 0f));
+        _material.SetVector("_SpecVals", new Vector4(2f, 0f, 0f, 0f)); // the shader halves this, and it counts for the page too
+        _material.SetFloat("_Glossness", 1f);
+        _material.SetFloat("_Specularness", 1f);
+        _material.SetColor("_EmissiveColor", Color.white);
+        _material.SetFloat("_BumpTiling", 1f);
+        _material.SetVector("_Temperature", new Vector4(0.1f, 0.2f, 0.28f, 0f)); // cool in thermal sights
+        SetSky(0f);
+        SetStrength(Plugin.Settings.Reflections.Value, Plugin.Settings.Wear.Value);
+    }
+
+    /// <summary>A few times a second is enough: the sky only follows whether the player is inside.</summary>
+    public void Update(Camera camera, float dt)
+    {
+        if (!_mirrors) return;
+        float strength = Plugin.Settings.Reflections.Value, wear = Plugin.Settings.Wear.Value;
+        if (Time.time >= _next)
+        {
+            _next = Time.time + 1f;
+            if (_sky == null) FindSky(camera);
+        }
+        float outside = _sky != null && EnvironmentManager.Instance is { } place && place.Environment == EnvironmentType.Outdoor ? 1f : 0f;
+        float eased = _outside < 0f ? outside : Mathf.MoveTowards(_outside, outside, dt / 0.6f);
+        if (Mathf.Approximately(eased, _outside) && Mathf.Approximately(strength, _strength) && Mathf.Approximately(wear, _wear)) return;
+        _outside = eased;
+        SetStrength(strength, wear);
+        SetSky(Sky * strength * eased);
+    }
+
+    private void SetStrength(float strength, float wear)
+    {
+        (_strength, _wear) = (strength, wear);
+        float dust = strength * wear / 8f; // the picture is drawn eight times brighter, because dark greys do not survive its compression
+        _material.SetColor("_Color", new Color(dust, dust, dust, 1f));
+        _material.SetColor("_SpecColor", new Color(Shine * strength, Shine * strength, Shine * 1.06f * strength, 1f));
+    }
+
+    /// <summary>The shader mixes the sky and the page, half and half, so both are doubled to be right again.</summary>
+    private void SetSky(float strength)
+    {
+        _material.SetFloat("_EmissionVisibility", strength > 0f ? 0.5f : 1f);
+        _material.SetFloat("_EmissionPower", strength > 0f ? 2f : 1f);
+        _material.SetColor("_ReflectColor", new Color(2f * strength, 2f * strength, 2f * strength, 1f));
+    }
+
+    /// <summary>The picture of the sky that the game keeps up to date for its own reflections.</summary>
+    private void FindSky(Camera camera)
+    {
+        try
+        {
+            AmbientLight? light = camera.GetComponent<AmbientLight>();
+            if (light == null) light = WeatherController.Instance?.TryCast<WeatherControllerMono>()?._timeOfDayController?.AmbientLightScript;
+            _sky = light != null ? light.CubeRT : null;
+            if (_sky != null) _material.SetTexture("_Cube", _sky);
+        }
+        catch (Exception e)
+        {
+            _next = float.MaxValue; // lights still work without it
+            Plugin.Logger.LogWarning($"The screen does not mirror the sky: {e.Message}");
+        }
+    }
+
+    /// <summary>A flat pane that is lit as if it bulged.</summary>
+    public static Mesh Pane(float width, float height)
+    {
+        if (_mesh != null) return _mesh;
+        const int points = (Across + 1) * (Down + 1);
+        var positions = new Vector3[points];
+        var normals = new Vector3[points];
+        var places = new Vector2[points];
+        var corners = new int[Across * Down * 6];
+        for (int y = 0, i = 0; y <= Down; y++)
+        for (int x = 0; x <= Across; x++, i++)
+        {
+            float u = (float)x / Across, v = (float)y / Down;
+            positions[i] = new Vector3((u - 0.5f) * width, (v - 0.5f) * height, 0f);
+            normals[i] = Quaternion.Euler((v - 0.5f) * 2f * Bulge, (0.5f - u) * 2f * Bulge, 0f) * Vector3.back;
+            places[i] = new Vector2(u, v);
+        }
+        for (int y = 0, i = 0; y < Down; y++)
+        for (int x = 0; x < Across; x++)
+        {
+            int at = y * (Across + 1) + x, above = at + Across + 1;
+            corners[i++] = at; corners[i++] = above; corners[i++] = above + 1;
+            corners[i++] = at; corners[i++] = above + 1; corners[i++] = at + 1;
+        }
+        _mesh = new Mesh { name = "FieldTerminal glass", hideFlags = HideFlags.DontUnloadUnusedAsset };
+        _mesh.vertices = new Il2CppStructArray<Vector3>(positions);
+        _mesh.normals = new Il2CppStructArray<Vector3>(normals);
+        _mesh.uv = new Il2CppStructArray<Vector2>(places);
+        _mesh.triangles = new Il2CppStructArray<int>(corners);
+        _mesh.RecalculateBounds();
+        _mesh.RecalculateTangents();
+        return _mesh;
+    }
+
+    public void Destroy() { if (_material != null) UnityEngine.Object.Destroy(_material); }
+}

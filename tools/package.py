@@ -10,7 +10,7 @@ plugin = re.search(r'BepInPlugin\(Id, "(.+?)", "(.+?)"\)', (root / "src/FieldTer
 if plugin[2] != version: sys.exit(f"Plugin.cs says {plugin[2]}, Directory.Build.props says {version}")
 if not re.fullmatch(r"[A-Za-z0-9]+-[A-Za-z0-9]+", plugin[1]): sys.exit(f"{plugin[1]} is not Username-ModName")
 
-files = [build / "FieldTerminal.dll", build / "FieldTerminal.Core.dll", root / "LICENSE", root / "README.md"]
+files = [build / "FieldTerminal.dll", build / "FieldTerminal.Core.dll", root / "LICENSE"]
 target = root / "dist" / f"TP9M-FieldTerminal-{version}.zip"
 target.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as pack:

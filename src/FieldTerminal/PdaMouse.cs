@@ -1,0 +1,85 @@
+using EFT;
+using EFT.InputSystem;
+using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
+
+namespace FieldTerminal;
+
+/// <summary>
+/// While the PDA has the mouse, the game does not: the view stands still and the mouse buttons and wheel do nothing.
+/// Walking, leaning, jumping and every key but the one for the inventory go on as usual. Only the player's own input passes here, never a
+/// bot's. The PDA is asked anew each time, so nothing can stay blocked when it goes away or fails.
+/// </summary>
+internal static class PdaMouse
+{
+    public static void Patch(Harmony harmony)
+    {
+        Try(harmony, typeof(GamePlayerOwner), nameof(GamePlayerOwner.TranslateAxes), nameof(BeforeAxes));
+        Try(harmony, typeof(GamePlayerOwner), nameof(GamePlayerOwner.TranslateCommand), nameof(BeforeCommand));
+        // The hideout goes on with its own flashlight when the player's part did nothing, so it needs to be asked first.
+        Try(harmony, typeof(HideoutPlayerOwner), nameof(HideoutPlayerOwner.TranslateCommand), nameof(BeforeCommand));
+        // In a raid this is where the inventory key arrives.
+        Try(harmony, typeof(EftGamePlayerOwner), nameof(EftGamePlayerOwner.TranslateCommand), nameof(BeforeInventory));
+    }
+
+    private static void Try(Harmony harmony, Type type, string method, string prefix)
+    {
+        try { harmony.Patch(AccessTools.DeclaredMethod(type, method), new HarmonyMethod(typeof(PdaMouse), prefix) { priority = Priority.First }); }
+        catch (Exception e) { Plugin.Logger.LogWarning($"Cannot listen to {type.Name}.{method}, the mouse or the inventory key will also reach the game: {e.Message}"); }
+    }
+
+    private static void BeforeAxes(ref Il2CppStructArray<float> axes)
+    {
+        try
+        {
+            if (axes == null || PdaController.Instance is not { UsesMouse: true }) return;
+            // The array is filled anew every frame. Walking (0, 1) and leaning (6) stay.
+            for (int i = (int)EAxis.TurnX; i <= (int)EAxis.LookY && i < axes.Length; i++) axes[i] = 0f;
+        }
+        catch (Exception e) { Plugin.Logger.LogError($"Keeping the view still failed: {e}"); }
+    }
+
+    /// <summary>The hands are busy with the PDA: the inventory stays closed until it is put away.</summary>
+    private static bool BeforeInventory(ECommand command, ref InputNode.ETranslateResult __result)
+    {
+        if (command != ECommand.ToggleInventory) return true;
+        try
+        {
+            if (PdaController.Instance is not { } pda || !pda.RefusesInventory()) return true;
+            __result = InputNode.ETranslateResult.Block;
+            return false;
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogError($"Keeping the inventory closed failed: {e}");
+            return true;
+        }
+    }
+
+    private static bool BeforeCommand(ECommand command, ref InputNode.ETranslateResult __result)
+    {
+        if (command == ECommand.ToggleInventory) return BeforeInventory(command, ref __result);
+        try
+        {
+            if (!(command == ECommand.ExamineWeapon && PdaController.Instance is { UsesBothHands: true } || IsButton(command) && PdaController.Instance is { HasMouse: true } || IsWheel(command) && PdaController.Instance is { UsesWheel: true })) return true;
+            __result = InputNode.ETranslateResult.Block;
+            return false;
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogError($"Keeping a mouse button from the game failed: {e}");
+            return true;
+        }
+    }
+
+    // Only what starts something. The ends (EndShooting, EndAlternativeShooting, FinishHighThrow...) always go through,
+    // so nothing that began before can stay held.
+    private static bool IsButton(ECommand command) => command is
+        ECommand.ToggleShooting or ECommand.ToggleAlternativeShooting or ECommand.PressAlternativeShooting
+        or ECommand.TryHighThrow or ECommand.TryLowThrow;
+
+    /// <summary>Alone: walking speed. With C: how low to walk. With R: magazine. With Alt: scope.</summary>
+    private static bool IsWheel(ECommand command) => command is
+        ECommand.ScrollNext or ECommand.ScrollPrevious or ECommand.NextWalkPose or ECommand.PreviousWalkPose
+        or ECommand.NextMagazine or ECommand.PreviousMagazine or ECommand.ScopeZoomIn or ECommand.ScopeZoomOut;
+}

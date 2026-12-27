@@ -18,6 +18,8 @@ internal static class HandRequests
         Type gun = typeof(Player.FirearmController);
         Try(harmony, gun, nameof(Player.FirearmController.ReloadMag), nameof(BeforeReloadMag));
         Try(harmony, gun, nameof(Player.FirearmController.QuickReloadMag), nameof(BeforeQuickReloadMag));
+        // The game's own player controller has this one built in, so it does not come past the line above.
+        Try(harmony, typeof(ClientFirearmController), nameof(ClientFirearmController.QuickReloadMag), nameof(BeforeQuickReloadMag));
         Try(harmony, gun, nameof(Player.FirearmController.ReloadCylinderMagazine), nameof(BeforeReloadCylinder));
         Try(harmony, gun, nameof(Player.FirearmController.ReloadWithAmmo), nameof(BeforeReloadWithAmmo));
         Try(harmony, gun, nameof(Player.FirearmController.ReloadBarrels), nameof(BeforeReloadBarrels));

@@ -65,7 +65,7 @@ internal sealed class Hands(Player player)
         if (held != null && held.Pointer == _stowed.Pointer) return false;
         _stowed = null;
         if (held != null) return true;
-        Plugin.Logger.LogInfo("Taking the weapon back");
+        ActionLog.Did("weapon taken back into the hands");
         player.TrySetLastEquippedWeapon(true);
         return true;
     }

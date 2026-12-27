@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace FieldTerminal;
 
-[BepInPlugin(Id, "Maximozev-FieldTerminal", "0.9.4")]
+[BepInPlugin(Id, "Maximozev-FieldTerminal", "0.18.0")]
 [BepInDependency(DynamicMapsId, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BasePlugin
 {
@@ -23,34 +23,13 @@ public sealed class Plugin : BasePlugin
     {
         Logger = Log;
         Settings = new Settings(Config);
+        Settings.KeepSaved();
         HasDynamicMaps = IL2CPPChainloader.Instance.Plugins.ContainsKey(DynamicMapsId);
         AddComponent<PdaController>();
         var harmony = new Harmony(Id);
         harmony.PatchAll(typeof(Plugin).Assembly);
         HandRequests.Patch(harmony);
+        PdaMouse.Patch(harmony);
         Logger.LogInfo($"Loaded. Dynamic Maps found: {HasDynamicMaps}");
     }
-}
-
-internal sealed class Settings(ConfigFile c)
-{
-    // A letter, so it works on small keyboards without an F row and on any layout.
-    public readonly ConfigEntry<KeyCode> Key = c.Bind("Keys", "PDA key", KeyCode.J, "Take the PDA out or put it away.");
-    public readonly ConfigEntry<KeyCode> HandsModifier = c.Bind("Keys", "Hands modifier", KeyCode.LeftControl,
-        "Hold this and press the PDA key to switch between two hands and one hand with a handgun.");
-    public readonly ConfigEntry<KeyCode> TabModifier = c.Bind("Keys", "Tab modifier", KeyCode.LeftAlt,
-        "Hold this and press the PDA key to switch between the map and the tasks. Needs both hands on the PDA.");
-    public readonly ConfigEntry<bool> InvertScroll = c.Bind("Keys", "Invert scroll", false,
-        "With both hands on the PDA the mouse wheel zooms the map and scrolls the tasks. This turns the direction around.");
-    public readonly ConfigEntry<KeyCode> Up = c.Bind("Keys", "Previous task", KeyCode.UpArrow, "Needs both hands on the PDA.");
-    public readonly ConfigEntry<KeyCode> Down = c.Bind("Keys", "Next task", KeyCode.DownArrow, "Needs both hands on the PDA.");
-    public readonly ConfigEntry<KeyCode> Left = c.Bind("Keys", "Show map", KeyCode.LeftArrow, "Needs both hands on the PDA.");
-    public readonly ConfigEntry<KeyCode> Right = c.Bind("Keys", "Show tasks", KeyCode.RightArrow, "Needs both hands on the PDA.");
-    public readonly ConfigEntry<KeyCode> Select = c.Bind("Keys", "Unfold task", KeyCode.Return, "Shows or hides the description and progress of the picked task.");
-    public readonly ConfigEntry<KeyCode> Dimmer = c.Bind("Keys", "Screen darker", KeyCode.Minus, "Works while the PDA is out, with one or two hands. Hold it to go on.");
-    public readonly ConfigEntry<KeyCode> Brighter = c.Bind("Keys", "Screen brighter", KeyCode.Equals, "Works while the PDA is out, with one or two hands. Hold it to go on.");
-    public readonly ConfigEntry<float> Brightness = c.Bind("Screen", "PDA screen brightness", 1f,
-        new ConfigDescription("1 is normal. The brightness keys change this too.", new AcceptableValueRange<float>(ScreenLight.Least, ScreenLight.Most)));
-    public readonly ConfigEntry<float> Volume = c.Bind("Sound", "PDA volume", 1f,
-        new ConfigDescription("Volume of the PDA and pouch sounds. 0 is off.", new AcceptableValueRange<float>(0f, 1f)));
 }

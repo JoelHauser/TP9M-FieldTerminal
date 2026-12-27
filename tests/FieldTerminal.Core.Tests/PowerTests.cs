@@ -1,0 +1,259 @@
+using FieldTerminal.Core;
+
+internal static class PowerTests
+{
+    private const float Dt = 0.01f;
+
+    private static void True(bool value, string what) { if (!value) throw new Exception($"not true: {what}"); }
+
+    /// <summary>Runs until the button is down. Returns the seconds it took, or -1.</summary>
+    private static float UntilDown(ButtonPress p, float most = 3f, bool keep = false)
+    {
+        for (float t = Dt; t <= most; t += Dt) if (p.Update(Dt, keep)) return t;
+        return -1f;
+    }
+
+    private static int Run(PowerSwitch p, float seconds, bool wanted, bool inReach = true, float speed = 1f)
+    {
+        int presses = 0;
+        for (int i = 0; i < (int)MathF.Round(seconds / Dt); i++) if (p.Update(Dt, wanted, inReach, speed)) presses++;
+        return presses;
+    }
+
+    public static void Run(Action<string, Action> test)
+    {
+        test("a press reaches, goes down once and comes back to rest", () =>
+        {
+            var p = new ButtonPress(); p.Start(ThumbSpot.Ok);
+            float t = UntilDown(p); True(t is > 0.2f and < 0.3f, $"down after {t}");
+            True(p.Press >= 1f && p.Hover >= 1f && p.Depth >= 1f, "all the way down");
+            True(UntilDown(p) < 0f, "only once"); True(p.IsIdle && p.Hover == 0f && p.Press == 0f, "at rest again");
+        });
+        test("the thumb and the button never jump", () =>
+        {
+            var p = new ButtonPress(); float h = 0f, d = 0f; ThumbSpot spot = p.Spot;
+            for (int i = 0; i < 600; i++)
+            {
+                if (i == 0) p.Start(ThumbSpot.Left); if (i == 27) p.Start(ThumbSpot.Up); if (i == 60) p.Start(ThumbSpot.Down); if (i == 63) p.Cancel(); if (i == 200) p.Start(ThumbSpot.Right); if (i == 222) p.Cancel();
+                p.Update(Dt);
+                True(MathF.Abs(p.Hover - h) < 0.1f && MathF.Abs(p.Press - d) < 0.25f, $"smooth at {i}");
+                if (p.Spot != spot) { True(p.Press < 0.001f, $"changes button only when up, at {i}"); spot = p.Spot; }
+                h = p.Hover; d = p.Press;
+            }
+            True(p.IsIdle, "at rest");
+        });
+        test("the next press is quicker while the thumb is still over the pad", () =>
+        {
+            var p = new ButtonPress(); p.Start(ThumbSpot.Down); float first = UntilDown(p); p.Start(ThumbSpot.Down); float second = UntilDown(p);
+            True(second > 0f && second < first, $"{second} is less than {first}");
+        });
+        test("a held key keeps the button down", () =>
+        {
+            var p = new ButtonPress(); p.Start(ThumbSpot.Down); UntilDown(p, keep: true);
+            for (int i = 0; i < 100; i++) p.Update(Dt, true); True(p.IsDown, "still down"); p.Update(Dt); True(!p.IsDown, "let go");
+        });
+        test("a cancelled press never arrives", () =>
+        {
+            var p = new ButtonPress(); p.Start(ThumbSpot.Ok); for (int i = 0; i < 20; i++) p.Update(Dt); p.Cancel(); True(UntilDown(p) < 0f, "no press"); True(p.IsIdle, "at rest");
+        });
+
+        test("taking the PDA out presses the button once and starts the screen", () =>
+        {
+            var p = new PowerSwitch();
+            True(Run(p, 1f, true, inReach: false) == 0 && p.State == ScreenState.Dark, "dark until the thumb can reach");
+            True(Run(p, 0.3f, true) == 1 && p.State == ScreenState.Starting, "starting"); Run(p, PowerSwitch.StartSeconds, true); True(p.State == ScreenState.On, "on");
+            True(Run(p, 5f, true) == 0 && p.State == ScreenState.On && p.Thumb.IsIdle, "stays on, thumb at rest");
+        });
+        test("putting it away presses once and the screen goes dark", () =>
+        {
+            var p = new PowerSwitch(); Run(p, 3f, true); True(Run(p, 0.35f, false) == 1 && p.State == ScreenState.Stopping, "stopping"); Run(p, 0.5f, false); True(p.State == ScreenState.Dark, "dark");
+            True(Run(p, 3f, false) == 0, "no more presses");
+        });
+        test("turning back before the button is down leaves the screen as it was", () =>
+        {
+            var off = new PowerSwitch(); Run(off, 0.15f, true); True(Run(off, 2f, false) == 0 && off.State == ScreenState.Dark, "never lit");
+            var on = new PowerSwitch(); Run(on, 3f, true); Run(on, 0.15f, false); True(Run(on, 2f, true) == 0 && on.State == ScreenState.On, "never dark");
+        });
+        test("turning back after the button was down presses it again", () =>
+        {
+            var p = new PowerSwitch(); Run(p, 3f, true); Run(p, 0.4f, false); True(!p.IsLit, "off"); True(Run(p, 3f, true) == 1 && p.State == ScreenState.On, "on again");
+            var q = new PowerSwitch(); Run(q, 0.3f, true); True(q.State == ScreenState.Starting, "starting"); True(Run(q, 1f, false) == 1 && q.State == ScreenState.Dark, "off while it starts");
+        });
+        test("any quick changes of mind end in the state that is wanted", () =>
+        {
+            var r = new Random(5);
+            for (int n = 0; n < 300; n++)
+            {
+                var p = new PowerSwitch(); bool wanted = false;
+                for (int k = 0; k < 12; k++) { wanted = r.Next(2) == 0; Run(p, (float)r.NextDouble() * 0.9f, wanted, r.Next(4) > 0); }
+                Run(p, 4f, wanted); True(p.State == (wanted ? ScreenState.On : ScreenState.Dark), $"run {n}"); True(p.Thumb.IsIdle, "thumb at rest");
+            }
+        });
+        test("in a hurry the press is faster", () =>
+        {
+            var p = new PowerSwitch(); Run(p, 3f, true); True(Run(p, 0.16f, false, speed: 1.9f) == 1, "pressed");
+        });
+        test("the screen is ready almost as soon as the button is down", () => { var p = new PowerSwitch(); Run(p, ButtonPress.Reach + ButtonPress.Down + 0.17f, true); True(p.State == ScreenState.On, "on"); });
+        test("the screen is dark before the PDA reaches the belt", () =>
+        {
+            foreach (float speed in new[] { 1f, 1.9f })
+            {
+                var p = new PowerSwitch(); Run(p, 3f, true); Run(p, DeviceTimes.Release / speed - 0.01f, false, speed: speed); True(p.State == ScreenState.Dark, $"dark at speed {speed}");
+            }
+        });
+        test("the button is pressed while the PDA comes up, not after", () =>
+            True(DeviceTimes.PowerFrom + ButtonPress.Reach + ButtonPress.Down < DeviceTimes.Drawn, "on before it has settled"));
+
+        test("the pad goes down once for a press, calmly but not late", () =>
+        {
+            foreach (var spot in new[] { ThumbSpot.Ok, ThumbSpot.Up, ThumbSpot.Down, ThumbSpot.Left, ThumbSpot.Right })
+            {
+                var p = new PadThumb(); p.Start(spot); int downs = 0; float first = 0f, second = 0f;
+                for (int i = 1; i <= 100; i++) if (p.Update(Dt)) { downs++; first = i * Dt; }
+                True(downs == 1 && first is > 0.25f and < 0.5f, $"{spot}: {downs} at {first}");
+                p.Start(spot); for (int i = 1; i <= 100 && second == 0f; i++) if (p.Update(Dt)) second = i * Dt;
+                True(second is > 0.08f and < 0.36f && second < first, $"{spot} again after {second}");
+                for (int i = 0; i < 400; i++) p.Update(Dt); True(p.IsIdle, "at rest");
+            }
+        });
+        test("the thumb never jumps or jerks", () =>
+        {
+            var r = new Random(4); var p = new PadThumb(); float[] last = new float[4], speed = new float[4];
+            for (int i = 0; i < 20000; i++)
+            {
+                if (r.Next(40) == 0) p.Start((ThumbSpot)r.Next(1, 6)); if (r.Next(150) == 0) p.Cancel(); if (r.Next(20) == 0) p.Steer((float)r.NextDouble() * 8f - 4f, (float)r.NextDouble() * 8f - 4f);
+                p.Update(0.004f, r.Next(3) == 0);
+                float[] now = [p.X, p.Y, p.Lift, p.Push];
+                for (int k = 0; k < 4; k++)
+                {
+                    float v = (now[k] - last[k]) / 0.004f;
+                    True(MathF.Abs(v) < 22f, $"value {k} at speed {v}"); True(MathF.Abs(v - speed[k]) < 6.5f, $"value {k} changes its speed by {v - speed[k]}");
+                    last[k] = now[k]; speed[k] = v;
+                }
+            }
+        });
+        test("the pad does the same at any frame rate", () =>
+        {
+            float At(float dt) { var p = new PadThumb(); p.Start(ThumbSpot.Left); for (int i = 1; i < 1000; i++) if (p.Update(dt)) return i * dt; return -1f; }
+            True(MathF.Abs(At(1f / 240f) - At(1f / 30f)) < 0.045f, $"{At(1f / 240f)} and {At(1f / 30f)}");
+        });
+        test("a held key keeps the pad down, a cancelled press never arrives", () =>
+        {
+            var p = new PadThumb(); p.Start(ThumbSpot.Down); for (int i = 0; i < 200; i++) p.Update(Dt, true); True(p.IsDown && p.Depth > 0.95f, "down"); for (int i = 0; i < 20; i++) p.Update(Dt); True(!p.IsDown && p.Depth == 0f, "let go");
+            var q = new PadThumb(); q.Start(ThumbSpot.Ok); for (int i = 0; i < 20; i++) q.Update(Dt); q.Cancel(); for (int i = 0; i < 300; i++) True(!q.Update(Dt), "no press"); True(q.IsIdle, "at rest");
+        });
+        test("the mouse leans the thumb its way without pressing, and it comes back", () =>
+        {
+            var p = new PadThumb(); for (int i = 0; i < 100; i++) { p.Steer(3f, -3f); True(!p.Update(Dt), "no press"); } True(p.X > 0.3f && p.Y < -0.3f && p.Lift > 0.95f && p.Depth == 0f, $"{p.X} {p.Y} {p.Lift} {p.Depth}");
+            p.Steer(0f, 0f); for (int i = 0; i < 400; i++) p.Update(Dt); True(p.IsIdle && MathF.Abs(p.X) < 0.01f, "at rest");
+        });
+        test("a click presses where the thumb is, and sooner than from its rest", () =>
+        {
+            var p = new PadThumb(); for (int i = 0; i < 100; i++) { p.Steer(3f, 0f); p.Update(Dt); } float x = p.X, t = 0f; p.StartHere(); while (!p.Update(Dt)) t += Dt;
+            True(t < 0.16f, $"took {t}"); True(MathF.Abs(p.X - x) < 0.1f, $"moved from {x} to {p.X}");
+        });
+        test("the pointer stays on the screen and leans the thumb", () =>
+        {
+            var p = new ScreenPointer(400f, 280f); for (int i = 0; i < 50; i++) p.Move(40f, 0f, Dt); True(p.X == 397f && p.MovedX == 0f && p.LeanX > 1f && p.LeanY == 0f, $"{p.X} {p.LeanX}");
+            float y = p.Y; p.Move(0f, 5f, Dt); True(p.Y == y - 5f, "up is up"); for (int i = 0; i < 100; i++) p.Move(0f, 0f, Dt); True(p.LeanX == 0f && p.LeanY == 0f, "at rest");
+        });
+        test("the PDA comes closer without a jerk, at any frame rate, and stops where the wheel wants it", () =>
+        {
+            float At(float dt) { var d = new HoldDistance(); for (int i = 0; i < 0.3f / dt; i++) d.Update(1f, dt); return d.Now; }
+            True(MathF.Abs(At(1f / 240f) - At(1f / 30f)) < 0.02f, $"{At(1f / 240f)} and {At(1f / 30f)}");
+            var p = new HoldDistance(); float last = 0f, speed = 0f, want = 0f; var r = new Random(2);
+            for (int i = 0; i < 5000; i++)
+            {
+                if (r.Next(30) == 0) want = HoldDistance.Turned(want, r.Next(2) * 2 - 1, 0.2f);
+                p.Update(want, 0.004f); float v = (p.Now - last) / 0.004f;
+                True(p.Now is >= 0f and <= 1f && MathF.Abs(v - speed) < 0.6f, $"speed {speed} to {v}"); (last, speed) = (p.Now, v);
+            }
+            for (int i = 0; i < 1000; i++) p.Update(want, 0.004f); True(MathF.Abs(p.Now - want) < 0.001f, $"{p.Now} instead of {want}");
+        });
+        test("the wheel reaches both ends in even steps and goes no further", () =>
+        {
+            float w = 0f; for (int i = 0; i < 5; i++) { float n = HoldDistance.Turned(w, 1f, 0.2f); True(n > w, "closer"); w = n; }
+            True(w == 1f && HoldDistance.Turned(w, 3f, 0.2f) == 1f && HoldDistance.Turned(0f, -1f, 0.2f) == 0f, $"{w}");
+        });
+        test("an idle screen is hardly drawn, a live one 30 times a second, and what the player does at once", () =>
+        {
+            foreach (float dt in new[] { 1f / 240f, 1f / 100f, 1f / 60f })
+            {
+                int Count(bool changed, bool live) { var r = new ScreenRefresh(); r.Step(false, false, dt); int n = 0; for (float t = 0f; t < 10f; t += dt) if (r.Step(changed, live, dt)) n++; return n; }
+                True(Count(false, false) <= 20, $"idle {Count(false, false)}"); True(Count(false, true) is > 280 and < 305, $"live {Count(false, true)}");
+                True(Count(true, false) is > 585 and < 755, $"moving {Count(true, false)}");
+            }
+            var q = new ScreenRefresh(); q.Step(false, false, 0.01f); for (int i = 0; i < 20; i++) q.Step(false, false, 0.01f); True(q.Step(true, false, 0.01f), "at once after a rest");
+        });
+        test("the last change always gets drawn, also when it comes between two pictures", () =>
+        {
+            var r = new ScreenRefresh(); r.Step(true, false, 0.004f); r.Step(true, false, 0.004f); bool drawn = false; for (int i = 0; i < 4; i++) drawn |= r.Step(false, false, 0.004f); True(drawn && r.IsFresh, "drawn");
+        });
+        test("tasks read again are the same until something in them changes", () =>
+        {
+            PdaTask T(double now, string map = "woods", string stage = "s") => new("1", "Name", "any", [new TaskObjective("Do it", now, 5, false, Maps: [map])], "trader", "Text", [stage]);
+            True(TaskListBuilder.Same([T(1)], [T(1)]), "same"); True(!TaskListBuilder.Same([T(1)], [T(2)]), "progress"); True(!TaskListBuilder.Same([T(1)], [T(1, "customs")]), "map");
+            True(!TaskListBuilder.Same([T(1)], [T(1, stage: "x")]), "stage"); True(!TaskListBuilder.Same([T(1)], []) && TaskListBuilder.Same([], []), "count");
+        });
+        test("turning leaves the PDA behind, it swings once past the middle and comes to rest, at any frame rate", () =>
+        {
+            (float Most, float Past, float End) Run(float dt)
+            {
+                var s = new TurnSway(); float most = 0f, past = 0f;
+                for (float t = 0f; t < 3f; t += dt) { s.Update(t < 0.5f ? 180f : 0f, 0f, 0f, dt); most = MathF.Min(most, s.X); past = MathF.Max(past, s.X); }
+                return (most, past, s.X);
+            }
+            var a = Run(1f / 240f); var b = Run(1f / 40f);
+            True(a.Most is < -0.012f and > -0.03f && a.Past is > 0.0005f and < 0.006f && MathF.Abs(a.End) < 0.0002f, $"{a}"); True(MathF.Abs(a.Most - b.Most) < 0.0015f, $"{a} and {b}");
+            var wild = new TurnSway(); var r = new Random(3); for (int i = 0; i < 20000; i++) { wild.Update(r.Next(-4000, 4000), r.Next(-4000, 4000), r.Next(-9, 9), 0.016f); True(MathF.Abs(wild.X) < 0.045f && MathF.Abs(wild.Roll) < 10f, $"{wild.X}"); }
+        });
+        test("walking is seen in the PDA, standing calms it, and nothing throws it out of view", () =>
+        {
+            const float dt = 1f / 60f; var c = new CarryMotion(); float low = 9f, high = -9f, aside = 0f, rest = 0f, back = 0f, on = 0f; Pose last = default;
+            for (int i = 0; i < 900; i++)
+            {
+                bool walks = i is >= 120 and < 540; c.Update(new(0f, 0f, 0f, walks ? 3f : 0f, 0f, walks ? 0.75f : 0f, 0f, 0f), dt); Pose p = c.Now;
+                if (i is > 240 and < 540) (low, high, aside) = (MathF.Min(low, p.Y), MathF.Max(high, p.Y), MathF.Max(aside, MathF.Abs(p.X)));
+                if (i is >= 120 and < 160) back = MathF.Min(back, p.Z); if (i is >= 540 and < 580) on = MathF.Max(on, p.Z); if (i > 780) rest = MathF.Max(rest, MathF.Abs(p.X) + MathF.Abs(p.Y));
+                if (i > 0) True(MathF.Abs(p.Y - last.Y) / dt < 0.35f && MathF.Abs(p.Roll - last.Roll) / dt < 40f, $"jumps at {i}"); last = p;
+            }
+            True(high - low > 0.012f && aside > 0.007f, $"walk {high - low} and {aside}"); True(back < -0.005f && on > 0.005f, $"setting off {back}, stopping {on}"); True(rest < 0.005f, $"standing {rest}");
+            var r = new Random(5); for (int i = 0; i < 20000; i++) { c.Update(new(r.Next(-4000, 4000), r.Next(-4000, 4000), r.Next(-9, 9), r.Next(-9, 9), r.Next(-60, 60), 1f, 1f, r.NextSingle()), 0.016f); Pose p = c.Now; True(MathF.Abs(p.X) < 0.07f && MathF.Abs(p.Y) < 0.14f && MathF.Abs(p.Z) < 0.06f, $"{p}"); }
+        });
+        test("the pointer crosses the view as fast as the game's aim", () =>
+        {
+            // 20 steps of the mouse at a sensitivity of 0.4 turn the view by one degree.
+            float unit = 0.0004f, far = ScreenPointer.PerAxis(0.4f, 0.25f, unit) * unit; True(MathF.Abs(MathF.Atan(far / 0.25f) * 180f / MathF.PI - 1f) < 0.001f, $"{far}");
+            float near = ScreenPointer.PerAxis(0.4f, 0.125f, unit) * unit; True(MathF.Abs(near * 2f - far) < 1e-6f, "closer"); True(MathF.Abs(ScreenPointer.PerAxis(0.8f, 0.25f, unit) * unit - far * 2f) < 1e-6f, "faster"); True(ScreenPointer.PerAxis(1f, 1f, 0f) == 0f, "no size");
+        });
+        test("the right hand comes from beside the case and closes last", () =>
+        {
+            float before = 1f;
+            for (float t = 0f; t <= 1f; t += 0.01f) { float x = HandJoin.Beside(t).X; True(x <= before + 1e-6f && (HandJoin.Reach(t) > 0.99f || x > 0.08f) && (HandJoin.Grip(t) == 0f || x < 0.09f), $"at {t}"); before = x; }
+            True(HandJoin.Beside(1f) == (0f, 0f, 0f) && HandJoin.Grip(1f) == 1f && HandJoin.Reach(1f) == 1f, "ends on the case");
+        });
+        test("looking it over starts and ends at the hold, and moves smoothly", () =>
+        {
+            var m = new InspectMotion(); m.Start(); Pose last = default, speed = default; bool freed = false; float most = 0f;
+            for (int i = 0; m.IsOn; i++)
+            {
+                m.Update(0.004f); Pose v = Pose.Add(default, Pose.Add(m.Now, last, -1f), 250f); freed |= m.FreesRight; most = MathF.Max(most, MathF.Abs(m.Now.Yaw));
+                True(MathF.Abs(v.Yaw) < 420f && MathF.Abs(v.Yaw - speed.Yaw) < 16f && MathF.Abs(v.X - speed.X) < 0.01f, $"at {i * 0.004f}: {v.Yaw} after {speed.Yaw}"); (last, speed) = (m.Now, v); True(i < 3000, "ends");
+            }
+            True(freed && most is > 80f and < 110f && m.Amount == 0f && m.Now == default, $"{most}");
+        });
+        test("looking it over can be broken off anywhere without a jump", () =>
+        {
+            for (float at = 0.1f; at < InspectMotion.Length; at += 0.25f)
+            {
+                var m = new InspectMotion(); m.Start(); for (float t = 0f; t < at; t += 0.004f) m.Update(0.004f); float yaw = m.Now.Yaw, taken = 0f; m.End(); True(!m.FreesRight && !m.IsRunning, "over");
+                while (m.IsOn) { m.Update(0.004f); True(MathF.Abs(m.Now.Yaw - yaw) < 4f, $"jumps from {yaw} to {m.Now.Yaw}"); yaw = m.Now.Yaw; taken += 0.004f; }
+                True(taken < 0.7f, $"took {taken}");
+            }
+        });
+        test("a clicked task is picked, a wrong one is not", () =>
+        {
+            var c = new TaskCursor { View = 50f }; c.SetTasks(["a", "b", "c"]); c.SetHeights([40f, 40f, 40f]); True(c.Pick(2) && c.Selected == "c" && c.Scroll == 0f, "picked, not scrolled"); True(!c.Pick(3) && !c.Pick(-1) && c.Selected == "c", "nothing else");
+        });
+    }
+}

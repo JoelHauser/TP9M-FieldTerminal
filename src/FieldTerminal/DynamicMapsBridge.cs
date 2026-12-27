@@ -25,8 +25,11 @@ internal static class DynamicMapsBridge
         if (Failed) return false;
         try
         {
+            if (_screen is UnityEngine.Object gone && gone == null) _screen = null; // removed by the game since
             _screen ??= FindScreen();
-            return _screen != null && LooseCall.Invoke(_screen, "TryRegisterExternalMap", Plugin.Id, host, "Mini") is true;
+            _host = host;
+            _center = null;
+            return _screen != null && Register("Mini");
         }
         catch (Exception e)
         {
@@ -35,6 +38,9 @@ internal static class DynamicMapsBridge
             return false;
         }
     }
+
+    // "Mini" is always centred on the player. "Main" stays where it is put, so it takes over while the player looks elsewhere.
+    private static bool Register(string kind) => LooseCall.Invoke(_screen!, "TryRegisterExternalMap", Plugin.Id, _host, kind) is true;
 
     /// <summary>Null as long as the game has not made the map screen yet.</summary>
     private static object? FindScreen()
@@ -64,6 +70,7 @@ internal static class DynamicMapsBridge
 
     public static void Hide()
     {
+        _center = null;
         if (_screen == null) return;
         try { LooseCall.Invoke(_screen, "UnregisterExternalMap", Plugin.Id); }
         catch (Exception e) { Report("giving the map back", e); }
@@ -78,31 +85,105 @@ internal static class DynamicMapsBridge
         Plugin.Logger.LogWarning($"Dynamic Maps {version} does not work with this PDA version for: {what}. The rest of the PDA is not affected. ({cause.GetType().Name}: {cause.Message})");
     }
 
-    // Dynamic Maps gives every screen of another mod its own view, but offers no function to zoom it. Changing
+    // Dynamic Maps gives every screen of another mod its own view, but offers no function to zoom or move it. Changing
     // that view leaves the player's own map and its settings alone.
     private static float _wanted, _zoom;
-    private static bool _zoomFailed;
+    private static bool _zoomFailed, _moveFailed, _renamed;
     private static object? _shownMap, _viewport;
+    private static RectTransform? _host;
+    private static Vector2? _center; // where the player has moved the map to; null: it follows the player
+    private static Vector2 _focus; // stays where it is on the screen while zooming
+
+    /// <summary>The map has been moved away from the player.</summary>
+    public static bool IsMoved => _center != null;
 
     /// <summary>Zooms in (positive) or out by notches of the mouse wheel. Returns false at the end of the range.</summary>
-    public static bool Zoom(float notches)
+    /// <param name="right">What to zoom at, from the middle of the map. Only when it has been moved: otherwise the player stays in the middle.</param>
+    public static bool Zoom(float notches, float right = 0f, float up = 0f) => Zoom((now, _) => now * Mathf.Pow(1.22f, notches), right, up);
+
+    /// <summary>0 is all the way out, 1 all the way in.</summary>
+    public static bool ZoomTo(float level) => Zoom((_, view) => view.Least * Mathf.Pow(view.Most / view.Least, level), 0f, 0f);
+
+    private static bool Zoom(Func<float, ZoomView, float> to, float right, float up)
     {
         if (View() is not { } view) return false;
         float before = _wanted > 0f ? _wanted : view.Now;
         if (_wanted <= 0f) _zoom = before;
-        _wanted = Mathf.Clamp(before * Mathf.Pow(1.22f, notches), view.Least, view.Most);
+        _wanted = Mathf.Clamp(to(before, view), view.Least, view.Most);
+        if (_center is { } center)
+        {
+            try { _focus = center + Turned(view.Port, right / view.Now, up / view.Now); }
+            catch (Exception e) { FailMove(e); }
+        }
         return !Mathf.Approximately(before, _wanted);
     }
 
-    /// <summary>Glides to the wanted zoom, and keeps it when the PDA is taken out again.</summary>
-    public static void UpdateZoom(float deltaTime)
+    /// <summary>Moves the map under the pointer, in units of the page. From then on it stays where it is.</summary>
+    public static bool Pan(float right, float up)
+    {
+        if (_moveFailed || View() is not { } view) return false;
+        try
+        {
+            bool started = _center == null;
+            if (_center == null)
+            {
+                object state = LooseCall.Get(view.Port, "State")!;
+                var from = (Vector2)LooseCall.Get(state, "Center")!;
+                int level = (int)LooseCall.Get(state, "Level")!;
+                if (!Register("Main")) return false;
+                _center = _focus = from;
+                if (_wanted <= 0f) _wanted = _zoom = view.Now;
+                if (Viewport() is not { } port) { Follow(); return false; }
+                LooseCall.Invoke(port, "SetZoom", _zoom);
+                Write(port, from, level);
+                view = view with { Port = port, Now = _zoom };
+            }
+            Vector2 before = _center.Value, after = (Vector2)LooseCall.Invoke(view.Port, "ClampCenter", before - Turned(view.Port, right / view.Now, up / view.Now))!;
+            _center = after;
+            _focus += after - before; // a zoom that still glides goes on at the same place on the screen
+            Write(view.Port, after, null);
+            if (started) Apply(view.Port);
+            return true;
+        }
+        catch (Exception e)
+        {
+            FailMove(e);
+            return false;
+        }
+    }
+
+    /// <summary>Back to the player. Returns false when it is there already.</summary>
+    public static bool Follow()
+    {
+        if (_center == null || _screen == null) return false;
+        _center = null;
+        try
+        {
+            Register("Mini");
+            if (_wanted <= 0f || Viewport() is not { } port) return true;
+            LooseCall.Invoke(port, "SetZoom", _zoom);
+            Apply(port);
+        }
+        catch (Exception e) { FailZoom(e); }
+        return true;
+    }
+
+    /// <summary>Glides to the wanted zoom, and keeps it and the place when the PDA is taken out again.</summary>
+    public static void Update(float deltaTime)
     {
         if (_wanted <= 0f || View() is not { } view) return;
         _wanted = Mathf.Clamp(_wanted, view.Least, view.Most); // another map has another range
+        float before = _zoom;
         _zoom = Mathf.Lerp(_zoom, _wanted, 1f - Mathf.Exp(-14f * deltaTime));
-        if (Mathf.Approximately(view.Now, _zoom)) return;
-        try { LooseCall.Invoke(view.Port, "SetZoom", _zoom); }
+        try { if (!Mathf.Approximately(view.Now, _zoom)) LooseCall.Invoke(view.Port, "SetZoom", _zoom); }
         catch (Exception e) { FailZoom(e); }
+        if (_center is not { } center) return;
+        try
+        {
+            if (before > 0f && before != _zoom) _center = center = (Vector2)LooseCall.Invoke(view.Port, "ClampCenter", _focus + (center - _focus) * (before / _zoom))!;
+            Write(view.Port, center, null); // also after the player has looked at the game's own map
+        }
+        catch (Exception e) { FailMove(e); }
     }
 
     public static bool IsZooming => !_zoomFailed && _wanted > 0f && Mathf.Abs(_zoom / _wanted - 1f) > 0.002f;
@@ -135,22 +216,54 @@ internal static class DynamicMapsBridge
         Report("zooming the map", e);
     }
 
+    private static void FailMove(Exception e)
+    {
+        _moveFailed = true;
+        Report("moving the map", e);
+        Follow();
+    }
+
+    /// <summary>Changing over draws the map with the other view's own zoom at once. This puts it right before anybody sees it.</summary>
+    private static void Apply(object port)
+    {
+        try { LooseCall.Invoke(_screen!, "ApplyDisplayedViewportState", LooseCall.Get(port, "State")); }
+        catch (MissingMethodException) { /* Then it is right in the next picture. */ }
+    }
+
+    /// <summary>A way on the screen as a way on the map, which can lie turned.</summary>
+    private static Vector2 Turned(object port, float right, float up)
+    {
+        float turn = -(float)LooseCall.Get(LooseCall.Get(port, "Definition")!, "CoordinateRotation")! * Mathf.Deg2Rad, sin = Mathf.Sin(turn), cos = Mathf.Cos(turn);
+        return new Vector2(right * cos - up * sin, right * sin + up * cos);
+    }
+
+    /// <summary>The place of a view is a value inside a value: change a copy and put it back.</summary>
+    private static void Write(object port, Vector2 center, int? level)
+    {
+        object state = LooseCall.Get(port, "State")!;
+        LooseCall.Set(state, "Center", center);
+        if (level is { } shown) LooseCall.Set(state, "Level", shown);
+        LooseCall.Set(port, "State", state);
+    }
+
     /// <summary>The view of the map on the PDA, never the one of the player's own map screen.</summary>
     private static object? Viewport()
     {
-        try
+        string kind = _center == null ? "Mini" : "Main";
+        if (!_renamed || _center != null) try
         {
-            object? map = LooseCall.Get(_screen!, "_displayedExternalMap"), controller = map == null ? null : LooseCall.Get(map, "MiniController");
+            object? map = LooseCall.Get(_screen!, "_displayedExternalMap"), controller = map == null ? null : LooseCall.Get(map, kind + "Controller");
             return controller == null ? null : LooseCall.Get(controller, "_viewport");
         }
-        catch (MissingMemberException) { /* These are private names, and may change: look for what they stand for. */ }
+        catch (MissingMemberException) when (_center == null) { _renamed = true; /* These are private names, and may change: look for what they stand for. */ }
 
         Assembly mod = _screen!.GetType().Assembly;
         bool Ours(Type t) => t.Assembly == mod;
         object? shown = LooseCall.FindPart(_screen, p => p.GetType().Name.EndsWith("Registration", StringComparison.Ordinal), Ours, 2);
         if (shown == null) throw new MissingMemberException("no map for other mods found");
         if (ReferenceEquals(shown, _shownMap)) return _viewport;
-        _viewport = LooseCall.FindPart(shown, p => LooseCall.Has(p, "SetZoom"), Ours) ?? throw new MissingMemberException("no view to zoom found");
+        _viewport = LooseCall.FindPart(shown, p => LooseCall.Has(p, "SetZoom") && p.GetType().Name.Contains(kind, StringComparison.Ordinal), Ours)
+            ?? LooseCall.FindPart(shown, p => LooseCall.Has(p, "SetZoom"), Ours) ?? throw new MissingMemberException("no view to zoom found");
         _shownMap = shown;
         return _viewport;
     }

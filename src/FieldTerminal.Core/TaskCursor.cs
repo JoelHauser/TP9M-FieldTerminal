@@ -56,12 +56,23 @@ public sealed class TaskCursor
         return true;
     }
 
+    /// <summary>Picks a task directly, as with the mouse. The list stays where it is.</summary>
+    public bool Pick(int index)
+    {
+        if (index < 0 || index >= _ids.Count) return false;
+        Index = index;
+        return true;
+    }
+
     public bool ScrollBy(float distance)
     {
         float before = Scroll;
         Scroll = Math.Clamp(Scroll + distance, 0f, MostScroll);
         return Math.Abs(before - Scroll) > 0.01f;
     }
+
+    /// <summary>Goes to a place in the list, 0 to 1, as when the scroll bar is pulled.</summary>
+    public bool ScrollTo(float part) => ScrollBy(Math.Clamp(part, 0f, 1f) * MostScroll - Scroll);
 
     /// <summary>Scrolls just far enough to show the picked task, from its top if it is too tall.</summary>
     public void Reveal()

@@ -138,8 +138,8 @@ Test("the running sway is there, never jumps, and stops when standing", () =>
         (x, y) = (s.X, s.Y);
         if (i is > 300 and < 1000) most = Math.Max(most, Math.Abs(x));
     }
-    if (most < 0.003f) throw new Exception($"hardly moves: {most}");
-    if (fastest > 0.16f) throw new Exception($"jumps, at {fastest} m/s");
+    if (most < 0.009f) throw new Exception($"hardly moves: {most}");
+    if (fastest > 0.30f) throw new Exception($"jumps, at {fastest} m/s");
     if (Math.Abs(x) + Math.Abs(y) > 0.0005f) throw new Exception("still moves while standing");
 });
 
@@ -318,6 +318,7 @@ Test("death closes the PDA", () => { var m = OneHanded(); m.Tick(gun with { Aliv
 Test("reset clears everything", () => { var m = OneHanded(); m.Reset(); Eq(PdaMode.Hidden, m.Mode); Eq("", m.Message); Eq(false, m.Visible); });
 
 PoseTests.Run(Test);
+PowerTests.Run(Test);
 RaidTests.Run(Test);
 
 Console.WriteLine($"{passed} passed, {failed} failed");

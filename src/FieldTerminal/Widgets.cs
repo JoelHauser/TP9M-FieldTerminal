@@ -1,0 +1,192 @@
+using FieldTerminal.Core;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace FieldTerminal;
+
+/// <summary>The pictures in icons.png, four in a row, in the order in which tools/screen/make_chrome.py draws them.</summary>
+internal enum Icon { Up, Down, Left, Right, Plus, Minus, Me, Whole, Near, On, Off, Next, Previous, Check, Open }
+
+/// <summary>What the page asks the PDA to do.</summary>
+internal sealed class PdaActions
+{
+    public required Action<PdaPage> Open;
+    public required Action<float> Zoom, ZoomTo;
+    public required Action<float, float> Pan;
+    public required Action Follow;
+}
+
+/// <summary>A place on the page that can be clicked. The mouse is over it in units of the page, from the top left.</summary>
+/// <param name="name">For the log.</param>
+internal sealed class ScreenButton(Func<string> name, float x, float y, float width, float height, Func<bool> shown, Action press)
+{
+    public float X = x, Y = y, Width = width, Height = height;
+
+    /// <summary>While it is held down: where, 0 to 1 across and down, and for how long since the last time.</summary>
+    public Action<float, float, float>? Hold;
+    /// <summary>It stops when the mouse leaves it.</summary>
+    public bool HoldsInside;
+    public Action<bool>? Hover;
+
+    public string Name => name();
+    public bool Shown => shown();
+    public void Press() => press();
+    public bool Contains(float px, float py) => px >= X && px < X + Width && py >= Y && py < Y + Height;
+    public void HoldAt(float px, float py, float seconds)
+    {
+        if (!HoldsInside || Contains(px, py)) Hold?.Invoke(Mathf.Clamp01((px - X) / Width), Mathf.Clamp01((py - Y) / Height), seconds);
+    }
+}
+
+/// <summary>The bar beside the window: how far a list is scrolled, or how close the map is. It can be pulled.</summary>
+internal sealed class SideBar
+{
+    private readonly Image _grip;
+    private readonly float _y, _height;
+    private float _size = 1f;
+
+    public SideBar(PdaScreen screen, Transform canvas, float x, float y, float width, float height, Action<float> to)
+    {
+        (_y, _height) = (y + 2f, height - 4f);
+        _grip = PdaScreen.Box(canvas, x + 1.8f, _y, width - 3.6f, 10f, Palette.Edge);
+        screen.Buttons.Add(new ScreenButton(() => "bar beside the window", x - 2f, _y, width + 6f, _height, () => _size < 1f, () => { })
+        {
+            Hold = (_, down, _) => to(_size < 1f ? Mathf.Clamp01((down - _size / 2f) / (1f - _size)) : 0f),
+            Hover = over => _grip.color = over ? Palette.Accent : Palette.Edge,
+        });
+    }
+
+    /// <param name="place">0: at the top, 1: at the bottom.</param>
+    /// <param name="size">The part of everything that can be seen. 1: nothing to scroll.</param>
+    public void Show(float place, float size)
+    {
+        _size = Mathf.Clamp(size, 0.06f, 1f);
+        bool shown = _size < 1f;
+        if (_grip.enabled != shown) { _grip.enabled = shown; PdaScreen.Touched = true; }
+        if (!shown) return;
+        RectTransform rect = _grip.rectTransform;
+        rect.sizeDelta = new Vector2(rect.sizeDelta.x, _height * _size);
+        rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, -(_y + Mathf.Clamp01(place) * _height * (1f - _size)));
+    }
+}
+
+/// <summary>The line of buttons under the tabs: switches with a dot, or parts of the page.</summary>
+internal sealed class SegmentBar(PdaScreen screen, Transform canvas, float x, float y, float height)
+{
+    /// <param name="On">Null: not a switch.</param>
+    /// <param name="Active">The part that is shown.</param>
+    public readonly record struct Item(string Text, bool? On, bool Active, Action Press);
+
+    private sealed class Segment
+    {
+        public required RectTransform Root;
+        public required Image Back, Line;
+        public required RawImage? Dot;
+        public required TextMeshProUGUI Text;
+        public required ScreenButton Button;
+        public Item Item;
+        public bool Over, Shown;
+    }
+
+    private const float Size = 11.5f, Gap = 2.5f;
+    private readonly List<Segment> _all = [];
+    private string _state = "-";
+
+    public void Show(string page, params Item[] items)
+    {
+        string state = page + string.Concat(items.Select(i => $"|{i.Text}{i.On}{i.Active}"));
+        if (state == _state) return;
+        _state = state;
+        PdaScreen.Touched = true;
+        while (_all.Count < items.Length) _all.Add(New());
+        float at = x;
+        for (int i = 0; i < _all.Count; i++)
+        {
+            Segment s = _all[i];
+            s.Shown = i < items.Length;
+            s.Root.gameObject.SetActive(s.Shown);
+            if (!s.Shown) continue;
+            s.Item = items[i];
+            PdaScreen.Set(s.Text, items[i].Text);
+            float dot = items[i].On == null ? 0f : 11f, wide = Mathf.Round(s.Text.GetPreferredValues(items[i].Text).x + dot + 14f);
+            if (s.Dot != null)
+            {
+                s.Dot.enabled = items[i].On != null;
+                PdaScreen.SetIcon(s.Dot, items[i].On == true ? Icon.On : Icon.Off);
+            }
+            s.Root.anchoredPosition = new Vector2(at, -y);
+            s.Back.rectTransform.sizeDelta = new Vector2(wide, height);
+            s.Line.rectTransform.sizeDelta = new Vector2(wide, 1.2f);
+            s.Line.enabled = items[i].Active;
+            s.Text.rectTransform.anchoredPosition = new Vector2(7f + dot, 0f);
+            (s.Button.X, s.Button.Width) = (at, wide);
+            Colour(s);
+            at += wide + Gap;
+        }
+    }
+
+    private static void Colour(Segment s)
+    {
+        bool lit = s.Item.Active || s.Item.On == true;
+        s.Text.color = s.Over || lit ? Palette.Text : Palette.Ash;
+        s.Back.color = s.Over ? Palette.Raised : Palette.Panel;
+        if (s.Dot != null) s.Dot.color = s.Item.On == true ? Palette.Accent : Palette.Ash;
+    }
+
+    private Segment New()
+    {
+        RectTransform root = PdaScreen.Place(canvas, x, y, 10f, height);
+        Segment? segment = null;
+        var button = new ScreenButton(() => $"{segment!.Item.Text}{(segment.Item.On is { } on ? on ? ", was on" : ", was off" : "")}", x, y, 10f, height, () => segment!.Shown, () => segment!.Item.Press()) { Hover = over => { segment!.Over = over; Colour(segment); } };
+        segment = new Segment
+        {
+            Root = root, Button = button, Back = PdaScreen.Box(root, 0f, 0f, 10f, height, Palette.Panel), Line = PdaScreen.Box(root, 0f, height - 1.2f, 10f, 1.2f, Palette.Accent),
+            Dot = PdaScreen.Sign(root, Icon.Off, 4.5f, height / 2f - 5f, 10f, Palette.Ash), Text = screen.Text(root, 7f, 0f, 160f, height, Size, Palette.Ash, TextAlignmentOptions.Left),
+        };
+        screen.Buttons.Add(button);
+        return segment;
+    }
+}
+
+/// <summary>The buttons in the corner of the map: move, zoom, back to the player.</summary>
+internal sealed class MapPad
+{
+    private const float Cell = 15.5f, Gap = 1f, Speed = 130f, Step = 8f;
+    public const float Size = 3f * Cell + 2f * Gap;
+
+    private readonly RectTransform _root;
+    private readonly RawImage? _me;
+    private bool _shown = true;
+
+    public MapPad(PdaScreen screen, Transform canvas, float x, float y, PdaActions actions)
+    {
+        _root = PdaScreen.Place(canvas, x, y, Size, Size);
+        RawImage? Key(int column, int row, Icon icon, Action press, Action<float, float, float>? hold = null)
+        {
+            float left = column * (Cell + Gap), top = row * (Cell + Gap);
+            Image back = PdaScreen.Box(_root, left, top, Cell, Cell, Faint(Palette.Case));
+            RawImage? sign = PdaScreen.Sign(_root, icon, left + 2.5f, top + 2.5f, Cell - 5f, Palette.Text);
+            screen.Buttons.Add(new ScreenButton(() => $"map button {icon}", x + left, y + top, Cell + Gap, Cell + Gap, () => _shown, press) { Hold = hold, HoldsInside = true, Hover = over => back.color = over ? Palette.Raised : Faint(Palette.Case) });
+            return sign;
+        }
+        void Way(int column, int row, Icon icon, float right, float up) => Key(column, row, icon, () => actions.Pan(right * Step, up * Step), (_, _, dt) => actions.Pan(right * Speed * dt, up * Speed * dt));
+        Key(0, 0, Icon.Whole, () => actions.ZoomTo(0f));
+        Way(1, 0, Icon.Up, 0f, 1f);
+        Key(2, 0, Icon.Plus, () => actions.Zoom(1.5f));
+        Way(0, 1, Icon.Left, -1f, 0f);
+        _me = Key(1, 1, Icon.Me, () => actions.Follow());
+        Way(2, 1, Icon.Right, 1f, 0f);
+        Key(0, 2, Icon.Near, () => actions.ZoomTo(0.75f));
+        Way(1, 2, Icon.Down, 0f, -1f);
+        Key(2, 2, Icon.Minus, () => actions.Zoom(-1.5f));
+    }
+
+    private static Color Faint(Color c) => new(c.r, c.g, c.b, 0.85f);
+
+    public void Show(bool shown, bool moved)
+    {
+        if (_shown != shown) { _root.gameObject.SetActive(_shown = shown); PdaScreen.Touched = true; }
+        if (_me != null) _me.color = moved ? Palette.Text : Palette.Accent; // lit while the map follows the player
+    }
+}

@@ -1,16 +1,36 @@
 # TP-9M Field Terminal (PDA)
 
-A PDA you take out during a raid. It shows the live map, your tasks, notifications and raid statistics while you keep moving.
+*A fork of [TP9M-FieldTerminal](https://github.com/Maximozev/TP9M-FieldTerminal) by Maximozev, reworked into a Zone-style PDA. It replaces the original: use one or the other.*
 
-![Statistics page, drawn with example numbers](docs/images/stats-tab-mockup.png)
+A worn, metal-cased PDA in the style of the Zone that you take out during a raid. Your thumb switches it on as it comes up and off as you put it away. It shows the live map, your tasks, a diary of what you finished and raid statistics while you keep moving.
 
-- **Map:** the live map of [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps), centered on you, with zoom.
-- **Tasks:** all active tasks, those for the current map first, with trader, description and progress.
-- **Notifications:** finished objectives, finished tasks and achievements of this raid.
+![Taking it out, switching it on, using it and switching it off](docs/forge/clip-power.gif)
+
+![Pointing and clicking with the mouse](docs/forge/clip-mouse.gif)
+
+![Looking the PDA over](docs/forge/clip-inspect.gif)
+
+![Walking, jumping, stepping aside and turning](docs/forge/clip-walk.gif)
+
+![The pages, drawn with example contents](docs/images/pages.png)
+
+*The pictures are drawn outside the game, with the mod's own screen, movements and model. The map in them is a stand-in.*
+
+- **Real buttons:** the left thumb presses the red power button, the right one the pad and OK. The buttons move, the lights show what it is doing, and the screen reacts when the button is down.
+- **Ready at once:** one press and the page you left is there.
+- **Mouse:** the pointer is on the PDA's screen as soon as it is up. It moves at your in-game mouse sensitivity. Point, click and drag the map while you keep walking. The right thumb follows your hand.
+- **Closer to your eyes:** the mouse wheel brings the PDA nearer or further away. It stays where you left it.
+- **Look it over:** press `L` and your character looks at it from both sides and rolls it over to see the back.
+- **It has weight:** the PDA and your arms move with your steps, trail when you turn, swing when you stop, and dip when you land.
+- **Real glass:** the sun, lamps, torches and muzzle flashes shine on the screen, and dust and finger marks show where light falls on them.
+- **Map:** the live map of [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps), centered on you, with zoom. Drag it to look around, or use the buttons in its corner.
+- **Tasks:** all active tasks, those for the current map first, with trader, description and progress. Buttons above the list show or hide tasks by map.
+- **Diary:** finished objectives, finished tasks and achievements of this raid.
 - **Stats:** your character with the gear you wear, carried value, the most valuable thing you found in this raid, kills, combat, health, looting and more.
+- **Make it yours:** a settings page on the PDA itself, for its colours, the paint of the case, glass, brightness, how you hold it, sound and mouse. Everything is saved.
 - **Two hands or one:** normally held with both hands. With a handgun you can hold it in one hand and still shoot and aim.
 - **Adjustable screen:** make it brighter or darker with two keys while it is out.
-- **Night vision:** the screen stays sharp with goggles on. The game's blur of close things is off while the device is out.
+- **Night vision:** the screen stays sharp with goggles on. The game's blur of close things is off while the PDA is out.
 
 ## Requirements
 
@@ -35,16 +55,26 @@ This is a client mod. It changes nothing on the server or in your profile.
 | `Ctrl` + `J` | Switch between one and two hands |
 | `Alt` + `J` | Next page |
 | `Left` / `Right` | Previous / next page |
-| `Up` / `Down` | Pick a task, or scroll |
-| `Enter` | Show or hide a task's details |
-| Mouse wheel | Zoom the map, or scroll |
+| `Up` / `Down` | Pick a task or a setting, or scroll |
+| `Enter` | Show or hide a task's details, change the picked setting, or center the map on you again |
+| Mouse | Move the pointer. Click anything on the screen, drag the map, the sliders and the scroll bar. |
+| Mouse wheel | Bring the PDA closer to your eyes or further away |
+| `Alt` + mouse wheel | Zoom the map, or scroll |
+| `L` | Look the PDA over, with both hands on it. Press it again, click or use the PDA to stop. |
+| Hold right mouse button | Turn your view as usual |
 | `-` / `=` (`+`) | Screen darker / brighter, with one or two hands. Your choice is saved. |
 
-Changing pages, scrolling and zooming need both hands on the device. All keys and the volume can be changed in `BepInEx/config/com.maximozev.fieldterminal.cfg`.
+Changing pages, scrolling, zooming, the mouse and the distance need both hands on the PDA. The inventory stays closed until you put the PDA away.
+
+The **Hold** settings page sets how high and how close you hold the PDA, how much it moves with you, and what the wheel does. The scroll direction is on the **Mouse** page.
+
+## Settings
+
+Open the **Settings** page on the PDA. What you change there works at once and is saved in `BepInEx/config/com.maximozev.fieldterminal.cfg`, so it is still there after a restart and after an update. The keys can be changed in that file. The last page puts everything back except the keys.
 
 ## If something does not work
 
-Look in `BepInEx/LogOutput.log` for lines with `Maximozev-FieldTerminal`. If an update of Dynamic Maps changes something this mod needs, only that part stops, and one of these lines says which.
+Look in `BepInEx/LogOutput.log` for lines with `Maximozev-FieldTerminal`. Everything you do with the PDA is written there too, in lines that start with `Action:`. If an update of Dynamic Maps changes something this mod needs, only that part stops, and one of these lines says which.
 
 ## Build it yourself
 
@@ -60,34 +90,36 @@ The build is in `src/FieldTerminal/bin/Release/TP9M-FieldTerminal`, the zip in `
 
 The sources of the model, sounds and hand poses are here too:
 
-- `assets/model/build_tablet.py` makes the model and its textures in Blender 5.1. The results are in `assets/model/build` (`.blend`, `.fbx`, `.png`).
-- `tools/sounds/make_sounds.py` makes the device's own sounds.
-- The movements are calculated in code: `src/FieldTerminal/PdaPoses.cs`, `src/FieldTerminal/ArmPoser.cs` and `src/FieldTerminal.Core`. `tools/pose_preview` shows the poses in Blender without the game.
+- `assets/model/build_pda.py` makes the model, its moving parts and its textures in Blender 4.5. The results are in `assets/model/build`.
+- `tools/screen/make_chrome.py` draws the frame around the pages, the icons and the pointer, `tools/screen/make_glass.py` the marks on the glass.
+- `tools/sounds/make_sounds.py` makes the device's own sounds, `tools/sounds/make_candidates.py` the ones to choose from (run it first, into `assets/sounds/candidates`).
+- The movements are calculated in code: `src/FieldTerminal/PdaPoses.cs`, `src/FieldTerminal/ArmPoser.cs` and `src/FieldTerminal.Core`. `tools/hand_preview` finds the thumb poses and draws everything in Blender. It needs the hand mesh from your own game, which is not included.
 
 ## Tests
 
-The rules that need no game are tested automatically (89 tests, all pass for 0.9.4). The rest has to be seen in a raid:
+The rules that need no game are tested automatically (131 tests, all pass for 0.18.0). 0.14.0 was played in a raid with both hands on the PDA and worked. The rest has to be seen in a raid, and is still open for 0.18.0:
 
-- [x] Taking out and putting away, with both hands and with a handgun
-- [x] Shooting and aiming with a handgun while holding the device
-- [x] Running, in both modes
-- [x] Healing, grenades, climbing, inventory, reloading and changing weapons while it is out
-- [x] Map page with Dynamic Maps 1.4.0
-- [x] Tasks page
-- [x] Stats page with the character, changing while you play
-- [x] Map zoom
-- [x] Most valuable find: ignores what you brought and secure containers
-- [ ] Notifications: a finished objective, task or achievement appears
-- [ ] Brightness keys: with one and two hands, and the choice is still there after a restart
-- [x] Night vision: the screen is sharp, in both modes
-- [ ] Night vision: the blur is back once the device is away
-- [ ] Dying and extracting with the device out, then a second raid
-- [ ] Map page and zoom with Dynamic Maps 1.4.1
-- [ ] Without Dynamic Maps: the map page says what is missing, the other pages work
-- [ ] Fresh install from the zip
+- [ ] Taking out and putting away, with both hands and with a handgun: calm and without the hands going through the case, and the thumb is on the button when the screen changes
+- [ ] The right thumb on the pad and OK while changing pages, picking and opening tasks, scrolling and zooming
+- [ ] The mouse: as fast as the game's own sensitivity, there as soon as the screen is on, clicks, dragging the map, walking while pointing, looking around with the right button, no shots or turning while pointing
+- [ ] The wheel: closer and further, remembered the next time, and with `Alt` on every page
+- [ ] `L`: looking it over, stopping halfway, reloading or putting it away meanwhile, and `L` examines the weapon again when the PDA is away
+- [ ] The height it is held at, and the motion when walking, sprinting, stopping, turning, jumping and crouching
+- [ ] The inventory key does nothing while the PDA is out, and works again when it is away
+- [ ] Frame rate with the PDA away, out, and on the map and stats pages; no stutter when it is taken out
+- [ ] Reflections: sun behind you, lamps, torch, indoors, night
+- [ ] Winter: no snow on the PDA when looking down
+- [ ] Shooting and aiming with a handgun while holding the PDA
+- [ ] Running, in both modes
+- [ ] Healing, grenades, climbing, looting, reloading and changing weapons while it is out or on its way
+- [ ] The five pages, with and without Dynamic Maps
+- [ ] The settings: each one works at once, and is still there after restarting the game
+- [ ] The buttons and the zoom bar on the map, the filters above the tasks and the diary
+- [ ] Brightness keys, night vision
+- [ ] Dying and extracting with the PDA out, then a second raid
 
 ## Credits and license
 
-The device, its textures and its electronic sounds are original. The handling sounds are played from your own game installation and are not included. The map comes from Dynamic Maps by mpstark, CJ, acidphantasm and contributors, which is a separate mod.
+Original mod by [Maximozev](https://github.com/Maximozev/TP9M-FieldTerminal). This fork, with the new PDA, screen, animations, mouse and sounds, by [JoelHauser](https://github.com/JoelHauser). The PDA, its textures and its electronic sounds are original. Its look is a nod to the S.T.A.L.K.E.R. games; nothing from them is included, and this mod has no connection to them. The handling sounds are played from your own game installation and are not included. The map comes from Dynamic Maps by mpstark, CJ, acidphantasm and contributors, which is a separate mod.
 
 MIT license, see [LICENSE](LICENSE).

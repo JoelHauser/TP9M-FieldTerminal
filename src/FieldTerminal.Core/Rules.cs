@@ -42,6 +42,19 @@ public static class TaskListBuilder
         return s;
     }
 
+    /// <summary>Nothing about them has changed since they were last read.</summary>
+    public static bool Same(IReadOnlyList<PdaTask> a, IReadOnlyList<PdaTask> b)
+    {
+        static bool Equal<T>(IReadOnlyList<T>? x, IReadOnlyList<T>? y, Func<T, T, bool> same)
+        {
+            if (x == null || y == null || x.Count != y.Count) return ReferenceEquals(x, y);
+            for (int i = 0; i < x.Count; i++) if (!same(x[i], y[i])) return false;
+            return true;
+        }
+        return Equal(a, b, (p, q) => p with { Objectives = q.Objectives, Stages = q.Stages } == q
+            && Equal(p.Objectives, q.Objectives, (m, n) => m with { Maps = n.Maps } == n && Equal(m.Maps, n.Maps, (u, v) => u == v)) && Equal(p.Stages, q.Stages, (u, v) => u == v));
+    }
+
     static bool SameMap(string locationId, string currentLocation)
     {
         return string.Equals(Normalize(locationId), Normalize(currentLocation), StringComparison.Ordinal);
@@ -160,7 +173,13 @@ public sealed class PdaStateMachine
             return;
         }
 
-        Message = "No handgun equipped";
+        Refuse("No handgun equipped");
+    }
+
+    /// <summary>Shows for a moment why something is not possible.</summary>
+    public void Refuse(string why)
+    {
+        Message = why;
         messageTime = GraceSeconds;
     }
 

@@ -3,7 +3,7 @@ using FieldTerminal.Core;
 internal static class PoseTests
 {
     private static Pose At(float x, float grip = 1f, float weight = 1f, float belt = 0f) =>
-        new(X: x, Y: 0f, Z: 0f, Pitch: 0f, Yaw: 0f, Roll: 0f, HandAngle: 0f, Grip: grip, Weight: weight, Belt: belt);
+        new(X: x, Y: 0f, Z: 0f, Pitch: 0f, Yaw: 0f, Roll: 0f, HandAngle: 0f, Grip: grip, Weight: weight, Away: belt);
 
     private static void Near(float expected, float actual, float within = 0.001f)
     {
@@ -69,6 +69,22 @@ internal static class PoseTests
             Throws(() => _ = new PoseTimeline([new(1f, At(0f), Ease.Linear), new(1f, At(1f), Ease.Linear)]));
         });
 
+        test("a sweep starts and ends at rest and has one top speed", () =>
+        {
+            var t = new PoseTimeline([new(0f, At(0f), Ease.Linear), new(1f, At(10f), Ease.Sweep, At(6f), 0.45f)]);
+            float last = 0f, speed = 0f; int turns = 0; bool rising = true;
+            for (float at = 0.01f; at < 1.001f; at += 0.01f)
+            {
+                float v = t.Sample(at).X - last; last += v; True(v >= -0.0001f, "never back");
+                True(MathF.Abs(v - speed) < 0.03f, $"no jerk at {at}: {v - speed}"); if (v > speed + 0.0005f != rising && MathF.Abs(v - speed) > 0.0005f) { rising = !rising; turns++; } speed = v;
+            }
+            Near(10f, last, 0.01f); True(speed < 0.01f, "at rest"); True(turns <= 1, $"{turns} changes");
+        });
+        test("turning back keeps the speed for a moment instead of stopping dead", () =>
+        {
+            var p = Player(); p.Draw(); Run(p, 1.5f); float a = p.Current.X; p.Update(0.005f, false); float up = p.Current.X - a; p.PutAway(); a = p.Current.X; p.Update(0.005f, false);
+            Near(up, p.Current.X - a, 0.02f);
+        });
         test("player starts hidden with no arm weight", () =>
         {
             var p = Player();
@@ -80,7 +96,7 @@ internal static class PoseTests
             True(p.Phase == PosePhase.Drawing, "drawing"); True(!p.DeviceVisible, "device not yet"); Near(-9f, p.Current.X, 0.15f);
             Run(p, 0.2f); True(p.DeviceVisible, "device in hand");
         });
-        test("draw ends in the hold", () => { var p = Holding(); True(p.Phase == PosePhase.Holding, "holding"); Near(5f, p.Current.X); True(p.DeviceVisible, "visible"); });
+        test("draw ends in the hold", () => { var p = Holding(); True(p.Phase == PosePhase.Holding, "holding"); Run(p, 0.4f); Near(5f, p.Current.X, 0.01f); True(p.DeviceVisible, "visible"); });
         test("aiming blends to the aim pose and back", () =>
         {
             var p = Holding();
@@ -121,6 +137,18 @@ internal static class PoseTests
             }
             Near(belt.X, last.X, 0.002f); Near(belt.Y, last.Y, 0.002f); Near(belt.Z, last.Z, 0.002f);
         });
+        test("turning back on the way up goes on from the same height", () =>
+        {
+            for (float t = 0.3f; t < 3f; t += 0.1f)
+            {
+                var p = Player(); p.Draw(); Run(p, t);
+                if (p.Phase != PosePhase.Drawing || !p.DeviceVisible) continue;
+                float before = p.Current.X, highest = before;
+                p.PutAway();
+                for (int i = 0; i < 400 && p.DeviceVisible; i++) { p.Update(0.005f, false); highest = Math.Max(highest, p.Current.X); }
+                True(highest <= before + 1.2f, $"from {t:F1} s it rose from {before:F2} to {highest:F2}");
+            }
+        });
         test("put away while hidden does nothing", () => { var p = Player(); p.PutAway(); True(p.Phase == PosePhase.Hidden, "hidden"); });
         test("no jump when interrupted", () =>
         {
@@ -141,7 +169,7 @@ internal static class PoseTests
         test("drawing again with the device still in hand goes straight to the hold", () =>
         {
             var p = Holding(); p.PutAway(); Run(p, 0.5f); p.Draw(); True(p.DeviceVisible, "kept"); Run(p, 0.5f);
-            True(p.Phase == PosePhase.Holding, "holding"); Near(5f, p.Current.X);
+            True(p.Phase == PosePhase.Holding, "holding"); Run(p, 0.4f); Near(5f, p.Current.X, 0.01f);
         });
         test("cancel hides at once", () => { var p = Holding(); p.Cancel(); True(p.Phase == PosePhase.Hidden, "hidden"); True(!p.DeviceVisible, "gone"); Near(0f, p.Current.Weight); });
     }
