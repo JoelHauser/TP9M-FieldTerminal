@@ -75,11 +75,12 @@ The rules that need no game are tested automatically (89 tests, all pass for 0.9
 - [x] Map page with Dynamic Maps 1.4.0
 - [x] Tasks page
 - [x] Stats page with the character, changing while you play
-- [ ] Map zoom since 0.9.1
+- [x] Map zoom
 - [x] Most valuable find: ignores what you brought and secure containers
 - [ ] Notifications: a finished objective, task or achievement appears
 - [ ] Brightness keys: with one and two hands, and the choice is still there after a restart
-- [ ] Night vision: the screen is sharp and its brightness is right, and the blur is back once the device is away
+- [x] Night vision: the screen is sharp, in both modes
+- [ ] Night vision: the blur is back once the device is away
 - [ ] Dying and extracting with the device out, then a second raid
 - [ ] Map page and zoom with Dynamic Maps 1.4.1
 - [ ] Without Dynamic Maps: the map page says what is missing, the other pages work
