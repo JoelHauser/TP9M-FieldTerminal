@@ -4,11 +4,15 @@ SPT 5.0 client mod: BepInEx 6 IL2CPP, .NET 10, Harmony. Fork of Maximozev/TP9M-F
 
 ## State
 
-- **0.21.0** (2026-12-27): three devices to choose from (setting "Device": Field PDA, Rugged tablet, Handheld console). Changing it while one is out puts that away and takes the new one out, on the same page. Each device has its own model, grip, thumbs and wipes. 166 tests pass, all interop checks pass. Installed in `H:\5PT` on 2026-12-27. **Not run in a raid yet.**
+- **0.22.1** (2026-12-27): review of the whole code, nothing new for the player. Everything that a raid leaves behind is cleared in one place (`Leave`), an error while putting the PDA away no longer repeats, a PDA that the game destroys gives the weapon back, theme changes no longer tint pictures, the map gets its own colours back at once. Speed: `PlainMath` (vector maths without calls into the game, for `PdaController`, `ArmPoser`, `PdaPoses`), `FirstRuns` in `WorkWatch.cs` (compiles the mod's methods ahead), long lists and the map in steps. 163 tests pass, `.work/run` 27 runs 0 wrong, all interop checks pass, every page and movement is the same as before. **Not run in a raid yet.** Look in the log for "Compiled ahead", "the game took" (whose time the switch to one hand is) and the longest work in one frame.
+- 0.22.0 (2026-12-27): the map of Dynamic Maps is drawn in the colours of the theme (setting "Map in theme colours", on). `MapInk` (Core) gives every kind of ground its colour, `MapPaint` recolours the live map and gives the colours back when it is shown elsewhere. 169 tests pass, all interop checks pass. Installed in `H:\5PT` on 2026-12-27. **Not run in a raid yet.** Look at: names on the map with every theme, the first seconds after taking it out, the player's own map screen (must look as always), changing floors.
+- 0.21.0 (2026-12-27): three devices to choose from (setting "Device": Field PDA, Rugged tablet, Handheld console). Changing it while one is out puts that away and takes the new one out, on the same page. Each device has its own model, grip, thumbs and wipes. 166 tests pass, all interop checks pass. Played on Woods 2026-12-27 without exceptions from the mod: all devices, all themes, one hand. Not covered: rain and snow, putting it away with the key, extracting. Longest work in one frame: 34 ms changing colours, 26 ms first time out, 21 ms new pages and one hand.
 - 0.20.0 (2026-12-27, installed for a few hours, never played as far as known): four interfaces (Zone, Terminal, Handheld, Field; players see "Theme") with a restart animation that comes back to the same page and line, a lowered hold one wheel notch below the furthest, a new wipe in three variations.
 - 0.19.0 was played, without exceptions from the mod. The user found the wipe poor (it came from behind the tablet, and not in one sweep); 0.20.0 replaces it.
 - Look at first in a raid: changing the device (also from the F12 menu, and interrupted), the restart with the map open (`DynamicMapsBridge.Refit`), the font of the Handheld theme, the wipe, turning with the mouse while it is lowered, one-handed mode (never tried in a raid).
 - 0.17.0 was played: inspect clipped and bent joints oddly, first pull-out had a frame spike. Both are addressed in 0.19.0. 0.18.0 was never installed.
+- 0.22.1 is installed in `H:\5PT` (2026-12-27).
+- SPT 4.1: local branch `spt-4.1`, worktree `H:\SPTMods\TP9M-FieldTerminal-4.1`, same version number. Its CLAUDE.md says how it differs and how to bring changes over. 0.22.1 is installed in `H:\SPT4.1.X FIKA`, never run.
 - No GitHub release yet.
 
 ## Rules
@@ -42,6 +46,7 @@ Another device: a model script like `assets/model/build_console.py`, textures th
 
 Traps:
 
+- The map on the PDA is the player's own map, moved over. Whatever is changed on it has to be given back. Its drawings are meshes with a colour per point; all maps use the same few colours (`MapInk.Legend`).
 - The game squashes the arms in depth (`RibcageScaleCurrent`, 0.80 at a field of view of 65). `ArmPoser` works in the collarbone's space with `TransformPoint`/`TransformVector`; one average scale puts the hands inside the case.
 - The page has to lie in front of the case's own glass (`DeviceUnit.Front`), or the screen is black.
 - The elbow is a hinge. Do not turn it sideways to reach a place.
@@ -67,11 +72,12 @@ Local only, in `.work/` (it needs the game's glove mesh):
 
 - `NOPIC=1 bash .work/seqs.sh 64 two one look wipe snow idle walk mouse` plays the mod's own code outside the game, then `python .work/measure.py sq_two sq_look ...` lists joint angles, hands in the case and speeds. `!!` is past what a real joint can do.
 - Known and out of view: with the PDA scrolled closest the left forearm turns 108 degrees; walking and turning reaches 103 for a moment.
-- `.work/wipefit.py` fits the wipes, `.work/putwipes.py` writes them into `units.json` and `write_units.py` from there into `WipeWays.cs`, `.work/wipemeasure.py` measures them. `.work/ui`: `bin/Ui.exe looks 740 looks` draws every interface and the restarts. That is the preview from 0.20.0; the source of the one that knows the devices is in `.work/ui_devices`.
+- `.work/wipefit.py` fits the wipes, `.work/putwipes.py` writes them into `units.json` and `write_units.py` from there into `WipeWays.cs`, `.work/wipemeasure.py` measures them.
+- Previews of the real screen code: `.work/uimap` (with the map in the theme's colours: `bin/Ui.exe looks 740 looks` draws every interface and the restarts) and `.work/ui_devices` (plays the sequences; `seqs.sh` and `wipeseqs.sh` build it and write into `.work/ui` and `.work/uiw`, which are only output folders now). `measure.py`, `par.py`, `clip.sh` and the like read those recordings, so play the sequence first.
 - `.work/checks.sh <dll>`: the four interop checks.
 - `.work/par.py`, `.work/par2.py`: rendered stills. `.work/clip.sh`: the clips in `docs/forge`.
 - `tools/hand_preview/measure.py <Device> .work/thumbs.json <runs>` measures the other devices; `PDA_UNIT` picks the device in the preview, `sequence.py` and `wipefit.py`.
 - `.work/stills.sh <Device> <name> <width> <samples> eye hold near low one` renders the holds. It works in `.work/dev`, the copy in which 0.21.0 was made (with its built previews): bring the sources there up to date first.
-- `.work/run` runs the real `PdaController` against a stand-in for the game and changes devices in every interrupted way.
+- `.work/run` (`dotnet build -c Release .work/run`, then `bin/Run.exe`) runs the real `PdaController` against a stand-in for the game and changes devices in every interrupted way.
 
 `tools/hand_preview` repeats the C# arm solver and the drops in Python: change both together.

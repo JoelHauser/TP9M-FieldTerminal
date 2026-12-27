@@ -38,8 +38,9 @@ internal sealed class Hands(Player player)
         Item? held = Held();
         if (held == null) return;
         _stowed = held;
-        Plugin.Logger.LogInfo("Two hands: putting the weapon away");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         player.SetEmptyHands(null!);
+        Plugin.Logger.LogInfo($"Two hands: putting the weapon away, the game took {watch.Elapsed.TotalMilliseconds:F1} ms for it");
     }
 
     /// <summary>With the handgun out there is nothing to give back later.</summary>
@@ -50,8 +51,10 @@ internal sealed class Hands(Player player)
         Item? handgun = Holstered();
         if (!IsHandgun(handgun)) handgun = IsHandgun(_stowed) ? _stowed : null;
         if (handgun == null) return;
-        Plugin.Logger.LogInfo("One hand: taking the handgun");
+        // The game makes the whole gun ready in this call, and that counts as the PDA's own work in the log.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         player.TryProceed(handgun, null!, true);
+        Plugin.Logger.LogInfo($"One hand: taking the handgun, the game took {watch.Elapsed.TotalMilliseconds:F1} ms for it");
     }
 
     /// <summary>

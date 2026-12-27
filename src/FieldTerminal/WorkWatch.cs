@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace FieldTerminal;
 
@@ -35,4 +37,56 @@ internal sealed class WorkWatch
     }
 
     public void Reset() => (_spent, Most, LongestFrame) = (0, 0, 0f);
+}
+
+/// <summary>
+/// .NET compiles a method when it runs for the first time. Taking the PDA out runs hundreds of them in one frame, and so does opening a page. So all
+/// of them are compiled ahead, a few in every frame from the game's start on, without running them.
+/// </summary>
+internal sealed class FirstRuns
+{
+    private const double MostMilliseconds = 1.0;
+
+    private readonly Stopwatch _watch = new();
+    private IEnumerator<MethodBase>? _methods = All().GetEnumerator();
+    private int _count, _failed;
+    private double _spent;
+
+    /// <summary>Every frame.</summary>
+    public void Step()
+    {
+        if (_methods == null) return;
+        _watch.Restart();
+        bool more = true;
+        try
+        {
+            while (_watch.Elapsed.TotalMilliseconds < MostMilliseconds && (more = _methods.MoveNext()))
+            {
+                // Whatever cannot be compiled now says so itself once it is needed.
+                try { RuntimeHelpers.PrepareMethod(_methods.Current.MethodHandle); _count++; }
+                catch (Exception) { _failed++; }
+            }
+        }
+        catch (Exception e)
+        {
+            more = false;
+            Plugin.Logger.LogWarning($"Compiling ahead stopped, the first time out may stutter: {e.Message}");
+        }
+        _spent += _watch.Elapsed.TotalMilliseconds;
+        if (more) return;
+        _methods = null;
+        Plugin.Logger.LogInfo($"Compiled ahead: {_count} methods in {_spent:F0} ms{(_failed > 0 ? $", {_failed} could not be" : "")}");
+    }
+
+    private static IEnumerable<MethodBase> All()
+    {
+        const BindingFlags own = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        foreach (Assembly assembly in (Assembly[])[typeof(FirstRuns).Assembly, typeof(Core.PosePlayer).Assembly])
+        foreach (Type type in assembly.GetTypes())
+        {
+            if (type.ContainsGenericParameters) continue;
+            foreach (MethodBase method in type.GetMethods(own).Cast<MethodBase>().Concat(type.GetConstructors(own)))
+                if (!method.IsAbstract && !method.ContainsGenericParameters) yield return method;
+        }
+    }
 }

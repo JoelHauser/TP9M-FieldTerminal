@@ -5,6 +5,9 @@ using HarmonyLib;
 using FieldTerminal.Core;
 using UnityEngine;
 using Pose = FieldTerminal.Core.Pose;
+using Mathf = FieldTerminal.Plain.Mathf; // see PlainMath
+using Quaternion = FieldTerminal.Plain.Quaternion;
+using Vector3 = FieldTerminal.Plain.Vector3;
 
 namespace FieldTerminal;
 
@@ -35,7 +38,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     private Vector3 _steadyWrist;
     private Quaternion _steadyHand, _lastView;
 
-    private readonly GameTasks _tasks = new();
+    private GameTasks _tasks = new();
     private DeviceModel _model = null!;
     private DeviceModel? _nextModel; // another device was chosen, and its files are being read
     private readonly UnitSwap _swap = new();
@@ -96,6 +99,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     private float _looksUntil; // the mouse turns the head until then
     private Quaternion _straight = Quaternion.identity; // the view against the body while the head looks ahead
     private readonly WorkWatch _work = new();
+    private readonly FirstRuns _firstRuns = new();
     private readonly HoldDistance _near = new(); // how close both hands hold it
     private readonly HoldDistance _down = new(6.5f); // 1: both hands have lowered it out of the view
     private bool _low;
@@ -211,40 +215,29 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     {
         _work.NextFrame(Time.unscaledDeltaTime);
         using var _ = _work.Measure();
+        _firstRuns.Step();
         Plugin.Settings.Save();
         ActionLog.Update();
         _sounds.Update(Time.deltaTime);
         LoadModels();
+        if (DynamicMapsBridge.Paint(_mapShown && _screen is { IsAlive: true } && Plugin.Settings.MapColours.Value ? _screen.Colours : null)) _contentMoves = 3;
         // Nothing has moved the camera yet, so this is how far off the last picture was.
         if (_eye != null && _posedFrame == Time.frameCount - 1) _eyeMoved = Mathf.Max(_eyeMoved, Vector3.Distance(_eye.position, _eyeWhenPosed));
         Player? player = Singleton<GameWorld>.Instance?.MainPlayer;
         if (player == null || !player.HealthController.IsAlive)
         {
-            if (_watch != null) ActionLog.Did("raid over for the player");
-            if (_left != null) Remove();
-            Drop();
-            _arms = null;
-            _sounds.Stop();
-            _rules.Reset();
-            _swap.Cancel();
-            _lastMode = PdaMode.Hidden;
-            _restoreWeapon = false;
-            _waiting = null;
-            _player = null;
-            _hands = null;
-            _watch = null; // the next raid starts empty
-            _stats = null;
+            if (_watch != null) Leave();
             return;
         }
         if (_hands == null || _player == null || _player.Pointer != player.Pointer)
         {
+            if (_watch != null) Leave(); // straight from one player to the next, as from the hideout
             _hands = new Hands(player);
             _watch = new RaidWatch(player);
             _stats = new GameStats(player);
+            _tasks = new GameTasks();
             _known = 0;
             ActionLog.Did($"raid started on {player.Location}");
-            Drop();
-            _arms = null;
             // While the raid is still loading, so that taking the PDA out for the first time does not make the game stutter.
             try { Make(); _warm = 1; }
             catch (Exception e) { Plugin.Logger.LogWarning($"The PDA is made when it is taken out instead: {e.Message}"); }
@@ -265,16 +258,40 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         _focus.Update(IsOut && _poses.DeviceVisible);
     }
 
+    /// <summary>The player is dead, out of the raid or another one: nothing may be left for the next raid.</summary>
+    private void Leave()
+    {
+        ActionLog.Did("raid over for the player");
+        Forget();
+        _restoreWeapon = false;
+        _waiting = null;
+        _player = null;
+        _hands = null;
+        _watch = null;
+        _stats = null;
+        _sounds.Stop();
+        if (_left != null) Remove();
+        Drop();
+        _arms = null;
+    }
+
     /// <summary>After an error: no PDA, and the weapon comes back.</summary>
     private void Fail()
+    {
+        Forget();
+        _restoreWeapon = true;
+        _restoreUntil = Time.time + 6f;
+        Remove();
+        Drop();
+    }
+
+    /// <summary>Nobody has asked for it.</summary>
+    private void Forget()
     {
         _rules.Reset();
         _swap.Cancel();
         _lastMode = PdaMode.Hidden;
-        Remove();
-        Drop();
-        _restoreWeapon = true;
-        _restoreUntil = Time.time + 6f;
+        _comesBack = false;
     }
 
     /// <summary>The PDA is away and nobody asks for it, so there is nothing to find out about the player's hands.</summary>
@@ -283,6 +300,12 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
 
     private void UpdateMode()
     {
+        if (_poses.Phase != PosePhase.Hidden && _device == null)
+        {
+            // It is a part of the hand, so it goes when the game makes the body anew. Without this the weapon would never come back.
+            Plugin.Logger.LogWarning("The PDA is gone together with the hand that held it");
+            Fail();
+        }
         if (IsIdle) return;
         PlayerContext now = _hands!.Read();
         ReadKeys(now);
@@ -996,7 +1019,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             : DynamicMapsBridge.Failed ? "This Dynamic Maps version has no map for the PDA" : "Finding your position");
         string clock = "", left = "";
         bool late = false;
-        try { clock = new DateTime(Singleton<GameWorld>.Instance.GameDateTime.Calculate().Ticks).ToString(Plugin.Settings.LongClock.Value ? "HH:mm" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture); }
+        try { if (Singleton<GameWorld>.Instance?.GameDateTime is { } date) clock = new DateTime(date.Calculate().Ticks).ToString(Plugin.Settings.LongClock.Value ? "HH:mm" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture); }
         catch (Exception) { /* Some maps have no clock. */ }
         try
         {
@@ -1135,7 +1158,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         Camera? camera = Camera.main;
         if (camera == null) return;
         Transform eye = _eye = camera.transform;
-        _eyeWhenPosed = eye.position;
+        Vector3 eyes = _eyeWhenPosed = eye.position;
         Quaternion facing = Ahead(eye.rotation);
         float heading = facing.eulerAngles.y;
         float beside = Mathf.SmoothStep(0f, 1f, _oneHand), one = beside * (1f - _poses.Current.Away), aim = Mathf.SmoothStep(0f, 1f, _aim);
@@ -1152,10 +1175,10 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         // Everything is in the size of the game's arms, which are smaller than real ones.
         float scale = _left!.Scale, dt = Time.deltaTime;
         Vector3 offset = new(pose.X, pose.Y, pose.Z);
-        Vector3 wrist = Quaternion.Inverse(facing) * (_right!.Palm.position - eye.position) / scale;
+        Vector3 wrist = Quaternion.Inverse(facing) * (_right!.PalmAt - eyes) / scale;
 
         // Weight: the hands trail a little when the view turns, breathe, and move with the gun hand's steps.
-        Quaternion hand = Quaternion.Inverse(facing) * _right.Palm.rotation;
+        Quaternion gunHand = _right.Palm.rotation, hand = Quaternion.Inverse(facing) * gunHand;
         if (_followedView == Quaternion.identity) { _followedView = _lastView = facing; _steadyWrist = RestWrist; _steadyHand = hand; }
         _followedView = Quaternion.Slerp(_followedView, facing, 1f - Mathf.Exp(-13f * dt));
         _followedView = Quaternion.RotateTowards(facing, _followedView, 3.5f);
@@ -1211,12 +1234,12 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         _sway = Vector3.SmoothDamp(_sway, pump, ref _swaySpeed, 0.11f, 1f, Mathf.Max(dt, 0.0001f));
         // With both hands on the PDA there is no gun arm to follow, so it sways with the steps.
         Vector3 velocity = _player.Velocity;
-        float walk = Mathf.Clamp01(new Vector2(velocity.x, velocity.z).magnitude / 3.2f) * 0.75f;
+        float walk = Mathf.Clamp01(Mathf.Sqrt(velocity.x * velocity.x + velocity.z * velocity.z) / 3.2f) * 0.75f;
         float effort = Mathf.Max(run, walk) * both;
-        Vector3 other = Quaternion.Inverse(facing) * (_left.Palm.position - eye.position) / scale;
+        Vector3 other = Quaternion.Inverse(facing) * (_left.PalmAt - eyes) / scale;
         // Jumping, landing and crouching: what the eyes do.
-        float rise = dt > 0.0001f && !float.IsNaN(_eyeHeight) ? (eye.position.y - _eyeHeight) / dt : 0f;
-        _eyeHeight = eye.position.y;
+        float rise = dt > 0.0001f && !float.IsNaN(_eyeHeight) ? (eyes.y - _eyeHeight) / dt : 0f;
+        _eyeHeight = eyes.y;
         Vector3 going = Quaternion.Inverse(Quaternion.Euler(0f, heading, 0f)) * velocity;
         _carry.Update(new CarryMotion.Body(turned.y * perSecond, -turned.x * perSecond, going.x, going.z, rise, effort, run * both, wrist.z - other.z), dt);
         _idle.Update(dt, !Plugin.Settings.Idle.Value || _poses.Phase != PosePhase.Holding || _inspect.IsOn || _wipe.IsOn || _held != null || _dragging || effort > 0.15f || run > 0f || aim > 0f);
@@ -1245,7 +1268,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         Quaternion view = Quaternion.Slerp(_followedView, facing, aim);
         Quaternion body = Quaternion.Euler(0f, heading, 0f);
         Quaternion frame = Quaternion.Slerp(view, body, pose.Away);
-        Vector3 position = eye.position + frame * offset * scale;
+        Vector3 position = eyes + frame * offset * scale;
         // The PDA gives a little under a thumb, on the side where it presses.
         float rightPush = _thumb.Push * 0.5f * (1f + _thumb.Depth), leftPush = _power.Thumb.Press;
         position += frame * new Vector3(0f, 0f, 0.0022f * rightPush + 0.0030f * leftPush);
@@ -1260,8 +1283,8 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         _effort = Mathf.MoveTowards(_effort, _poses.Phase == PosePhase.Holding ? Mathf.Clamp01(effort * 2.5f) : 0f, dt / 0.25f);
         float rate = Mathf.Lerp(14f, 1.2f, _effort);
         Quaternion upright = Quaternion.Euler(0f, heading, 0f);
-        _left.Steady(eye.position, upright, 1f - one, rate, dt);
-        _right.Steady(eye.position, upright, 1f - one, rate, dt);
+        _left.Steady(eyes, upright, 1f - one, rate, dt);
+        _right.Steady(eyes, upright, 1f - one, rate, dt);
         _left.Hold(position, rotation, pose.Grip * (1f - 0.55f * _idle.LeftLoose), pose.Weight * (1f - freed) * (1f - vault), frame, elbow, ArmPoser.LeftThumb(_power.Thumb));
         if (_lowered <= 0f && _vault <= 0f) _pulled = Mathf.Max(_pulled, _left.Pulled);
         _screen!.Draw(_contentMoves > 0, eye.right, dt);
@@ -1308,13 +1331,13 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     /// Where the player's body faces. With free look only the head turns, and the PDA stays in front of the body: it keeps
     /// the place it had when the head began to turn.
     /// </summary>
-    private Quaternion Ahead(Quaternion view)
+    private UnityEngine.Quaternion Ahead(UnityEngine.Quaternion view)
     {
         Vector2 body = _player!.Rotation; // to the side and up, in degrees
         Vector3 head = _player.HeadRotation;
-        Quaternion trunk = Quaternion.Euler(body.y, body.x, 0f);
+        Quaternion trunk = Quaternion.Euler(body.y, body.x, 0f), seen = view;
         bool turned = Mathf.Abs(head.x) > 0.05f || Mathf.Abs(head.y) > 0.05f;
-        if (!turned || _straight == Quaternion.identity) { _straight = Quaternion.Inverse(trunk) * view; return view; }
+        if (!turned || _straight == Quaternion.identity) { _straight = Quaternion.Inverse(trunk) * seen; return view; }
         _looksUntil = Mathf.Max(_looksUntil, Time.time + 0.05f); // also while the head comes back
         return trunk * _straight;
     }
@@ -1323,8 +1346,8 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     private IEnumerable<(float, float, float)> GunPoints(Transform eye, float scale)
     {
         Quaternion toView = Quaternion.Inverse(eye.rotation);
-        Vector3 hand = toView * (_right!.Palm.position - eye.position) / scale, muzzle = hand;
-        try { if (_player!.Fireport is { } port) muzzle = toView * (port.position - eye.position) / scale; }
+        Vector3 eyes = eye.position, hand = toView * (_right!.PalmAt - eyes) / scale, muzzle = hand;
+        try { if (_player!.Fireport is { } port) { Vector3 end = port.position; muzzle = toView * (end - eyes) / scale; } }
         catch (Exception) { /* Between two weapons there is no muzzle: the hand alone is enough. */ }
         for (int i = 0; i <= 6; i++)
         {
@@ -1342,21 +1365,21 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         _left?.Restore();
         _right?.Restore();
         _left = _right = null;
-        if (_device != null && _screen is { IsAlive: true })
+        bool keep = _device != null && _screen is { IsAlive: true };
+        if (keep) try
         {
-            _device.SetActive(false);
+            _device!.SetActive(false);
             _device.transform.SetParent(null, false);
-            _screen.Rest();
+            _screen!.Rest();
             _weather!.Clear();
             _kept = (_device, _body, _screen, _weather);
         }
-        else
+        catch (Exception e)
         {
-            // The raid took one of them along, so the rest goes too.
-            _screen?.Destroy();
-            _weather?.Destroy();
-            if (_device != null) Destroy(_device);
+            keep = false;
+            Plugin.Logger.LogWarning($"The PDA could not be kept, it is made anew when it is taken out: {e}");
         }
+        if (!keep) Discard(_device, _screen, _weather); // the raid took one of them along, so the rest goes too
         _weather = null;
         _inventoryKey = false;
         _device = null;
@@ -1371,11 +1394,19 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     /// <summary>Gives the kept PDA back to the game: the raid is over, or something went wrong with it.</summary>
     private void Drop()
     {
+        // Also when the player leaves while it is still getting ready: else the map would count as ready in the next raid.
+        try { EndWarmUp(); }
+        catch (Exception e) { Plugin.Logger.LogWarning($"Getting ready could not be ended cleanly: {e.Message}"); }
         if (_kept is not { } kept) return;
         _kept = null;
-        try { kept.Screen.Destroy(); kept.Weather.Destroy(); }
+        Discard(kept.Device, kept.Screen, kept.Weather);
+    }
+
+    private static void Discard(GameObject? device, PdaScreen? screen, DeviceWeather? weather)
+    {
+        try { screen?.Destroy(); weather?.Destroy(); }
         catch (Exception e) { Plugin.Logger.LogWarning($"The PDA's screen could not be removed cleanly: {e.Message}"); }
-        if (kept.Device != null) Destroy(kept.Device);
+        if (device != null) Destroy(device);
     }
 
     private void BuildDevice()
@@ -1398,6 +1429,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     private int _warm; // 0: done, else the step
     private float _warmUntil;
     private bool _warmMap, _warmTold;
+    private readonly Queue<string> _faces = new(); // traders whose pictures the tasks page will want
 
     private void WarmUp()
     {
@@ -1411,7 +1443,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             string? did = null;
             switch (_warm++)
             {
-                case 1: _warmTold = false; MakeArms(); did = "arms"; _warmUntil = Time.time + 25f; break;
+                case 1: _warmTold = false; _faces.Clear(); MakeArms(); did = "arms"; _warmUntil = Time.time + 25f; break;
                 case 2: _sounds.Prepare(); did = "sounds"; break;
                 case 3: _tasks.Refresh(); break;
                 case 4:
@@ -1422,9 +1454,15 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
                     did = "device";
                     break;
                 case > 4 and < 400:
-                    if (_tasks.Step(_player!, false) is { } tasks) { kept.Screen.Tasks.SetTasks(tasks, _player!.Location); did = "task list"; _warm = 400; }
+                    if (_tasks.Step(_player!, false) is not { } tasks) break;
+                    kept.Screen.Tasks.SetTasks(tasks, _player!.Location);
+                    foreach (string? trader in tasks.Select(t => t.TraderId).Distinct()) if (trader != null) _faces.Enqueue(trader);
+                    did = "task list";
+                    _warm = 400;
                     break;
                 case < 460:
+                    // One in a frame: the page would ask for all of them at once when it is first opened.
+                    if (_faces.TryDequeue(out string? face)) Traders.Picture(face);
                     if (Plugin.HasDynamicMaps && !_warmMap && _warm % 20 == 2)
                     {
                         _warmMap = DynamicMapsBridge.TryShow(kept.Screen.Host);

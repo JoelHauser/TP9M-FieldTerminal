@@ -29,6 +29,12 @@ internal static class Palette
 
     public static void Use(in PageColours page) => Use(page, _convert);
 
+    /// <summary>What a colour has to be set to, to be seen as 0xRRGGBB.</summary>
+    public static Color Seen(int rgb) => Set(rgb, _convert);
+
+    /// <summary>The ground of the page, for the edge around letters. The game converts that one itself.</summary>
+    public static Color Outline { get; private set; }
+
     private static float Tame(float seen)
     {
         int i = 1;
@@ -40,16 +46,23 @@ internal static class Palette
     public static void Use(in PageColours page, bool convert)
     {
         _convert = convert;
-        Color At(int rgb)
-        {
-            var c = new Color((rgb >> 16) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
-            float light = c.maxColorComponent, tamed = Tame(light) / light;
-            c = new Color(c.r * tamed, c.g * tamed, c.b * tamed).linear;
-            c = new Color(Mathf.Min(c.r / Dim, 1f), Mathf.Min(c.g / Dim, 1f), Mathf.Min(c.b / Dim, 1f)).gamma; // the dimming comes on top
-            return convert ? c.linear : c;
-        }
-        Color[] all = page.All.Select(At).ToArray();
+        Outline = Set(page.Ink, false);
+        Color[] all = page.All.Select(rgb => Set(rgb, convert)).ToArray();
         (Ink, Case, Panel, Raised, Picked, Line, Edge) = (all[0], all[1], all[2], all[3], all[4], all[5], all[6]);
         (Bright, Text, Soft, Ash, Accent, Green, Rust) = (all[7], all[8], all[9], all[10], all[11], all[12], all[13]);
+    }
+
+    /// <summary>The lightest one that is used, which looks the same as pure white. That is the colour of a picture as it is, such as a trader's face: a change of theme must be able to tell the two apart.</summary>
+    private const float Lightest = 0.999f;
+
+    private static Color Set(int rgb, bool convert)
+    {
+        var c = new Color((rgb >> 16) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
+        float light = c.maxColorComponent;
+        if (light <= 0f) return Color.black;
+        float tamed = Tame(light) / light;
+        c = new Color(c.r * tamed, c.g * tamed, c.b * tamed).linear;
+        c = new Color(Mathf.Min(c.r / Dim, Lightest), Mathf.Min(c.g / Dim, Lightest), Mathf.Min(c.b / Dim, Lightest)).gamma; // the dimming comes on top
+        return convert ? c.linear : c;
     }
 }

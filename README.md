@@ -20,9 +20,13 @@ A worn, metal-cased PDA in the style of the Zone that you take out during a raid
 
 ![The four themes](docs/images/themes.png)
 
+![The map in the colours of each theme](docs/images/map-themes.png)
+
+*Map of Woods by [Shebuka](https://github.com/the-hideout/tarkov-dev-svg-maps), recoloured. This one picture is under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), like the map.*
+
 ![Changing the theme restarts the PDA](docs/forge/clip-themes.gif)
 
-*The pictures are drawn outside the game, with the mod's own screen, movements and model. The map in them is a stand-in.*
+*The pictures are drawn outside the game, with the mod's own screen, movements and model. Where they show the whole device, the map is a stand-in.*
 
 - **Real buttons:** the left thumb presses the red power button, the right one the pad and OK. The buttons move, the lights show what it is doing, and the screen reacts when the button is down.
 - **Ready at once:** one press and the page you left is there.
@@ -32,7 +36,7 @@ A worn, metal-cased PDA in the style of the Zone that you take out during a raid
 - **It has weight:** the PDA and your arms move with your steps, trail when you turn, swing when you stop, and dip when you land. Standing still, the hands shift now and then.
 - **Rain and snow:** drops land on the glass, join and run down, the way it is tilted and shaken. Flakes pile up and melt. When it gets too wet, your character sweeps the glass clear with the right hand, not always in the same way.
 - **Real glass:** the sun, lamps, torches and muzzle flashes shine on the screen, and dust and finger marks show where light falls on them.
-- **Map:** the live map of [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps), centered on you, with zoom. Drag it to look around, or use the buttons in its corner.
+- **Map:** the live map of [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps), centered on you, with zoom. Roads, water, buildings and markers take the colours of your theme, and minefields stay easy to spot. Your own map screen keeps its usual colours. Drag it to look around, or use the buttons in its corner.
 - **Tasks:** all active tasks, those for the current map first, with trader, description and progress. Buttons above the list show or hide tasks by map.
 - **Diary:** finished objectives, finished tasks and achievements of this raid.
 - **Stats:** your character with the gear you wear, carried value, the most valuable thing you found in this raid, kills, combat, health, looting and more.
@@ -85,6 +89,8 @@ The **Hold** settings page sets how high and how close you hold the PDA, how muc
 
 Open the **Settings** page on the PDA. What you change there works at once and is saved in `BepInEx/config/com.maximozev.fieldterminal.cfg`, so it is still there after a restart and after an update. The keys can be changed in that file or in the F12 menu. The last page puts everything back except the keys.
 
+**Map in theme colours**, on the **Look** page, is on by default. Switch it off to see the map in the colours of Dynamic Maps. Maps that are pictures instead of drawings always keep their own.
+
 **Device**, on the **Look** page and in the F12 menu, changes the unit. All three show the same pages and take the same paints and themes. If your hands are busy, or the PDA is away, the new one comes out the next time you press `J`.
 
 ## If something does not work
@@ -113,7 +119,7 @@ The sources of the model, sounds and hand poses are here too:
 
 ## Tests
 
-The rules that need no game are tested automatically (166 tests, all pass for 0.21.0). 0.14.0 was played in a raid with both hands on the PDA and worked. The rest has to be seen in a raid, and is still open for 0.21.0:
+The rules that need no game are tested automatically (163 tests, all pass for 0.22.1). 0.21.0 was played on Woods: all three devices, all four themes, every page, the mouse, the wheel, looking it over and one-handed aiming ran without errors. This still has to be seen in a raid with 0.22.1:
 
 - [ ] Taking out and putting away, with both hands and with a handgun: calm and without the hands going through the case, and the thumb is on the button when the screen changes
 - [ ] The right thumb on the pad and OK while changing pages, picking and opening tasks, scrolling and zooming
@@ -126,6 +132,7 @@ The rules that need no game are tested automatically (166 tests, all pass for 0.
 - [ ] Free look with the PDA out
 - [ ] Rain and snow on the glass and the case, outside and under a roof, and wiping it off, by itself and with a key
 - [ ] The four themes: the restart, the page and line it comes back to, the map after it, their colours, and the paints of the case
+- [ ] The map in the colours of each theme: names easy to read, changing floors, the switch for it, and your own map screen and mini map looking as they always did
 - [ ] The three devices: changing on the Settings page and in the F12 menu, with both hands and one, while it is away, several times quickly, and interrupted by the inventory key, `J`, healing or a weapon key
 - [ ] The tablet and the console in the hands: holding, closest, thumbs on the buttons, looking them over, wiping
 - [ ] Frame rate with the PDA away, out, and on the map and stats pages; no stutter when it is taken out

@@ -19,9 +19,7 @@ internal sealed class PdaScreen
     private readonly Camera _camera;
     private readonly GameObject _root;
     private readonly RenderTexture _picture;
-    private readonly HashSet<IntPtr> _outlined = [];
     private readonly ScreenRefresh _refresh = new();
-    private bool _reported;
 
     private TMP_FontAsset? _font;
     private readonly RawImage? _rows;
@@ -445,7 +443,6 @@ internal sealed class PdaScreen
         if (Skin.Kind != Plugin.Settings.Interface.Value) Build();
         Stats.Pause();
         Point(false, 0f, 0f);
-        _outlined.Clear();
         _parts = 0;
         _refresh.Reset();
     }
@@ -518,6 +515,9 @@ internal sealed class PdaScreen
 
     private PageColours _colours;
 
+    /// <summary>Those the page has now. After a change of theme they stay the old ones until it is dark.</summary>
+    public PageColours Colours => _colours;
+
     /// <summary>Takes over what was changed in the settings, wherever that was. Returns true when the page looks different.</summary>
     /// <param name="lit">The screen is on, so another interface comes with a restart. Else it is there at once.</param>
     /// <param name="built">The page was made anew.</param>
@@ -539,22 +539,27 @@ internal sealed class PdaScreen
         Color[] before = Palette.All;
         Palette.Use(_colours);
         _camera.backgroundColor = Palette.Ink; // behind the see-through parts of the map
-        Recolour(_canvas, before, Palette.All);
+        Recolour(before, Palette.All);
         ColourTabs();
         return true;
     }
 
     /// <summary>Everything has one of the palette's colours, so each is changed for the new one. The map keeps its own.</summary>
-    private void Recolour(Transform part, Color[] before, Color[] after)
+    private void Recolour(Color[] before, Color[] after)
     {
-        if (part.Pointer == Host.Pointer) return;
-        foreach (Graphic graphic in part.GetComponents<Graphic>())
+        // Asking the game once for all of them is much quicker than going from part to part.
+        foreach (RectTransform? page in new[] { _under, _over })
+        foreach (Graphic graphic in page!.GetComponentsInChildren<Graphic>(true))
         {
             Color now = graphic.color;
-            int i = Array.FindIndex(before, c => Mathf.Abs(c.r - now.r) + Mathf.Abs(c.g - now.g) + Mathf.Abs(c.b - now.b) < 0.0005f);
-            if (i >= 0) graphic.color = new Color(after[i].r, after[i].g, after[i].b, now.a);
+            for (int i = 0; i < before.Length; i++)
+            {
+                Color c = before[i];
+                if (Math.Abs(c.r - now.r) + Math.Abs(c.g - now.g) + Math.Abs(c.b - now.b) >= 0.0005f) continue;
+                graphic.color = new Color(after[i].r, after[i].g, after[i].b, now.a);
+                break;
+            }
         }
-        for (int i = 0; i < part.childCount; i++) Recolour(part.GetChild(i), before, after);
     }
 
     public void Show(PdaPage page)
@@ -615,12 +620,12 @@ internal sealed class PdaScreen
     /// <summary>Something on the page looks different since this was last set back. See PlaceGlass.</summary>
     internal static bool Touched { get; set; }
 
+    private static bool? _bright;
+
     /// <summary>
     /// Interface colours can come out of the game much brighter than they were set: dark greys turned light green.
     /// This draws one known grey and looks at what arrives. Returns true when colours have to be converted first.
     /// </summary>
-    private static bool? _bright;
-
     private bool MeasureColours(Camera camera, RectTransform canvas)
     {
         const float set = 0.2f;
@@ -683,6 +688,7 @@ internal sealed class PdaScreen
                 .OrderBy(f => f.name.Length).FirstOrDefault() ?? TMP_Settings.defaultFontAsset;
             // The game keeps this one for letters that its own font does not have.
             _plainFont = fonts.FirstOrDefault(f => f.name.Contains("Arial - Normal", StringComparison.OrdinalIgnoreCase)) ?? fonts.FirstOrDefault(f => f.name == "LiberationSans SDF");
+            if (_plainFont != null) _ = Latin; // looks through its letters now, during loading, and not at the first restart as a handheld
             Plugin.Logger.LogInfo($"PDA font: {(_found == null ? "none" : _found.name)}, plain: {(_plainFont == null ? "none" : _plainFont.name)}, from: {string.Join(" | ", fonts.Select(f => f.name))}");
         }
         return plain && _plainFont != null && Latin ? _plainFont : _found;
@@ -770,24 +776,9 @@ internal sealed class PdaScreen
             GameObject thing = part.gameObject;
             if (thing.layer != UiLayer) thing.layer = UiLayer;
         }
-        // Most labels are white on a nearly white map: a thick dark edge keeps them readable at arm's length.
-        // Labels that are not active yet have no material and would throw, so they wait for a later pass.
-        foreach (TMP_Text text in Host.GetComponentsInChildren<TMP_Text>(false))
-        {
-            if (_outlined.Contains(text.Pointer) || text.fontSharedMaterial == null) continue;
-            _outlined.Add(text.Pointer);
-            try
-            {
-                text.outlineColor = new Color32(0, 0, 0, 255);
-                text.outlineWidth = 0.28f;
-            }
-            catch (Exception e)
-            {
-                if (_reported) continue;
-                _reported = true;
-                Plugin.Logger.LogWarning($"A map label kept its thin outline: {e.Message}");
-            }
-        }
+        // In the colours of the theme the names get the edge of that, see MapPaint.
+        if (DynamicMapsBridge.IsPainted) return;
+        foreach (TMP_Text text in Host.GetComponentsInChildren<TMP_Text>(false)) DynamicMapsBridge.Thicken(text);
     }
 
     private int _parts;
