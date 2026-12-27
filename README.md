@@ -45,8 +45,8 @@ A worn, metal-cased PDA in the style of the Zone that you take out during a raid
 
 ## Requirements
 
-- SPT 5.0 (client 1.3.5.1.48982)
-- [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps) 1.4.0 or newer for the map page (played with 1.4.0; the parts this mod uses are the same in 1.4.1). Without it, the other pages still work.
+- SPT 4.1 (made for 4.1.6 and 4.1.7)
+- [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps) 1.3.0 or 1.3.1 for the map page. Without it, the other pages still work.
 
 This is a client mod. It changes nothing on the server or in your profile.
 
@@ -96,7 +96,7 @@ Look in `BepInEx/LogOutput.log` for lines with `Maximozev-FieldTerminal`. Everyt
 You need the .NET 10 SDK and an SPT folder where the game was started once with BepInEx.
 
 ```
-dotnet run --project tests/FieldTerminal.Core.Tests
+dotnet run -f net472 --project tests/FieldTerminal.Core.Tests
 dotnet build -c Release src/FieldTerminal/FieldTerminal.csproj -p:GameDir="C:\SPT"
 python tools/package.py
 ```
@@ -113,7 +113,7 @@ The sources of the model, sounds and hand poses are here too:
 
 ## Tests
 
-The rules that need no game are tested automatically (169 tests, all pass for 0.22.0). 0.14.0 was played in a raid with both hands on the PDA and worked. The rest has to be seen in a raid, and is still open for 0.22.0:
+The rules that need no game are tested automatically (169 tests, all pass for 0.22.0). The SPT 4.1 version has not been played yet. For SPT 5.0, 0.14.0 was played in a raid with both hands on the PDA and worked. The rest has to be seen in a raid, and is still open for 0.22.0:
 
 - [ ] Taking out and putting away, with both hands and with a handgun: calm and without the hands going through the case, and the thumb is on the button when the screen changes
 - [ ] The right thumb on the pad and OK while changing pages, picking and opening tasks, scrolling and zooming

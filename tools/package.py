@@ -11,7 +11,7 @@ if plugin[2] != version: sys.exit(f"Plugin.cs says {plugin[2]}, Directory.Build.
 if not re.fullmatch(r"[A-Za-z0-9]+-[A-Za-z0-9]+", plugin[1]): sys.exit(f"{plugin[1]} is not Username-ModName")
 
 files = [build / "FieldTerminal.dll", build / "FieldTerminal.Core.dll", root / "LICENSE"]
-target = root / "dist" / f"TP9M-FieldTerminal-{version}.zip"
+target = root / "dist" / f"TP9M-FieldTerminal-{version}-SPT4.1.zip"
 target.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as pack:
     for file in files: pack.write(file, folder + file.name)

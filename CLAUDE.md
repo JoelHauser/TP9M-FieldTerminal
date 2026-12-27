@@ -1,5 +1,7 @@
 # TP-9M Field Terminal (PDA)
 
+**Branch `spt-4.1`**: the SPT 4.1.x version (BepInEx 5, Mono, net472). See "SPT 4.1" below first; the rest was written for the 5.0 version on the other branch and holds for both unless it says otherwise.
+
 SPT 5.0 client mod: BepInEx 6 IL2CPP, .NET 10, Harmony. Fork of Maximozev/TP9M-FieldTerminal, reworked into a Zone-style PDA. Players read `README.md`; this file is for whoever works on the code.
 
 ## State
@@ -11,6 +13,24 @@ SPT 5.0 client mod: BepInEx 6 IL2CPP, .NET 10, Harmony. Fork of Maximozev/TP9M-F
 - Look at first in a raid: changing the device (also from the F12 menu, and interrupted), the restart with the map open (`DynamicMapsBridge.Refit`), the font of the Handheld theme, the wipe, turning with the mouse while it is lowered, one-handed mode (never tried in a raid).
 - 0.17.0 was played: inspect clipped and bent joints oddly, first pull-out had a frame spike. Both are addressed in 0.19.0. 0.18.0 was never installed.
 - No GitHub release yet.
+
+## SPT 4.1
+
+Not run in the game yet. The sources are those of 5.0 with as few changes as possible, so that its changes can be merged over. What differs is in `src/FieldTerminal/Compat` and `src/FieldTerminal.Core/Compat`; put new differences there too:
+
+- `Core/Compat/Polyfills.cs`: what .NET 4.7.2 lacks. Core and its tests build for both.
+- `Compat/Il2Cpp.cs`: stand-ins for the IL2CPP names (`IntPtr` is the object itself). `Compat/Game41.cs`: every member the 4.1 game names or hides differently.
+- `Compat/BorrowedMap.cs`: Dynamic Maps for 4.1 (1.3.0, 1.3.1) has no `TryRegisterExternalMap`, so this moves its raid map into the PDA from outside. A version with that function is used directly. `Compat/MapSheet.cs`: its floors are SVG sprites here, not meshes.
+- `Compat/Teardown.cs`: everything is undone when the plugin is loaded again while the game runs.
+- Nothing may be taken out of a dictionary while going through it: .NET 10 allows that, the older runtime throws.
+
+```
+dotnet run -c Release -f net472 --project tests/FieldTerminal.Core.Tests
+dotnet build -c Release src/FieldTerminal/FieldTerminal.csproj -p:GameDir="H:\SPT4.1.X"
+dotnet run -c Release --project tools/check41 -- "H:\SPT4.1.X" [unpacked Dynamic Maps releases]
+```
+
+`tools/check41` checks the built plugin against a game folder: used members, patch targets and their parameters, private names, shaders, embedded files, names in Dynamic Maps. Run it for both installs.
 
 ## Rules
 
