@@ -85,7 +85,6 @@ namespace System
         public static float Ceiling(float x) => (float)Math.Ceiling(x);
         public static float Round(float x) => (float)Math.Round(x);
         public static float Round(float x, int digits) => (float)Math.Round(x, digits);
-        public static float Truncate(float x) => (float)Math.Truncate(x);
     }
 }
 

@@ -43,8 +43,9 @@ internal sealed class ScreenButton(Func<string> name, float x, float y, float wi
 internal sealed class SideBar
 {
     private readonly Image _grip;
-    private readonly float _y, _height;
-    private float _size = 1f;
+    private readonly float _y;
+    private readonly ScreenButton _button;
+    private float _height, _size = 1f;
 
     public SideBar(PdaScreen screen, Transform canvas, float x, float y, float width, float height, Action<float> to)
     {
@@ -54,12 +55,15 @@ internal sealed class SideBar
         Color rest = skin.IsHandheld ? Palette.Raised : Palette.Edge;
         _grip = PdaScreen.Box(canvas, x + inset, _y, width - 2f * inset, 10f, rest);
         if (skin.IsHandheld) skin.Edge(_grip);
-        screen.Buttons.Add(new ScreenButton(() => "bar beside the window", x - 2f, _y, width + 6f, _height, () => _size < 1f, () => { })
+        screen.Buttons.Add(_button = new ScreenButton(() => "bar beside the window", x - 2f, _y, width + 6f, _height, () => _size < 1f, () => { })
         {
             Hold = (_, down, _) => to(_size < 1f ? Mathf.Clamp01((down - _size / 2f) / (1f - _size)) : 0f),
             Hover = over => _grip.color = over ? skin.IsHandheld ? Palette.Edge : Palette.Accent : rest,
         });
     }
+
+    /// <summary>For a bar beside a list that can have another length.</summary>
+    public void Stretch(float height) => _button.Height = _height = Math.Max(1f, height - 4f);
 
     /// <param name="place">0: at the top, 1: at the bottom.</param>
     /// <param name="size">The part of everything that can be seen. 1: nothing to scroll.</param>
@@ -76,7 +80,9 @@ internal sealed class SideBar
 }
 
 /// <summary>The line of buttons under the tabs: switches with a dot, or parts of the page.</summary>
-internal sealed class SegmentBar(PdaScreen screen, Transform canvas, float x, float y, float height)
+/// <param name="room">How wide all of them may be together: what is too much is taken from between the words first, then from the letters.</param>
+/// <param name="when">Whether its page is open.</param>
+internal sealed class SegmentBar(PdaScreen screen, Transform canvas, float x, float y, float height, float room, Func<bool>? when = null)
 {
     /// <param name="On">Null: not a switch.</param>
     /// <param name="Active">The part that is shown.</param>
@@ -91,9 +97,10 @@ internal sealed class SegmentBar(PdaScreen screen, Transform canvas, float x, fl
         public required ScreenButton Button;
         public Item Item;
         public bool Over, Shown;
+        public float Wide;
     }
 
-    private const float Size = 11.5f, Gap = 2.5f;
+    private const float Size = 11.5f, Gap = 2.5f, Pad = 14f, LeastPad = 6f;
     private readonly List<Segment> _all = [];
     private string _state = "-";
 
@@ -107,6 +114,16 @@ internal sealed class SegmentBar(PdaScreen screen, Transform canvas, float x, fl
         _state = state;
         PdaScreen.Touched = true;
         while (_all.Count < items.Length) _all.Add(New());
+        float words = 0f, rest = 0f;
+        for (int i = 0; i < items.Length; i++)
+        {
+            TextMeshProUGUI text = _all[i].Text;
+            text.fontSize = Size * screen.Skin.LetterSize;
+            words += _all[i].Wide = text.GetPreferredValues(items[i].Text).x;
+            rest += (items[i].On == null ? 0f : 11f) + Gap;
+        }
+        rest -= Gap;
+        float pad = Mathf.Clamp((room - words - rest) / Math.Max(1, items.Length), LeastPad, Pad), letters = Mathf.Clamp((room - rest - items.Length * pad) / Math.Max(1f, words), 0.6f, 1f);
         float at = x;
         for (int i = 0; i < _all.Count; i++)
         {
@@ -116,7 +133,8 @@ internal sealed class SegmentBar(PdaScreen screen, Transform canvas, float x, fl
             if (!s.Shown) continue;
             s.Item = items[i];
             PdaScreen.Set(s.Text, items[i].Text);
-            float dot = items[i].On == null ? 0f : 11f, wide = Mathf.Round(s.Text.GetPreferredValues(items[i].Text).x + dot + 14f);
+            float dot = items[i].On == null ? 0f : 11f, wide = (pad < Pad ? s.Wide * letters : Mathf.Round(s.Wide)) + dot + pad;
+            s.Text.fontSize = Size * screen.Skin.LetterSize * letters;
             if (s.Dot != null)
             {
                 s.Dot.enabled = items[i].On != null;
@@ -126,7 +144,7 @@ internal sealed class SegmentBar(PdaScreen screen, Transform canvas, float x, fl
             s.Back.rectTransform.sizeDelta = new Vector2(wide, height);
             s.Line.rectTransform.sizeDelta = new Vector2(wide, 1.2f);
             s.Line.enabled = items[i].Active && !screen.Skin.Inverse;
-            s.Text.rectTransform.anchoredPosition = new Vector2(7f + dot, 0f);
+            s.Text.rectTransform.anchoredPosition = new Vector2(pad / 2f + dot, 0f);
             (s.Button.X, s.Button.Width) = (at, wide);
             Colour(s);
             at += wide + Gap;
@@ -146,7 +164,7 @@ internal sealed class SegmentBar(PdaScreen screen, Transform canvas, float x, fl
     {
         RectTransform root = PdaScreen.Place(canvas, x, y, 10f, height);
         Segment? segment = null;
-        var button = new ScreenButton(() => $"{segment!.Item.Text}{(segment.Item.On is { } on ? on ? ", was on" : ", was off" : "")}", x, y, 10f, height, () => segment!.Shown, () => segment!.Item.Press()) { Hover = over => { segment!.Over = over; Colour(segment); } };
+        var button = new ScreenButton(() => $"{segment!.Item.Text}{(segment.Item.On is { } on ? on ? ", was on" : ", was off" : "")}", x, y, 10f, height, () => segment!.Shown && when?.Invoke() != false, () => segment!.Item.Press()) { Hover = over => { segment!.Over = over; Colour(segment); } };
         segment = new Segment
         {
             Root = root, Button = button, Back = PdaScreen.Box(root, 0f, 0f, 10f, height, Palette.Panel), Line = PdaScreen.Box(root, 0f, height - 1.2f, 10f, 1.2f, Palette.Accent),
@@ -168,7 +186,8 @@ internal sealed class MapPad
     private readonly RawImage? _me;
     private bool _shown = true;
 
-    public MapPad(PdaScreen screen, Transform canvas, float x, float y, PdaActions actions)
+    /// <param name="layers">What the wide button above them does.</param>
+    public MapPad(PdaScreen screen, Transform canvas, float x, float y, PdaActions actions, Action layers)
     {
         _root = PdaScreen.Place(canvas, x, y, Size, Size);
         RawImage? Key(int column, int row, Icon icon, Action press, Action<float, float, float>? hold = null)
@@ -180,6 +199,10 @@ internal sealed class MapPad
             screen.Buttons.Add(new ScreenButton(() => $"map button {icon}", x + left, y + top, Cell + Gap, Cell + Gap, () => _shown, press) { Hold = hold, HoldsInside = true, Hover = over => back.color = over ? Palette.Raised : Faint(Palette.Case) });
             return sign;
         }
+        Image wide = PdaScreen.Box(_root, 0f, -Cell - Gap, Size, Cell, Faint(Palette.Case));
+        screen.Skin.Edge(wide);
+        screen.Fit(screen.Text(wide.transform, 0f, 0f, Size, Cell, 11f, Palette.Text, TextAlignmentOptions.Center), "Layers", 11f, Size - 5f, false);
+        screen.Buttons.Add(new ScreenButton(() => "map button Layers", x, y - Cell - Gap, Size, Cell + Gap, () => _shown, layers) { Hover = over => wide.color = over ? Palette.Raised : Faint(Palette.Case) });
         void Way(int column, int row, Icon icon, float right, float up) => Key(column, row, icon, () => actions.Pan(right * Step, up * Step), (_, _, dt) => actions.Pan(right * Speed * dt, up * Speed * dt));
         Key(0, 0, Icon.Whole, () => actions.ZoomTo(0f));
         Way(1, 0, Icon.Up, 0f, 1f);

@@ -34,7 +34,7 @@ public sealed partial class PdaController : MonoBehaviour
 
     // 0 to 1: held in one hand, aiming, right hand on the PDA, dropped out of view for a reload.
     private float _oneHand, _aim, _rightHand, _lowered;
-    private Quaternion _followedView;
+    private Quaternion? _followedView;
     private Vector3 _steadyWrist;
     private Quaternion _steadyHand, _lastView;
 
@@ -97,7 +97,7 @@ public sealed partial class PdaController : MonoBehaviour
     private (ArmPoser Left, ArmPoser Right, IntPtr Of)? _arms;
     private bool _inventoryKey; // it was pressed, and puts the PDA away
     private float _looksUntil; // the mouse turns the head until then
-    private Quaternion _straight = Quaternion.identity; // the view against the body while the head looks ahead
+    private Quaternion? _straight; // the view against the body while the head looks ahead
     private readonly WorkWatch _work = new();
     private readonly FirstRuns _firstRuns = new();
     private readonly HoldDistance _near = new(); // how close both hands hold it
@@ -220,7 +220,7 @@ public sealed partial class PdaController : MonoBehaviour
         ActionLog.Update();
         _sounds.Update(Time.deltaTime);
         LoadModels();
-        if (DynamicMapsBridge.Paint(_mapShown && _screen is { IsAlive: true } && Plugin.Settings.MapColours.Value ? _screen.Colours : null)) _contentMoves = 3;
+        UpdateMap();
         // Nothing has moved the camera yet, so this is how far off the last picture was.
         if (_eye != null && _posedFrame == Time.frameCount - 1) _eyeMoved = Mathf.Max(_eyeMoved, Vector3.Distance(_eye.position, _eyeWhenPosed));
         Player? player = Singleton<GameWorld>.Instance?.MainPlayer;
@@ -257,6 +257,24 @@ public sealed partial class PdaController : MonoBehaviour
         }
         _focus.Update(IsOut && _poses.DeviceVisible);
     }
+
+    /// <summary>The map can come from another mod from one frame to the next, also while the PDA is out, on its way or away.</summary>
+    private void UpdateMap()
+    {
+        if (PdaMap.Step())
+        {
+            // PdaMap has hidden the old one. The new one is shown as if the PDA had just been taken out.
+            _mapShown = _warmMap = false;
+            if (_warm > 400) _warm = 400;
+            _nextMapTry = _nextLayerPass = _nextStatus = _nextBars = 0f;
+            _contentMoves = 3;
+            _dragging = false;
+            foreach (PdaScreen? screen in new[] { _screen, _kept?.Screen }) if (screen is { IsAlive: true }) screen.SetOptions(Lines());
+        }
+        if (PdaMap.Paint(_mapShown && _screen is { IsAlive: true } && Plugin.Settings.MapColours.Value ? _screen.Colours : null)) _contentMoves = 3;
+    }
+
+    private IReadOnlyList<PdaOption> Lines() => Plugin.Settings.Page(ResetText, ResetSettings);
 
     /// <summary>The player is dead, out of the raid or another one: nothing may be left for the next raid.</summary>
     private void Leave()
@@ -360,6 +378,7 @@ public sealed partial class PdaController : MonoBehaviour
         bool atEase = BothHandsWanted && _rules.Visible && !_hands.IsVaulting && !now.LongAction;
         if (!atEase) _inspect.End();
         UpdateWipe(dt, atEase);
+        if (_inspect.IsOn && !_inspect.IsRunning) _sounds.BreakOff();
         _inspect.Update(dt);
         bool holding = _poses.Phase == PosePhase.Holding, one = mode == PdaMode.OneHanded;
         // On the way down the PDA stays on the side where it was.
@@ -385,7 +404,7 @@ public sealed partial class PdaController : MonoBehaviour
         if (Time.time >= _nextReport)
         {
             _nextReport = Time.time + 10f;
-            Plugin.Logger.LogInfo($"{mode}, {_poses.Phase}, map visible {_mapShown && DynamicMapsBridge.IsVisible}, frame {Time.smoothDeltaTime * 1000f:F1} ms, longest {_work.LongestFrame:F1} ms, the PDA's own work up to {_work.Most:F2} ms, " +
+            Plugin.Logger.LogInfo($"{mode}, {_poses.Phase}, map of {PdaMap.Name} visible {_mapShown && PdaMap.IsVisible}, frame {Time.smoothDeltaTime * 1000f:F1} ms, longest {_work.LongestFrame:F1} ms, the PDA's own work up to {_work.Most:F2} ms, " +
                 $"placed after the {(_cameraLast ? "camera" : "player")}, camera moved {_eyeMoved * 100f:F2} cm later, " +
                 $"gun came to {(_clearance.Reach > 9f ? "-" : _clearance.Reach.ToString("F3"))}, PDA moved {_clear:F3}, " +
                 $"arm pulled by up to {_pulled * 100f:F2} cm, sway up to {_swayMost * 100f:F2} cm, shoulders calmed by up to {_swung * 100f:F2} cm");
@@ -458,7 +477,9 @@ public sealed partial class PdaController : MonoBehaviour
         if (_whenPressed != null && new[] { keys.Left, keys.Right, keys.Up, keys.Down, keys.Select }.Any(k => Input.GetKeyDown(k.Value))) RunPressed();
 
         int turn = (Input.GetKeyDown(keys.Right.Value) ? 1 : 0) - (Input.GetKeyDown(keys.Left.Value) ? 1 : 0);
-        if (PdaPages.Beside(_page, turn) != _page) Press(turn > 0 ? ThumbSpot.Right : ThumbSpot.Left, turn > 0 ? "right key" : "left key", () => Open(PdaPages.Beside(_page, turn)));
+        bool layers = _page == PdaPage.Map && _screen.Layers.IsOpen;
+        if (layers && turn < 0) Press(ThumbSpot.Left, "left key", () => { _screen?.Layers.Close("left key"); _contentMoves = 3; });
+        else if (PdaPages.Beside(_page, turn) != _page) Press(turn > 0 ? ThumbSpot.Right : ThumbSpot.Left, turn > 0 ? "right key" : "left key", () => Open(PdaPages.Beside(_page, turn)));
         else if (turn != 0) ActionLog.Did(turn > 0 ? "right key, this is the last page" : "left key, this is the first page");
 
         wheel *= keys.InvertScroll.Value ? -1f : 1f;
@@ -466,7 +487,7 @@ public sealed partial class PdaController : MonoBehaviour
         if (wheel != 0f && _page == PdaPage.Settings) RunPressed(); // a click means the line it was on, not the next one there
         if (wheel != 0f && _page switch
         {
-            PdaPage.Map => _mapShown && ZoomMap(wheel), PdaPage.Tasks => _screen.Tasks.Scroll(-wheel),
+            PdaPage.Map => layers && (!UsesMouse || _screen.Layers.Contains(_pointer.X, _pointer.Y)) ? _screen.Layers.Move(wheel > 0f ? -1 : 1) : _mapShown && ZoomMap(wheel), PdaPage.Tasks => _screen.Tasks.Scroll(-wheel),
             PdaPage.Notices => _screen.Notices.Scroll(-wheel), PdaPage.Stats => _screen.Stats.Scroll(-wheel), _ => _screen.Options.Cursor.Move(wheel > 0f ? -1 : 1),
         })
         {
@@ -476,10 +497,20 @@ public sealed partial class PdaController : MonoBehaviour
             if (!_thumb.IsOnItsWay && !_wipe.IsOn) _thumb.Start(wheel > 0f ? ThumbSpot.Up : ThumbSpot.Down);
         }
         bool select = Input.GetKeyDown(keys.Select.Value) || keys.Select.Value == KeyCode.Return && Input.GetKeyDown(KeyCode.KeypadEnter);
-        if (_page == PdaPage.Map)
+        if (_page == PdaPage.Map && !layers)
         {
-            if (select && DynamicMapsBridge.IsMoved) Press(ThumbSpot.Ok, "OK key", FollowPlayer);
+            bool down = Input.GetKeyDown(keys.Down.Value);
+            if (select && PdaMap.IsMoved) Press(ThumbSpot.Ok, "OK key", FollowPlayer);
+            else if (PdaMap.Now != null && (down || Input.GetKeyDown(keys.Up.Value))) Press(down ? ThumbSpot.Down : ThumbSpot.Up, down ? "down key" : "up key", () => { _nextStep = Time.time + 0.32f; if (_page == PdaPage.Map) _screen?.Layers.Open("key"); });
             else if (Pressed(keys) is { } idle && idle != "left" && idle != "right") ActionLog.Did($"{idle} key, nothing to do on the map");
+            return;
+        }
+
+        // Through the groups of the settings, for whoever does not want to pass every line.
+        if (_page == PdaPage.Settings && keys.TabModifier.Value != KeyCode.None && Input.GetKey(keys.TabModifier.Value))
+        {
+            int jump = (Input.GetKeyDown(keys.Down.Value) ? 1 : 0) - (Input.GetKeyDown(keys.Up.Value) ? 1 : 0);
+            if (jump != 0) Press(jump > 0 ? ThumbSpot.Down : ThumbSpot.Up, jump > 0 ? "down key, next group" : "up key, group before", () => { _nextStep = Time.time + 0.5f; if (_page == PdaPage.Settings && _screen!.Options.Cursor.Jump(jump)) ActionLog.Did($"jumped, {Where()}"); });
             return;
         }
 
@@ -494,6 +525,8 @@ public sealed partial class PdaController : MonoBehaviour
         }
         if (_page == PdaPage.Tasks && select)
             Press(ThumbSpot.Ok, "OK key", () => { if (_page == PdaPage.Tasks && _screen!.Tasks.Toggle()) TellTask(); });
+        else if (layers && select)
+            Press(ThumbSpot.Ok, "OK key", () => { if (_page == PdaPage.Map && _screen!.Layers.IsOpen) _screen.Layers.Press(); });
         else if (_page == PdaPage.Settings && select)
             Press(ThumbSpot.Ok, "OK key", () => { if (_page == PdaPage.Settings) _screen!.Options.Step(1, true); });
     }
@@ -532,7 +565,7 @@ public sealed partial class PdaController : MonoBehaviour
     private void UpdateWipe(float dt, bool atEase)
     {
         if (!_wipe.IsOn) return;
-        if (!atEase) { _wipe.Interrupt(dt); return; } // the hand lets go from where it is, and _rightHand ends it
+        if (!atEase) { _sounds.BreakOff(); _wipe.Interrupt(dt); return; } // the hand lets go from where it is, and _rightHand ends it
         _wipe.Update(dt);
         if (_wipe.Wiped is { } glove) { _weather!.Wipe(glove); _lastWipe = Time.time; }
     }
@@ -633,7 +666,7 @@ public sealed partial class PdaController : MonoBehaviour
             else if (!(_early = !CanPress)) _thumb.StartHere();
         }
         _dragging &= Input.GetMouseButton(0) && _page == PdaPage.Map;
-        if (_dragging && _mapShown && (_pointer.MovedX != 0f || _pointer.MovedY != 0f) && DynamicMapsBridge.Pan(_pointer.MovedX, -_pointer.MovedY))
+        if (_dragging && _mapShown && (_pointer.MovedX != 0f || _pointer.MovedY != 0f) && PdaMap.Pan(_pointer.MovedX, -_pointer.MovedY))
         {
             _contentMoves = 3;
             ActionLog.Goes("map dragged", null, false);
@@ -652,17 +685,18 @@ public sealed partial class PdaController : MonoBehaviour
     private PdaActions Actions() => new()
     {
         Open = page => { if (page != _page) Open(page); else if (page == PdaPage.Map) FollowPlayer(); },
-        Zoom = notches => { if (_mapShown && DynamicMapsBridge.Zoom(notches)) { _contentMoves = 3; ActionLog.Goes("map zoomed", Where); } },
-        ZoomTo = level => { if (_mapShown && DynamicMapsBridge.ZoomTo(level)) { _contentMoves = 3; ActionLog.Goes("map zoomed", Where); } },
+        Zoom = notches => { if (_mapShown && PdaMap.Zoom(notches)) { _contentMoves = 3; ActionLog.Goes("map zoomed", Where); } },
+        ZoomTo = level => { if (_mapShown && PdaMap.ZoomTo(level)) { _contentMoves = 3; ActionLog.Goes("map zoomed", Where); } },
         // The map goes the other way than the view.
-        Pan = (right, up) => { if (_mapShown && DynamicMapsBridge.Pan(-right, -up)) _contentMoves = 3; },
+        Pan = (right, up) => { if (_mapShown && PdaMap.Pan(-right, -up)) _contentMoves = 3; },
         Follow = FollowPlayer,
     };
 
     /// <summary>For the log: what the page shows now.</summary>
     private string Where() => _screen == null ? "" : _page switch
     {
-        PdaPage.Map => DynamicMapsBridge.ZoomLevel is { } zoom ? $"zoom {zoom:P0}" : "",
+        PdaPage.Map when _screen.Layers.IsOpen => $"on {_screen.Layers.Picked}",
+        PdaPage.Map => PdaMap.ZoomLevel is { } zoom ? $"zoom {zoom:P0}" : "",
         PdaPage.Tasks => $"task {_screen.Tasks.Index + 1} of {_screen.Tasks.Count}, {_screen.Tasks.Selected?.Name}, scrolled {_screen.Tasks.Place:P0}",
         PdaPage.Notices => $"scrolled {_screen.Notices.Scrolling.Place:P0}", PdaPage.Stats => $"scrolled {_screen.Stats.Scrolling.Place:P0}",
         _ => $"on {_screen.Options.Cursor.Section} / {_screen.Options.Cursor.Selected.Name}",
@@ -739,11 +773,11 @@ public sealed partial class PdaController : MonoBehaviour
         Plugin.Settings.Reset();
     }
 
-    private bool ZoomMap(float notches) => UsesMouse ? DynamicMapsBridge.Zoom(notches, _screen!.FromMiddleX(_pointer.X), _screen.FromMiddleY(_pointer.Y)) : DynamicMapsBridge.Zoom(notches);
+    private bool ZoomMap(float notches) => UsesMouse ? PdaMap.Zoom(notches, _screen!.FromMiddleX(_pointer.X), _screen.FromMiddleY(_pointer.Y)) : PdaMap.Zoom(notches);
 
     private void FollowPlayer()
     {
-        if (!_mapShown || !DynamicMapsBridge.Follow()) return;
+        if (!_mapShown || !PdaMap.Follow()) return;
         _contentMoves = 3;
         ActionLog.Did("map follows the player again");
     }
@@ -762,7 +796,7 @@ public sealed partial class PdaController : MonoBehaviour
 
     private bool Go(int step)
     {
-        bool moved = _page switch { PdaPage.Tasks => _screen!.Tasks.Move(step), PdaPage.Notices => _screen!.Notices.Scroll(step), PdaPage.Stats => _screen!.Stats.Scroll(step), PdaPage.Settings => _screen!.Options.Cursor.Move(step), _ => false };
+        bool moved = _page switch { PdaPage.Tasks => _screen!.Tasks.Move(step), PdaPage.Notices => _screen!.Notices.Scroll(step), PdaPage.Stats => _screen!.Stats.Scroll(step), PdaPage.Settings => _screen!.Options.Cursor.Move(step), PdaPage.Map => _screen!.Layers.IsOpen && _screen.Layers.Move(step), _ => false };
         if (moved) ActionLog.Goes($"moved on {_page}", Where);
         return moved;
     }
@@ -960,21 +994,21 @@ public sealed partial class PdaController : MonoBehaviour
         (_held, _whenPressed, _dragging, _early) = (null, null, false, false);
         _screen.Show(_page);
         _nextLayerPass = _nextStatus = _nextBars = 0f;
-        if (_mapShown) _mapShown = DynamicMapsBridge.Refit();
+        if (_mapShown) _mapShown = PdaMap.Refit();
     }
 
     private void UpdateScreen(float dt)
     {
         ShowMap();
         if (_contentMoves > 0 || _screen!.IsBooting || Time.time >= _nextBars) UpdateRestart(dt);
-        if (_mapShown && _page == PdaPage.Map) DynamicMapsBridge.Update(dt);
+        if (_mapShown && _page == PdaPage.Map) PdaMap.Update(dt);
         // While nothing happens on the page, looking ten times a second is enough.
         bool look = _contentMoves > 0 || Time.time >= _nextBars;
         if (_tasks.Step(_player!, _page == PdaPage.Tasks) is { } tasks) _screen!.Tasks.SetTasks(tasks, _player!.Location);
         bool moving = false;
         switch (_page)
         {
-            case PdaPage.Map: moving = _mapShown && DynamicMapsBridge.IsZooming; break;
+            case PdaPage.Map: moving = _mapShown && PdaMap.IsMoving; break;
             case PdaPage.Tasks:
                 _screen!.Tasks.Update(dt);
                 moving = _screen.Tasks.IsMoving;
@@ -1007,7 +1041,7 @@ public sealed partial class PdaController : MonoBehaviour
     {
         ProfileInfo info = _player!.Profile.Info;
         _screen!.UpdateBars(new PageState(_rules.Message, Time.time < _lightShownUntil ? ScreenLight.Text(light) : "", _rules.Mode == PdaMode.TwoHanded,
-            Traders.Place(_player.Location), Who(info), _mapShown ? DynamicMapsBridge.ZoomLevel : null, _mapShown && DynamicMapsBridge.IsMoved));
+            Traders.Place(_player.Location), Who(info), _mapShown ? PdaMap.ZoomLevel : null, _mapShown && PdaMap.IsMoved));
     }
 
     /// <summary>The clock, the raid's time and why there is no map. Once a second.</summary>
@@ -1015,8 +1049,7 @@ public sealed partial class PdaController : MonoBehaviour
     {
         _nextStatus = Time.time + 1f;
         // Maps have see-through parts, so nothing may stay behind them.
-        _screen!.SetNotice(_mapShown && DynamicMapsBridge.IsVisible ? "" : !Plugin.HasDynamicMaps ? "Install Dynamic Maps to see the map here"
-            : DynamicMapsBridge.Failed ? "This Dynamic Maps version has no map for the PDA" : "Finding your position");
+        _screen!.SetNotice(PdaMap.Notice(_mapShown));
         string clock = "", left = "";
         bool late = false;
         try { if (Singleton<GameWorld>.Instance?.GameDateTime is { } date) clock = new DateTime(date.Calculate().Ticks).ToString(Plugin.Settings.LongClock.Value ? "HH:mm" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture); }
@@ -1069,7 +1102,7 @@ public sealed partial class PdaController : MonoBehaviour
             _inRightHand = false;
             _gunCalm = _gunReady = 0f;
             if (_rules.Mode == PdaMode.OneHanded) _oneHand = 1f; // straight from below to the side, not past the gun
-            _followedView = Quaternion.identity;
+            _followedView = null;
             _nextMapTry = _nextStatus = _nextBars = 0f;
             _nextReport = Time.time + 3f; // the first one tells what taking it out has cost
             _power.Reset();
@@ -1087,7 +1120,7 @@ public sealed partial class PdaController : MonoBehaviour
             _idle.Reset();
             _wipe.Reset();
             _lastUse = Time.time;
-            _straight = Quaternion.identity;
+            _straight = null;
             _eyeHeight = float.NaN;
             _near.Set(Plugin.Settings.Distance.Value);
             _down.Set(0f);
@@ -1104,11 +1137,11 @@ public sealed partial class PdaController : MonoBehaviour
 
     private void ShowMap()
     {
-        if (!_mapShown && Plugin.HasDynamicMaps && Time.time >= _nextMapTry)
+        if (!_mapShown && PdaMap.Now != null && _poses.Phase != PosePhase.PuttingAway && Time.time >= _nextMapTry)
         {
             _nextMapTry = Time.time + 1f;
-            _mapShown = DynamicMapsBridge.TryShow(_screen!.Host);
-            Plugin.Logger.LogInfo($"Dynamic Maps accepted the PDA screen: {_mapShown}");
+            _mapShown = PdaMap.TryShow(_screen!.Host);
+            Plugin.Logger.LogInfo($"{PdaMap.Name} accepted the PDA screen: {_mapShown}");
             _nextLayerPass = 0f;
         }
         if (_mapShown && _page == PdaPage.Map && Time.time >= _nextLayerPass)
@@ -1179,9 +1212,9 @@ public sealed partial class PdaController : MonoBehaviour
 
         // Weight: the hands trail a little when the view turns, breathe, and move with the gun hand's steps.
         Quaternion gunHand = _right.Palm.rotation, hand = Quaternion.Inverse(facing) * gunHand;
-        if (_followedView == Quaternion.identity) { _followedView = _lastView = facing; _steadyWrist = RestWrist; _steadyHand = hand; }
-        _followedView = Quaternion.Slerp(_followedView, facing, 1f - Mathf.Exp(-13f * dt));
-        _followedView = Quaternion.RotateTowards(facing, _followedView, 3.5f);
+        if (_followedView is not { } followed) { followed = _lastView = facing; _steadyWrist = RestWrist; _steadyHand = hand; }
+        followed = Quaternion.RotateTowards(facing, Quaternion.Slerp(followed, facing, 1f - Mathf.Exp(-13f * dt)), 3.5f);
+        _followedView = followed;
 
         // Learn where the gun hand rests, but only while the view is calm: a turn swings the gun far to the left.
         bool calm = Quaternion.Angle(_lastView, facing) < 12f * dt && _oneHand >= 1f && _aim <= 0f && _sprint <= 0f;
@@ -1265,7 +1298,7 @@ public sealed partial class PdaController : MonoBehaviour
             (_inRightHand ? _right : _left).PutInHand(_device!.transform);
         }
 
-        Quaternion view = Quaternion.Slerp(_followedView, facing, aim);
+        Quaternion view = Quaternion.Slerp(followed, facing, aim);
         Quaternion body = Quaternion.Euler(0f, heading, 0f);
         Quaternion frame = Quaternion.Slerp(view, body, pose.Away);
         Vector3 position = eyes + frame * offset * scale;
@@ -1288,7 +1321,7 @@ public sealed partial class PdaController : MonoBehaviour
         _left.Hold(position, rotation, pose.Grip * (1f - 0.55f * _idle.LeftLoose), pose.Weight * (1f - freed) * (1f - vault), frame, elbow, ArmPoser.LeftThumb(_power.Thumb));
         if (_lowered <= 0f && _vault <= 0f) _pulled = Mathf.Max(_pulled, _left.Pulled);
         _screen!.Draw(_contentMoves > 0, eye.right, dt);
-        _screen.UpdateGlass(camera, dt);
+        _screen.UpdateGlass(camera, upright, dt);
         if (_rightHand > 0f)
         {
             _swung = Mathf.Max(_swung, _left.Swung, _right.Swung);
@@ -1337,9 +1370,9 @@ public sealed partial class PdaController : MonoBehaviour
         Vector3 head = _player.HeadRotation;
         Quaternion trunk = Quaternion.Euler(body.y, body.x, 0f), seen = view;
         bool turned = Mathf.Abs(head.x) > 0.05f || Mathf.Abs(head.y) > 0.05f;
-        if (!turned || _straight == Quaternion.identity) { _straight = Quaternion.Inverse(trunk) * seen; return view; }
+        if (!turned || _straight is not { } straight) { _straight = Quaternion.Inverse(trunk) * seen; return view; }
         _looksUntil = Mathf.Max(_looksUntil, Time.time + 0.05f); // also while the head comes back
-        return trunk * _straight;
+        return trunk * straight;
     }
 
     /// <summary>Points from the gun hand to just past the muzzle, from the eyes and in the size of the arms.</summary>
@@ -1360,7 +1393,7 @@ public sealed partial class PdaController : MonoBehaviour
     {
         _focus.Update(false);
         _poses.Cancel();
-        if (_mapShown) DynamicMapsBridge.Hide();
+        if (_mapShown) PdaMap.Hide();
         _mapShown = false;
         _left?.Restore();
         _right?.Restore();
@@ -1404,8 +1437,10 @@ public sealed partial class PdaController : MonoBehaviour
 
     private static void Discard(GameObject? device, PdaScreen? screen, DeviceWeather? weather)
     {
-        try { screen?.Destroy(); weather?.Destroy(); }
+        try { screen?.Destroy(); }
         catch (Exception e) { Plugin.Logger.LogWarning($"The PDA's screen could not be removed cleanly: {e.Message}"); }
+        try { weather?.Destroy(); }
+        catch (Exception e) { Plugin.Logger.LogWarning($"The rain and snow on the PDA could not be removed cleanly: {e.Message}"); }
         if (device != null) Destroy(device);
     }
 
@@ -1415,6 +1450,7 @@ public sealed partial class PdaController : MonoBehaviour
         if (_kept == null) Make();
         (_device, _body, _screen, _weather) = _kept!.Value;
         _kept = null;
+        if (_device.GetComponent<GlassPasses>() == null) _device.AddComponent<GlassPasses>().Shadow = _screen.Shadow;
         _left!.PutInHand(_device.transform);
     }
 
@@ -1424,7 +1460,7 @@ public sealed partial class PdaController : MonoBehaviour
         _arms = (new ArmPoser(_player!, true), new ArmPoser(_player!, false), _player!.Pointer);
     }
 
-    // The first time costs: the game prepares its shaders, Dynamic Maps opens its map, and the list of tasks is written. All of that
+    // The first time costs: the game prepares its shaders, the map mod opens its map, and the list of tasks is written. All of that
     // happens at the start of the raid, spread over many frames, with the PDA as small as a grain of dust in front of the player.
     private int _warm; // 0: done, else the step
     private float _warmUntil;
@@ -1463,9 +1499,9 @@ public sealed partial class PdaController : MonoBehaviour
                 case < 460:
                     // One in a frame: the page would ask for all of them at once when it is first opened.
                     if (_faces.TryDequeue(out string? face)) Traders.Picture(face);
-                    if (Plugin.HasDynamicMaps && !_warmMap && _warm % 20 == 2)
+                    if (PdaMap.Now != null && !_warmMap && _warm % 20 == 2)
                     {
-                        _warmMap = DynamicMapsBridge.TryShow(kept.Screen.Host);
+                        _warmMap = PdaMap.TryShow(kept.Screen.Host);
                         // Tried up to a few hundred times, so only the first and the one that worked are worth a line.
                         if (_warmMap || !_warmTold) did = _warmMap ? "map" : "map, not there yet";
                         _warmTold = true;
@@ -1491,7 +1527,7 @@ public sealed partial class PdaController : MonoBehaviour
     {
         if (_warm == 0) return;
         _warm = 0;
-        if (_warmMap) DynamicMapsBridge.Hide();
+        if (_warmMap) PdaMap.Hide();
         _warmMap = false;
         if (_kept is not { } kept || kept.Device == null) return;
         kept.Weather.Warm(false);
@@ -1517,16 +1553,17 @@ public sealed partial class PdaController : MonoBehaviour
     private void Make()
     {
         var device = new GameObject("FieldTerminal");
+        PdaScreen? screen = null;
         try
         {
             device.SetActive(false);
             DeviceBody? body = MakeCase(device.transform);
-            var screen = new PdaScreen(device.transform, Actions(), Plugin.Settings.Page(ResetText, ResetSettings), () => { _contentMoves = 3; _nextStatus = 0f; }, _model.Unit);
+            screen = new PdaScreen(device.transform, Actions(), Lines(), () => { _contentMoves = 3; _nextStatus = 0f; }, _model.Unit);
             _kept = (device, body, screen, new DeviceWeather(device.transform, screen.Middle, _model, screen.PageTexture));
         }
         catch (Exception)
         {
-            Destroy(device);
+            Discard(device, screen, null);
             throw;
         }
     }

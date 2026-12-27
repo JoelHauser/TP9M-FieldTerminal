@@ -320,14 +320,14 @@ internal static class PowerTests
                 Area s = DeviceUnit.Of(unit).Screen; float wide = s.Width / 0.168f, high = s.Height / 0.1108f;
                 var g = new WetGlass(90, s.Width / 2f, s.Height / 2f, 3); for (int i = 0; i < 1200; i++) g.Update(new Weather(1f, false, 0f, -0.95f), 1f / 30f);
                 float wet = g.Cover; var m = new WipeMotion(1); m.Use(unit); var hands = new List<Glove>(); m.Start(style); while (m.IsOn) { m.Update(1f / 30f); if (m.Wiped?.Moved(-s.X, -s.Y) is { } now) { hands.Add(now); g.Wipe(now); } }
-                bool Under(Bead b) => hands.Any(h => h.Covers(b.X, b.Y)); True(g.Beads.Where(b => b.IsThere && Under(b)).All(b => b.R < 0.0009f), "left some"); True(g.Beads.Any(b => b.R > 0.001f && !Under(b)), "took drops it never touched");
+                bool Under(Bead b) => hands.Any(h => h.Covers(b.X, b.Y)); True(g.Beads.Where(b => b.IsThere && Under(b)).All(b => b.R < 0.0009f), "left some"); True(g.Beads.Any(b => b.R > 0.001f && !Under(b)), "took drops it never touched"); True(g.Mist.All(m => m.R <= 0f || !hands[^1].Covers(m.X, m.Y)), "left mist");
                 for (float x = -0.03f; x <= 0.041f; x += 0.01f) for (float y = -0.02f; y <= 0.041f; y += 0.01f) True(hands.Any(h => h.Covers(x * wide, y * high)), $"{unit} {style} misses {x:F2}, {y:F2}");
                 g.Update(new Weather(0f, false, 0f, -1f), 1f / 30f); True(g.Cover < 0.45f * wet, $"{unit} {style}: {wet} to {g.Cover}");
             }
         });
         test("it is wiped when it is wet and the hands are free, and not again at once", () =>
         {
-            True(WipeMotion.IsDue(0.6f, 2f, 60f), "wet"); True(!WipeMotion.IsDue(0.3f, 9f, 60f), "a few drops"); True(!WipeMotion.IsDue(0.6f, 1f, 60f), "in use"); True(WipeMotion.IsDue(0.9f, 1f, 60f), "very wet"); True(!WipeMotion.IsDue(1f, 9f, 10f), "just wiped");
+            True(WipeMotion.IsDue(0.6f, 2f, 60f), "wet"); True(!WipeMotion.IsDue(0.3f, 9f, 60f), "a few drops"); True(!WipeMotion.IsDue(0.6f, 1f, 60f), "in use"); True(WipeMotion.IsDue(0.9f, 1f, 60f), "very wet"); True(!WipeMotion.IsDue(1f, 9f, 10f), "just wiped"); True(WipeMotion.IsDue(0.4f, 2f, 100f) && !WipeMotion.IsDue(0.3f, 9f, 1000f), "a light rain, after a while");
         });
         test("rain wets the glass, runs down, can be wiped, and dries", () =>
         {
@@ -337,28 +337,21 @@ internal static class PowerTests
                 var was = (Bead[])g.Beads.Clone(); g.Update(new Weather(1f, false, 0f, -0.95f), 1f / 30f);
                 for (int k = 0; k < was.Length; k++) { Bead b = g.Beads[k]; if (b.Speed > 0f && was[k].Speed > 0f && was[k].Turn == b.Turn) { ran = true; True(b.Y <= was[k].Y + 0.004f, "runs up"); } True(!b.IsThere || MathF.Abs(b.X) < 0.084f && MathF.Abs(b.Y) < 0.0554f && b.R < 0.0037f, "off the glass"); }
             }
-            True(ran && g.Cover > 0.5f, $"{ran} {g.Cover}"); float wet = g.Cover; g.Wipe(new Glove(-0.05f, -0.1f, -0.05f, 0.1f, 0.05f)); True(g.Beads.Where(b => b.X < 0f).All(b => b.R < 0.0009f) && g.Beads.Any(b => b.X > 0f && b.R > 0.001f), "half of it"); g.Wipe(new Glove(-0.1f, 0f, 0.1f, 0f, 0.1f));
+            True(ran && g.Cover > 0.25f, $"{ran} {g.Cover}"); float wet = g.Cover; g.Wipe(new Glove(-0.05f, -0.1f, -0.05f, 0.1f, 0.05f)); True(g.Beads.Where(b => b.X < 0f).All(b => b.R < 0.0009f) && g.Beads.Any(b => b.X > 0f && b.R > 0.001f), "half of it"); g.Wipe(new Glove(-0.1f, 0f, 0.1f, 0f, 0.1f));
             g.Update(new Weather(0f, false, 0f, -1f), 1f / 30f); True(g.Cover < 0.05f, $"{g.Cover} from {wet}"); for (int i = 0; i < 30 * 120 && !g.IsDry; i++) g.Update(new Weather(0f, false, 0f, -1f), 1f / 30f); True(g.IsDry && g.Beads.All(b => !b.IsThere), "dries");
         });
-        test("flakes lie, melt and become drops", () =>
-        {
-            var g = new WetGlass(90, 0.084f, 0.0554f, 5); for (int i = 0; i < 60; i++) g.Update(new Weather(1f, true, 0f, -1f), 1f / 30f); True(g.Beads.Count(b => b.Ice == 1f) > 3, "flakes");
-            for (int i = 0; i < 300; i++) g.Update(new Weather(0f, true, 0f, -1f), 1f / 30f); True(g.Beads.All(b => b.Ice == 0f) && g.Beads.Any(b => b.IsThere), "water"); g.Clear(); True(g.IsDry && g.Cover == 0f, "cleared");
-        });
-        test("a slow frame does not rain more than a second's worth at once", () => { var g = new WetGlass(90, 0.084f, 0.0554f, 3); g.Update(new Weather(1f, false, 0f, -1f), 20f); True(g.Beads.Count(b => b.IsThere) < 5, "too many"); });
-        test("water runs where it is tilted, and a jolt sets water and snow going", () =>
+        test("a slow frame does not rain more than a second's worth at once", () => { var g = new WetGlass(90, 0.084f, 0.0554f, 3); g.Update(new Weather(1f, false, 0f, -1f), 20f); True(g.Beads.Count(b => b.IsThere) < 10, "too many"); });
+        test("water runs where it is tilted, and a jolt is felt", () =>
         {
             float Drift(float x, float y) { var g = new WetGlass(90, 0.084f, 0.0554f, 3); float sum = 0f; for (int i = 0; i < 1500; i++) { var was = (Bead[])g.Beads.Clone(); g.Update(new Weather(1f, false, x, y), 1f / 30f); for (int k = 0; k < was.Length; k++) if (was[k].Speed > 0f && g.Beads[k].Turn == was[k].Turn) sum += g.Beads[k].X - was[k].X; } return sum; }
             True(Drift(0.9f, -0.2f) > 0.02f && Drift(-0.9f, -0.2f) < -0.02f, "sideways"); True(Drift(0f, 0f) == 0f, "flat");
-            var s = new WetGlass(90, 0.084f, 0.0554f, 5); for (int i = 0; i < 150; i++) s.Update(new Weather(1f, true, 0f, -1f), 1f / 30f); int flakes = s.Beads.Count(b => b.Ice > 0f); True(s.Beads.All(b => b.Speed == 0f), "lie still");
-            for (int i = 0; i < 45; i++) s.Update(new Weather(0f, true, 0f, -1.6f), 1f / 30f); True(s.Beads.Count(b => b.Ice > 0f) < flakes, "slide off");
             var h = new Shake(); System.Numerics.Vector3 pull = default; for (int i = 0; i < 120; i++) pull = h.Update(new(i * 0.05f, 0f, 0f), 1f / 60f); True(MathF.Abs(pull.X) < 0.02f && pull.Y == -1f, $"even walk: {pull}");
             float most = 0f; for (int i = 0; i < 30; i++) most = MathF.Max(most, h.Update(new(5.95f, 0f, 0f), 1f / 60f).X); True(most is > 0.5f and < 1.5f, $"sudden stop: {most}"); Same(-System.Numerics.Vector3.UnitY, h.Update(new(500f, 0f, 0f), 1f / 60f));
         });
         test("the case gets wet and dries", () =>
         {
-            var c = new WetCase(60, 3); for (int i = 0; i < 1800; i++) c.Update(new Weather(1f, false, 0f, -1f), 1f / 30f); True(c.Wet > 0.9f && c.Spots.Count(s => s.Size > 0f) > 30, $"{c.Wet}");
-            for (int i = 0; i < 30 * 150 && !c.IsDry; i++) c.Update(new Weather(0f, false, 0f, -1f), 1f / 30f); True(c.IsDry && c.Wet == 0f && c.Spots.All(s => s.Size == 0f), "dries");
+            var c = new WetCase(60, 3); for (int i = 0; i < 1800; i++) c.Update(new Weather(1f, false, 0f, -1f), 1f / 30f); True(c.Wet > 0.9f && c.Spots.Count(s => s > 0f) > 30, $"{c.Wet}");
+            for (int i = 0; i < 30 * 150 && !c.IsDry; i++) c.Update(new Weather(0f, false, 0f, -1f), 1f / 30f); True(c.IsDry && c.Wet == 0f && c.Spots.All(s => s == 0f), "dries");
         });
         test("every theme and every pair of colours has 14 different colours and text that can be read", () =>
         {

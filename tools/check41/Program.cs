@@ -194,6 +194,25 @@ foreach (string release in args.Skip(1))
         Function("MiniMapController", "Open", "MapDef", "Vector2");
         Function("MainMapController", "Open", "MapDef", "Vector2", "Player", "Boolean");
         Function("MiniMapViewport", "SetZoom", "Single"); Function("MainMapViewport", "SetZoom", "Single"); Function("MainMapViewport", "ClampCenter", "Vector2");
+        // What the player can hide on the PDA, see MapMarks.
+        Names("MapMarker", "Category", "_imagePath"); Names("MapLayer", "Status");
+        TypeDefinition? own = All(maps).FirstOrDefault(t => t.Name == "Settings" && t.Fields.Any(f => f.Name == "ShowPlayerMarker"));
+        Check(own != null, "the settings of Dynamic Maps");
+        TypeDefinition? floors = All(maps).First(t => t.Name == "MapLayer").Properties.FirstOrDefault(p => p.Name == "Status")?.PropertyType.Resolve();
+        foreach (string status in new[] { "Hidden", "Underneath" }) Check(floors != null && floors.Fields.Any(f => f.Name == status), $"MapLayer.Status has no {status}");
+        Assembly core = Assembly.LoadFrom(Path.Combine(built, "FieldTerminal.Core.dll"));
+        Type kinds = core.GetType("FieldTerminal.Core.MapKinds", true)!;
+        string[] known = ((IEnumerable<string>)kinds.GetProperty("Categories")!.GetValue(null)!).ToArray();
+        string[] texts = All(maps).SelectMany(t => t.Methods).Where(m => m.HasBody).SelectMany(m => m.Body.Instructions).Where(i => i.OpCode == OpCodes.Ldstr).Select(i => (string)i.Operand).ToArray();
+        string[] files = Directory.GetFiles(release, "*.json*", SearchOption.AllDirectories).Select(File.ReadAllText).ToArray();
+        foreach (string category in known) Check(texts.Contains(category, StringComparer.OrdinalIgnoreCase) || files.Any(f => f.IndexOf($"\"{category}\"", StringComparison.OrdinalIgnoreCase) >= 0), $"no marker has the category {category}");
+        var missing = new List<string>();
+        foreach (object kind in (System.Collections.IEnumerable)kinds.GetField("All")!.GetValue(null)!)
+        {
+            string? name = (string?)kind.GetType().GetProperty("Own")!.GetValue(kind);
+            if (name != null && own != null && !own.Fields.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase))) missing.Add((string)kind.GetType().GetProperty("Name")!.GetValue(kind)!);
+        }
+        Console.WriteLine($"  kinds of markers it has no switch for, so the PDA does not offer them: {(missing.Count == 0 ? "none" : string.Join(", ", missing))}{(All(maps).Any(t => t.Name == "ContainerLootMarkerProvider") ? "" : ", and loot in containers looks like other loot")}");
         // Not in every version, and then not needed.
         if (All(maps).Any(t => t.Name == "CircleMaskImage")) Names("CircleMaskImage", "Circle");
         AssemblyDefinition drawing = Read(Directory.GetFiles(release, "Unity.VectorGraphics.dll", SearchOption.AllDirectories).Single());

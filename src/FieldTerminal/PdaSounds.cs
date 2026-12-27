@@ -23,14 +23,14 @@ internal sealed partial class PdaSounds
     private readonly GameClips _game = new();
 
     /// <summary>Times match the keys in PdaPoses.</summary>
-    public void Draw() => Start(
+    public void Draw() => Start(false,
         (0.02f, () => Item(Cloth, EInventorySoundType.pickup, 0.9f)),
         (0.20f, () => Game(GameClips.HeavyDraw, 0.75f)),
         (0.42f, () => Game(GameClips.Draw, 1f)),
         (1.12f, () => Item(Plastic, EInventorySoundType.pickup, 0.8f)));
 
     /// <param name="from">Seconds into the movement at which it starts, when the PDA was not all the way up.</param>
-    public void PutAway(float speed, float from) => Start(new (float At, Action Play)[]
+    public void PutAway(float speed, float from) => Start(false, new (float At, Action Play)[]
     {
         (0.55f, () => Game(_game.Has(GameClips.Stow) ? GameClips.Stow : GameClips.PutAway, 1f)),
         (0.95f, () => { if (!_game.Has(GameClips.Stow)) Item(Fabric, EInventorySoundType.drop, 1f); }),
@@ -43,13 +43,13 @@ internal sealed partial class PdaSounds
     public void SwitchOff() => Own("pda_off");
 
     /// <summary>One hand to two hands or back.</summary>
-    public void ChangeHands() => Start((0f, () =>
+    public void ChangeHands() => Start(false, (0f, () =>
     {
         if (_game.Has(GameClips.Sleeve)) Game(GameClips.Sleeve, 1f); else Item(Plastic, EInventorySoundType.pickup, 0.7f);
     }));
 
     /// <summary>Looking it over: the case creaks when it is tilted, and the glove moves when it is turned around.</summary>
-    public void Inspect() => Start(
+    public void Inspect() => Start(true,
         (0.05f, () => Item(Cloth, EInventorySoundType.pickup, 0.35f)),
         (1.60f, () => Item(Plastic, EInventorySoundType.pickup, 0.30f)),
         (2.95f, () => Item(Cloth, EInventorySoundType.drop, 0.55f)),
@@ -57,7 +57,7 @@ internal sealed partial class PdaSounds
         (InspectMotion.TakesHold + 0.50f, () => Item(Plastic, EInventorySoundType.pickup, 0.45f)));
 
     /// <summary>The glove goes over the glass.</summary>
-    public void Wipe(WipeMotion wipe) => Start(
+    public void Wipe(WipeMotion wipe) => Start(true,
         (0.05f, () => Item(Cloth, EInventorySoundType.pickup, 0.45f)),
         (wipe.Lands, () => Item(Cloth, EInventorySoundType.drop, wipe.Style == WipeStyle.Light ? 0.5f : 0.8f)),
         (wipe.Length - 0.35f, () => Item(Plastic, EInventorySoundType.pickup, 0.40f)));
@@ -91,12 +91,17 @@ internal sealed partial class PdaSounds
     }
 
     /// <summary>The hand turned back before it had the PDA.</summary>
-    public void CancelReach() => Start((0f, () => Item(Cloth, EInventorySoundType.drop, 0.45f)));
+    public void CancelReach() => Start(false, (0f, () => Item(Cloth, EInventorySoundType.drop, 0.45f)));
 
     /// <summary>The PDA was on its way down and comes back up.</summary>
-    public void Return() => Start((0f, () => Item(Cloth, EInventorySoundType.pickup, 0.45f)));
+    public void Return() => Start(false, (0f, () => Item(Cloth, EInventorySoundType.pickup, 0.45f)));
 
     public void Stop() => _cues.Clear();
+
+    /// <summary>Looking it over or wiping was broken off: what is still to come of its sounds must not be heard.</summary>
+    public void BreakOff() { if (_breaks) Stop(); }
+
+    private bool _breaks; // the sounds under way belong to something that can be broken off
 
     public void Update(float deltaTime)
     {
@@ -113,8 +118,9 @@ internal sealed partial class PdaSounds
         }
     }
 
-    private void Start(params (float, Action)[] cues)
+    private void Start(bool breaks, params (float, Action)[] cues)
     {
+        _breaks = breaks;
         _cues.Clear();
         _cues.AddRange(cues);
         _time = 0f;

@@ -6,8 +6,9 @@ SPT 5.0 client mod: BepInEx 6 IL2CPP, .NET 10, Harmony. Fork of Maximozev/TP9M-F
 
 ## State
 
+- **0.23.0** (2026-12-27, 4.1 and 5.0): the map comes from Satellite or Dynamic Maps (`PdaMap`), with choices for what is on it and a list of layers; rain and snow can be seen and build up; TraceSix no longer blanks the page; the sun in the glass is hidden behind the head. 198 tests pass. Two reviews of the new code are worked in. Installed 2026-12-27 in `H:\SPT4.1.X` and `H:\SPT4.1.X FIKA` (the 5.0 build in `H:\5PT`). **Not run in a raid yet**, and Satellite itself was in none of these games. Look at: the first connection to Satellite, "Satellite: line closed" in the log (its time in a frame), how much snow and rain there is, "the PDA's own work" while it snows.
 - **0.22.1** (2026-12-27): review of the whole code, nothing new for the player. Everything that a raid leaves behind is cleared in one place (`Leave`), an error while putting the PDA away no longer repeats, a PDA that the game destroys gives the weapon back, theme changes no longer tint pictures, the map gets its own colours back at once. Speed: `PlainMath` (vector maths without calls into the game, for `PdaController`, `ArmPoser`, `PdaPoses`), `FirstRuns` in `WorkWatch.cs` (compiles the mod's methods ahead), long lists and the map in steps. 163 tests pass, `.work/run` 27 runs 0 wrong, all interop checks pass, every page and movement is the same as before. **Not run in a raid yet.** Look in the log for "Compiled ahead", "the game took" (whose time the switch to one hand is) and the longest work in one frame.
-- 0.22.0 (2026-12-27): the map of Dynamic Maps is drawn in the colours of the theme (setting "Map in theme colours", on). `MapInk` (Core) gives every kind of ground its colour, `MapPaint` recolours the live map and gives the colours back when it is shown elsewhere. 169 tests pass, all interop checks pass. Installed in `H:\5PT` on 2026-12-27, uncommitted. **Not run in a raid yet.** Look at: names on the map with every theme, the first seconds after taking it out, the player's own map screen (must look as always), changing floors.
+- 0.22.0 (2026-12-27): the map of Dynamic Maps is drawn in the colours of the theme (setting "Map in theme colours", on). `MapInk` (Core) gives every kind of ground its colour, `MapPaint` recolours the live map and gives the colours back when it is shown elsewhere. 169 tests pass, all interop checks pass. Installed in `H:\5PT` on 2026-12-27. **Not run in a raid yet.** Look at: names on the map with every theme, the first seconds after taking it out, the player's own map screen (must look as always), changing floors.
 - 0.21.0 (2026-12-27): three devices to choose from (setting "Device": Field PDA, Rugged tablet, Handheld console). Changing it while one is out puts that away and takes the new one out, on the same page. Each device has its own model, grip, thumbs and wipes. 166 tests pass, all interop checks pass. Played on Woods 2026-12-27 without exceptions from the mod: all devices, all themes, one hand. Not covered: rain and snow, putting it away with the key, extracting. Longest work in one frame: 34 ms changing colours, 26 ms first time out, 21 ms new pages and one hand.
 - 0.20.0 (2026-12-27, installed for a few hours, never played as far as known): four interfaces (Zone, Terminal, Handheld, Field; players see "Theme") with a restart animation that comes back to the same page and line, a lowered hold one wheel notch below the furthest, a new wipe in three variations.
 - 0.19.0 was played, without exceptions from the mod. The user found the wipe poor (it came from behind the tablet, and not in one sweep); 0.20.0 replaces it.
@@ -17,7 +18,7 @@ SPT 5.0 client mod: BepInEx 6 IL2CPP, .NET 10, Harmony. Fork of Maximozev/TP9M-F
 
 ## SPT 4.1
 
-Not run in the game yet. The sources are those of 5.0 with as few changes as possible, so that its changes can be merged over. What differs is in `src/FieldTerminal/Compat` and `src/FieldTerminal.Core/Compat`; put new differences there too:
+0.22.1 was played in a winter raid 2026-12-27 (no Dynamic Maps): all good but for winter snow on the glass. 0.22.2 fixed that (confirmed in a raid) and blanked the page with TraceSix, which 0.23.0 fixes. The sources are those of 5.0 with as few changes as possible, so that its changes can be merged over. What differs is in `src/FieldTerminal/Compat` and `src/FieldTerminal.Core/Compat`; put new differences there too:
 
 - `Core/Compat/Polyfills.cs`: what .NET 4.7.2 lacks. Core and its tests build for both.
 - `Compat/Il2Cpp.cs`: stand-ins for the IL2CPP names (`IntPtr` is the object itself). `Compat/Game41.cs`: every member the 4.1 game names or hides differently.
@@ -59,17 +60,25 @@ dotnet run -c Release --project tools/check41 -- "H:\SPT4.1.X" .work/dm41/rel-1.
 ## Code
 
 - `src/FieldTerminal.Core`: rules and movements without the game, unit tested. `InspectMotion`, `IdleMotion`, `WipeMotion`, `WetGlass` (drops, flakes, the case), `Shake` (what the water feels), `Themes`, `Reboot` (the stages of the restart), `DeviceUnit` (everything that differs between devices), `UnitSwap` (when one is changed for another).
-- `src/FieldTerminal`: the game side. `PdaController` runs everything, `ArmPoser` places the arms, `PdaPoses` has the poses, `PdaScreen` and the pages draw the screen, `DeviceModel` loads a device's mesh and textures a little each frame, `Skin` says where everything is in each interface, `BootView` draws the restart, `DeviceWeather` the drops, `Glass` the materials, `Settings` the options, `WorkWatch` the timings in the log.
+- `src/FieldTerminal`: the game side. `PdaController` runs everything, `ArmPoser` places the arms, `PdaPoses` has the poses, `PdaScreen` and the pages draw the screen, `DeviceModel` loads a device's mesh and textures a little each frame, `Skin` says where everything is in each interface, `BootView` draws the restart, `DeviceWeather` hands the weather to the game (`Weathering`, `SnowCover`, `WeatherLook` in Core make it), `Glass` the materials, `GlassPasses` what is done to the glass between the game's steps of drawing, `PdaMap` is the only way to the map, `Settings` the options, `WorkWatch` the timings in the log.
 
 Another device: a model script like `assets/model/build_console.py`, textures through `tools/model/pack_textures.py`, an entry in `tools/hand_preview/units.json`, then `fit_grip.py`, `fit_index.py`, `fit_thumbs.py` (one at a time, they all write `units.json`), the wipes, `write_units.py`, and a description in `Units.cs`. `Units.Hands.cs` and `WipeWays.cs` are generated.
 
+Satellite (`src/FieldTerminal/Satellite`, `Core/Satellite`): our own client for the pages its server part serves at `/satellite/` (`api/maps`, `api/places`, `api/things`, the stream `api/stream`, picture tiles). `SatelliteLink` listens on a thread, `SatelliteWorker` opens and colours pictures on another, `SatellitePlan` decides what is drawn. The tiles are WebP; `Vp8Picture` is our own reader, written from RFC 6386. Satellite is CC BY-NC 4.0: never copy its code, lists or pictures, never ship them, and keep its credit on the map.
+
 Traps:
 
+- The glass has the mark of the hands only between `AfterGBuffer` and the snow (`GlassPasses`). After that it must be 0, or TraceSix's pass OBJCLEAR blanks the page. In Unity 2022 a surface whose shader sets no stencil also wipes the case's mark.
+- The sky mirrored in the glass does not know the player: `HeadShade` and `GlassShadow` hide the sun behind him.
+- Meshes have to run clockwise seen from outside: the game's shaders leave out the back. All drops and flakes were invisible because of that until 0.23.0. A test checks it.
+- Snow and drops on the case use the shader of the case, not that of the glass, which glows.
+- Markers of Dynamic Maps are hidden with a see-through group only (`MapMarks`), never switched off: the player's own map shows the same ones.
+- A map that Satellite does not have fails for that raid only, or the page would go back and forth between two maps.
 - The map on the PDA is the player's own map, moved over. Whatever is changed on it has to be given back. Its drawings are meshes with a colour per point; all maps use the same few colours (`MapInk.Legend`).
 - The game squashes the arms in depth (`RibcageScaleCurrent`, 0.80 at a field of view of 65). `ArmPoser` works in the collarbone's space with `TransformPoint`/`TransformVector`; one average scale puts the hands inside the case.
 - The page has to lie in front of the case's own glass (`DeviceUnit.Front`), or the screen is black.
 - The elbow is a hinge. Do not turn it sideways to reach a place.
-- `Hidden/Snowy` paints snow on everything whose stencil & 3 is 0. The case uses `_StencilType` 2; the glass is in render queue 2010, water and flakes in 2011.
+- `Hidden/Snowy` paints snow on everything whose stencil & 3 is 0. The case uses `_StencilType` 2; the glass is in render queue 2010, water and flakes in 2011, and `GlassPasses` finds them by that.
 - The 14 colours of a theme must all differ: a change of theme finds each part of the page by its old colour. A test checks it, and that the text can be read.
 - Weather: `RainController.IsCameraUnderRain`, `Intensity`, `FallingVectorV3`; in winter it is snow.
 - `LookX`/`LookY` are only above zero while the game's free look key is held.

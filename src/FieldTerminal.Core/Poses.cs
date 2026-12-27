@@ -226,8 +226,7 @@ public sealed class PosePlayer
     }
 
     /// <param name="speed">1 is calm. Asking again while it is on its way can only make it faster.</param>
-    /// <param name="earliest">When it is still being taken out: the first part before this is not needed.</param>
-    public void PutAway(float speed = 1f, float earliest = 0f)
+    public void PutAway(float speed = 1f)
     {
         if (Phase == PosePhase.PuttingAway && speed > _speed) _speed = speed;
         if (Phase == PosePhase.Hidden || Phase == PosePhase.PuttingAway) return;
@@ -236,7 +235,7 @@ public sealed class PosePlayer
         if (DeviceVisible)
         {
             // Turning back on the way up goes on from the same height, not from in front of the eyes.
-            _time = Phase == PosePhase.Drawing ? Nearest(earliest) : 0f;
+            _time = Phase == PosePhase.Drawing ? Nearest() : 0f;
             Phase = PosePhase.PuttingAway;
             Glide();
         }
@@ -251,10 +250,10 @@ public sealed class PosePlayer
     }
 
     /// <summary>The time in putting away, before the hand lets go, at which the device is closest to where it is now.</summary>
-    private float Nearest(float earliest)
+    private float Nearest()
     {
-        float best = earliest, least = float.MaxValue;
-        for (float t = earliest; t < _releaseTime; t += 0.02f)
+        float best = 0f, least = float.MaxValue;
+        for (float t = 0f; t < _releaseTime; t += 0.02f)
         {
             Pose p = _putAway.Sample(t);
             float x = p.X - Current.X, y = p.Y - Current.Y, z = p.Z - Current.Z, turn = (p.Pitch - Current.Pitch) / 200f, over = (p.Yaw - Current.Yaw) / 600f, away = x * x + y * y + z * z + turn * turn + over * over;

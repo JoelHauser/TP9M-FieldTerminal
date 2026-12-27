@@ -43,7 +43,7 @@ public sealed partial class PdaController
         EndWarmUp();
         Remove(); // gives the arms and the map back
         Drop();
-        DynamicMapsBridge.Release();
+        PdaMap.Release();
         _sounds.Close();
         _nextModel?.Destroy();
         _model?.Destroy();
@@ -71,10 +71,10 @@ internal sealed partial class GameClips
     }
 }
 
-internal static partial class DynamicMapsBridge
+internal sealed partial class DynamicMapsBridge
 {
     /// <summary>The map belongs to the player's own map screen again, in its own colours, at once and not a little in every frame.</summary>
-    public static void Release()
+    public void Release()
     {
         Hide();
         for (int i = 0; i < 1000 && _paint.IsOn; i++) Paint(null);

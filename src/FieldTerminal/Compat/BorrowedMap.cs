@@ -23,6 +23,7 @@ internal sealed class BorrowedMap : MonoBehaviour
         public readonly object MiniController = mini, MainController = main;
     }
 
+    private Action _leaving = null!; // before the player's own map screen shows it
     private Component _dm = null!; // the map screen of Dynamic Maps
     private RectTransform? _host;
     private Behaviour? _keys;
@@ -37,14 +38,14 @@ internal sealed class BorrowedMap : MonoBehaviour
     public object? _scrollMaskImage => (LooseCall.Get(_dm, "_scrollMask") as Mask)?.graphic; // 1.3.0 keeps only the mask, not its picture
     private string Shown => LooseCall.Get(_dm, "_mode")!.ToString();
 
-    public static BorrowedMap Of(Component screen)
+    public static BorrowedMap Of(Component screen, Action leaving)
     {
         // Without these it cannot work at all: say so now, with the name that is missing, and not in the middle of a raid.
         foreach (string field in new[] { "_mapView", "_scrollMask", "_mode", "_mapChanged", "_peekComponent", "_miniController", "_mainController", "IsShowingMapScreen" }) LooseCall.Get(screen, field);
         foreach (string function in new[] { "RequestMode", "EnsureInRaidMapAvailable", "ApplyLayout", "UpdateActiveMap", "DestinationViewportState", "ApplyDisplayedViewportState" })
             if (!LooseCall.Has(screen, function)) throw new MissingMethodException(screen.GetType().Name, function);
         var map = (PdaController.Instance ?? throw new InvalidOperationException("the PDA is not there")).gameObject.AddComponent<BorrowedMap>();
-        map._dm = screen;
+        (map._dm, map._leaving) = (screen, leaving);
         Plugin.Logger.LogInfo("This Dynamic Maps version has no map for other mods, so the PDA borrows the one of the raid.");
         return map;
     }
@@ -95,6 +96,7 @@ internal sealed class BorrowedMap : MonoBehaviour
                 if (_displayedExternalMap == null) return;
                 // It was opened with the PDA's view. Once more with the player's own, before anybody sees it.
                 GiveBack();
+                _leaving();
                 LooseCall.Set(_dm, "_mapChanged", true);
                 LooseCall.Invoke(_dm, "RequestMode", "Main", false, true);
                 return;

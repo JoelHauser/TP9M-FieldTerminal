@@ -114,8 +114,10 @@ internal sealed class StatsView
             _last[i].Name.rectTransform.anchoredPosition = new Vector2(0f, -top);
             _last[i].Value.rectTransform.anchoredPosition = new Vector2(0f, -(top + 15f));
             changed |= Put(_last[i].Name, kill.Name.Length > 0 ? $"{kill.Name}, {kind}" : kind) | Put(_last[i].Value, RaidStats.Details(kill));
+            _last[i].Name.enabled = _last[i].Value.enabled = true;
             top += KillStep;
         }
+        for (int i = last; i < _last.Count; i++) _last[i].Name.enabled = _last[i].Value.enabled = false;
         for (int i = 0; i < _headings.Count; i++) _headings[i].Text.enabled = _headings[i].Line.enabled = i < heading;
         _scroll.SetHeight(top + 4f);
         return changed;

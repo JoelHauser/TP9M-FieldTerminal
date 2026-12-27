@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using BepInEx.Bootstrap;
+using BepInEx.Configuration;
 using FieldTerminal.Core;
 using TMPro;
 using UnityEngine;
@@ -12,16 +13,33 @@ namespace FieldTerminal;
 /// itself comes from its public functions for other mods. When an update takes something away, only that part of the
 /// PDA stops, and the log says which.
 /// </summary>
-internal static partial class DynamicMapsBridge
+internal sealed partial class DynamicMapsBridge : IMapSource
 {
-    private static object? _screen;
-    private static bool _cannotTell;
+    private readonly MapMarks? _marks; // what the player wants to see of it
+
+    public DynamicMapsBridge(ConfigFile config)
+    {
+        IsInstalled = Chainloader.PluginInfos.ContainsKey(Plugin.DynamicMapsId);
+        if (!IsInstalled) return; // no choices for something that is not there
+        try { _marks = new MapMarks(config, Mod); }
+        catch (Exception e) { Report("choosing what the map shows", e); }
+    }
+
+    public string Name => "Dynamic Maps";
+    public bool IsInstalled { get; }
+    public string Why => "This Dynamic Maps version has no map for the PDA";
+    public IReadOnlyList<PdaOption> Options => _marks?.Options ?? [];
+
+    private static Assembly Mod => Chainloader.PluginInfos[Plugin.DynamicMapsId].Instance.GetType().Assembly;
+
+    private object? _screen;
+    private bool _cannotTell;
 
     /// <summary>This version of Dynamic Maps cannot give the PDA its map. Everything else keeps working.</summary>
-    public static bool Failed { get; private set; }
+    public bool Failed { get; private set; }
 
     /// <summary>Shows the live map inside host, zoomed in and following the player. Returns false while Dynamic Maps is not ready or refuses.</summary>
-    public static bool TryShow(RectTransform host)
+    public bool TryShow(RectTransform host)
     {
         if (Failed) return false;
         try
@@ -41,20 +59,20 @@ internal static partial class DynamicMapsBridge
     }
 
     // "Mini" is always centred on the player. "Main" stays where it is put, so it takes over while the player looks elsewhere.
-    private static bool Register(string kind) => LooseCall.Invoke(_screen!, "TryRegisterExternalMap", Plugin.Id, _host, kind) is true;
+    private bool Register(string kind) => LooseCall.Invoke(_screen!, "TryRegisterExternalMap", Plugin.Id, _host, kind) is true;
 
     /// <summary>Null as long as the game has not made the map screen yet.</summary>
-    private static object? FindScreen()
+    private object? FindScreen()
     {
-        Assembly mod = Chainloader.PluginInfos[Plugin.DynamicMapsId].Instance.GetType().Assembly;
+        Assembly mod = Mod;
         Type type = mod.GetTypes().FirstOrDefault(t => t.Name == "ModdedMapScreen")
             ?? mod.GetTypes().FirstOrDefault(t => t.GetMethod("TryRegisterExternalMap") is { IsStatic: false }) ?? throw new TypeLoadException("no map screen for other mods");
         MethodInfo find = typeof(Resources).GetMethods().First(m => m.Name == "FindObjectsOfTypeAll" && m.IsGenericMethodDefinition && m.GetParameters().Length == 0);
         object? screen = find.MakeGenericMethod(type).Invoke(null, null) is IEnumerable found ? found.Cast<object?>().FirstOrDefault(s => s is UnityEngine.Object there && there != null) : null;
-        return screen == null || LooseCall.Has(screen, "TryRegisterExternalMap") ? screen : Compat.BorrowedMap.Of((Component)screen); // 4.1: no release has that function yet
+        return screen == null || LooseCall.Has(screen, "TryRegisterExternalMap") ? screen : Compat.BorrowedMap.Of((Component)screen, GiveBack); // 4.1: no release has that function yet
     }
 
-    public static bool IsVisible
+    public bool IsVisible
     {
         get
         {
@@ -70,18 +88,26 @@ internal static partial class DynamicMapsBridge
         }
     }
 
-    public static void Hide()
+    public void Hide()
     {
         _center = null;
         if (_screen == null) return;
         try { LooseCall.Invoke(_screen, "UnregisterExternalMap", Plugin.Id); }
         catch (Exception e) { Report("giving the map back", e); }
-        Paint(null); // at once: the mini map shows the same one
+        GiveBack(); // at once: the mini map shows the same one
+    }
+
+    /// <summary>The map is about to be shown somewhere else: everything on it looks and shows as Dynamic Maps wants it.</summary>
+    private void GiveBack()
+    {
+        Ink(null);
         Thin();
+        try { _marks?.GiveBack(); }
+        catch (Exception e) { Report("giving back what was hidden", e); }
     }
 
     /// <summary>The place for the map has another size now. Dynamic Maps only looks at that when a map is new to it, and keeps zoom and place meanwhile.</summary>
-    public static bool Refit()
+    public bool Refit()
     {
         if (_screen == null || _host == null) return false;
         try
@@ -96,18 +122,24 @@ internal static partial class DynamicMapsBridge
         }
     }
 
-    private static readonly MapPaint _paint = new();
-    private static bool _paintFailed;
+    private readonly MapPaint _paint = new();
+    private bool _paintFailed;
 
     /// <summary>The map has the colours of the page, or gets them in a moment. MapPaint also gives the names their edges then.</summary>
-    public static bool IsPainted => _paint.IsOn || !_paintFailed && Plugin.Settings.MapColours.Value;
+    private bool IsPainted => _paint.IsOn || !_paintFailed && Plugin.Settings.MapColours.Value;
 
     // The names with a thicker edge, and how thick it was. The player's own map shows the same ones.
-    private static readonly Dictionary<IntPtr, (TMP_Text Text, float Width)> _thick = [];
-    private static bool _thinReported;
+    private readonly Dictionary<IntPtr, (TMP_Text Text, float Width)> _thick = [];
+    private bool _thinReported;
 
     /// <summary>Most labels are white on a nearly white map: a thick dark edge keeps them readable at arm's length.</summary>
-    public static void Thicken(TMP_Text text)
+    public void Dress(RectTransform host)
+    {
+        if (IsPainted) return; // then the names get the edge of the theme, see MapPaint
+        foreach (TMP_Text text in host.GetComponentsInChildren<TMP_Text>(false)) Thicken(text);
+    }
+
+    private void Thicken(TMP_Text text)
     {
         // Labels that are not active yet have no material and would throw, so they wait for a later pass.
         if (_thick.ContainsKey(text.Pointer) || text.fontSharedMaterial == null) return;
@@ -125,7 +157,7 @@ internal static partial class DynamicMapsBridge
         }
     }
 
-    private static void Thin()
+    private void Thin()
     {
         foreach ((TMP_Text text, float width) in _thick.Values)
             try { if (text != null && text.fontSharedMaterial != null) text.outlineWidth = width; }
@@ -135,7 +167,13 @@ internal static partial class DynamicMapsBridge
 
     /// <summary>Every frame, also while the PDA is away: draws the map in the colours of the page, and in its own again when it is shown elsewhere. Returns true when it looks different now.</summary>
     /// <param name="page">Null: its own colours.</param>
-    public static bool Paint(PageColours? page)
+    public bool Paint(PageColours? page)
+    {
+        bool chosen = _screen != null && !Failed && (_marks?.Update(_screen, IsVisible) ?? false);
+        return Ink(page) || chosen;
+    }
+
+    private bool Ink(PageColours? page)
     {
         if (_screen == null || _paintFailed || page == null && !_paint.IsOn) return false;
         if (page != null && _thick.Count > 0) Thin(); // before it looks what their own edges are
@@ -152,7 +190,7 @@ internal static partial class DynamicMapsBridge
     private static void Report(string what, Exception e)
     {
         string version = "?";
-        try { version = Chainloader.PluginInfos[Plugin.DynamicMapsId].Instance.GetType().Assembly.GetName().Version?.ToString() ?? version; }
+        try { version = Mod.GetName().Version?.ToString() ?? version; }
         catch (Exception) { /* Only for the text. */ }
         Exception cause = e is TargetInvocationException { InnerException: { } inner } ? inner : e;
         Plugin.Logger.LogWarning($"Dynamic Maps {version} does not work with this PDA version for: {what}. The rest of the PDA is not affected. ({cause.GetType().Name}: {cause.Message})");
@@ -160,24 +198,24 @@ internal static partial class DynamicMapsBridge
 
     // Dynamic Maps gives every screen of another mod its own view, but offers no function to zoom or move it. Changing
     // that view leaves the player's own map and its settings alone.
-    private static float _wanted, _zoom;
-    private static bool _zoomFailed, _moveFailed, _renamed;
-    private static object? _shownMap, _viewport;
-    private static RectTransform? _host;
-    private static Vector2? _center; // where the player has moved the map to; null: it follows the player
-    private static Vector2 _focus; // stays where it is on the screen while zooming
+    private float _wanted, _zoom;
+    private bool _zoomFailed, _moveFailed, _renamed;
+    private object? _shownMap, _viewport;
+    private RectTransform? _host;
+    private Vector2? _center; // where the player has moved the map to; null: it follows the player
+    private Vector2 _focus; // stays where it is on the screen while zooming
 
     /// <summary>The map has been moved away from the player.</summary>
-    public static bool IsMoved => _center != null;
+    public bool IsMoved => _center != null;
 
     /// <summary>Zooms in (positive) or out by notches of the mouse wheel. Returns false at the end of the range.</summary>
     /// <param name="right">What to zoom at, from the middle of the map. Only when it has been moved: otherwise the player stays in the middle.</param>
-    public static bool Zoom(float notches, float right = 0f, float up = 0f) => Zoom((now, _) => now * Mathf.Pow(1.22f, notches), right, up);
+    public bool Zoom(float notches, float right = 0f, float up = 0f) => Zoom((now, _) => now * Mathf.Pow(1.22f, notches), right, up);
 
     /// <summary>0 is all the way out, 1 all the way in.</summary>
-    public static bool ZoomTo(float level) => Zoom((_, view) => view.Least * Mathf.Pow(view.Most / view.Least, level), 0f, 0f);
+    public bool ZoomTo(float level) => Zoom((_, view) => view.Least * Mathf.Pow(view.Most / view.Least, level), 0f, 0f);
 
-    private static bool Zoom(Func<float, ZoomView, float> to, float right, float up)
+    private bool Zoom(Func<float, ZoomView, float> to, float right, float up)
     {
         if (View() is not { } view) return false;
         float before = _wanted > 0f ? _wanted : view.Now;
@@ -192,7 +230,7 @@ internal static partial class DynamicMapsBridge
     }
 
     /// <summary>Moves the map under the pointer, in units of the page. From then on it stays where it is.</summary>
-    public static bool Pan(float right, float up)
+    public bool Pan(float right, float up)
     {
         if (_moveFailed || View() is not { } view) return false;
         try
@@ -226,7 +264,7 @@ internal static partial class DynamicMapsBridge
     }
 
     /// <summary>Back to the player. Returns false when it is there already.</summary>
-    public static bool Follow()
+    public bool Follow()
     {
         if (_center == null || _screen == null) return false;
         _center = null;
@@ -242,7 +280,7 @@ internal static partial class DynamicMapsBridge
     }
 
     /// <summary>Glides to the wanted zoom, and keeps it and the place when the PDA is taken out again.</summary>
-    public static void Update(float deltaTime)
+    public void Update(float deltaTime)
     {
         if (_wanted <= 0f || View() is not { } view) return;
         _wanted = Mathf.Clamp(_wanted, view.Least, view.Most); // another map has another range
@@ -259,14 +297,14 @@ internal static partial class DynamicMapsBridge
         catch (Exception e) { FailMove(e); }
     }
 
-    public static bool IsZooming => !_zoomFailed && _wanted > 0f && Mathf.Abs(_zoom / _wanted - 1f) > 0.002f;
+    public bool IsMoving => !_zoomFailed && _wanted > 0f && Mathf.Abs(_zoom / _wanted - 1f) > 0.002f;
 
     /// <summary>0 is all the way out, 1 all the way in. Null when it cannot be known.</summary>
-    public static float? ZoomLevel => View() is { } view ? Mathf.Clamp01(Mathf.Log(view.Now / view.Least) / Mathf.Log(view.Most / view.Least)) : null;
+    public float? ZoomLevel => View() is { } view ? Mathf.Clamp01(Mathf.Log(view.Now / view.Least) / Mathf.Log(view.Most / view.Least)) : null;
 
     private readonly record struct ZoomView(float Now, float Least, float Most, object Port);
 
-    private static ZoomView? View()
+    private ZoomView? View()
     {
         if (_zoomFailed || !IsVisible) return null;
         try
@@ -283,13 +321,13 @@ internal static partial class DynamicMapsBridge
         }
     }
 
-    private static void FailZoom(Exception e)
+    private void FailZoom(Exception e)
     {
         _zoomFailed = true;
         Report("zooming the map", e);
     }
 
-    private static void FailMove(Exception e)
+    private void FailMove(Exception e)
     {
         _moveFailed = true;
         Report("moving the map", e);
@@ -297,7 +335,7 @@ internal static partial class DynamicMapsBridge
     }
 
     /// <summary>Changing over draws the map with the other view's own zoom at once. This puts it right before anybody sees it.</summary>
-    private static void Apply(object port)
+    private void Apply(object port)
     {
         try { LooseCall.Invoke(_screen!, "ApplyDisplayedViewportState", LooseCall.Get(port, "State")); }
         catch (MissingMethodException) { /* Then it is right in the next picture. */ }
@@ -320,7 +358,7 @@ internal static partial class DynamicMapsBridge
     }
 
     /// <summary>The view of the map on the PDA, never the one of the player's own map screen.</summary>
-    private static object? Viewport()
+    private object? Viewport()
     {
         string kind = _center == null ? "Mini" : "Main";
         if (!_renamed || _center != null) try
