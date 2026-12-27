@@ -12,6 +12,7 @@ namespace FieldTerminal;
 /// </summary>
 internal sealed class Glass
 {
+    public const int Queue = 2010, WaterQueue = 2011;
     private const string ShaderName = "p0/Reflective/Bumped Emissive Specular SMap";
 
     // How strongly it mirrors. Bare glass would be 0.22, but the page is dim for the game's light and has to stay readable.
@@ -27,7 +28,7 @@ internal sealed class Glass
     private readonly Material _material;
     private readonly bool _mirrors;
     private Texture? _sky;
-    private float _next, _outside = -1f, _strength = -1f, _wear = -1f;
+    private float _next, _outside = -1f, _strength = -1f, _wear = -1f, _hidden;
 
     public Material Material => _material;
 
@@ -48,9 +49,9 @@ internal sealed class Glass
             _material = new Material(plain) { mainTexture = page };
             return;
         }
-        // Drawn after the case: this shader cannot mark its pixels, so they keep the mark of the case behind the glass,
-        // and no snow lies on the screen (see DeviceModel).
-        _material = new Material(shader!) { name = "FieldTerminal glass", renderQueue = 2010 };
+        // Drawn after the case. This shader cannot mark its pixels: GlassPasses does that, so that no snow lies on the screen
+        // and no lighting mod takes its light away.
+        _material = new Material(shader!) { name = "FieldTerminal glass", renderQueue = Queue };
         _material.SetTexture("_MainTex", _dust);  // colour: the dust, alpha: how well it mirrors
         _material.SetTexture("_SpecMap", _gloss); // red: how smooth it is
         _material.SetTexture("_EmissionMap", page);
@@ -65,7 +66,7 @@ internal sealed class Glass
         SetStrength(Plugin.Settings.Reflections.Value, Plugin.Settings.Wear.Value);
     }
 
-    /// <summary>For drops and flakes on the PDA: the same shader, very smooth.</summary>
+    /// <summary>For drops and mist on the PDA: the same shader, very smooth.</summary>
     /// <param name="colour">What light falls on.</param>
     /// <param name="glows">What shows without light.</param>
     /// <param name="shine">How strongly it mirrors lights.</param>
@@ -74,7 +75,7 @@ internal sealed class Glass
         Shader? shader = Shader.Find(ShaderName);
         if (shader == null || !shader.isSupported) return new Material(Shader.Find("Unlit/Texture") ?? Shader.Find("UI/Default")) { mainTexture = glows == Texture2D.blackTexture ? colour : glows };
         // After the glass, see above.
-        var material = new Material(shader) { name = "FieldTerminal water", renderQueue = 2011 };
+        var material = new Material(shader) { name = "FieldTerminal water", renderQueue = WaterQueue };
         material.SetTexture("_MainTex", colour);
         material.SetTexture("_SpecMap", Texture2D.whiteTexture);
         material.SetTexture("_EmissionMap", glows);
@@ -93,8 +94,9 @@ internal sealed class Glass
         return material;
     }
 
-    /// <summary>A few times a second is enough: the sky only follows whether the player is inside.</summary>
-    public void Update(Camera camera, float dt)
+    /// <summary>The sky follows whether the player is inside, and whether he hides the sun in it.</summary>
+    /// <param name="hidden">How much of the sun on the glass is behind his head, 0 to 1, see GlassShadow.</param>
+    public void Update(Camera camera, float hidden, float dt)
     {
         if (!_mirrors) return;
         float strength = Plugin.Settings.Reflections.Value, wear = Plugin.Settings.Wear.Value;
@@ -105,10 +107,10 @@ internal sealed class Glass
         }
         float outside = _sky != null && EnvironmentManager.Instance is { } place && place.Environment == EnvironmentType.Outdoor ? 1f : 0f;
         float eased = _outside < 0f ? outside : Mathf.MoveTowards(_outside, outside, dt / 0.6f);
-        if (Mathf.Approximately(eased, _outside) && Mathf.Approximately(strength, _strength) && Mathf.Approximately(wear, _wear)) return;
-        _outside = eased;
+        if (Mathf.Approximately(eased, _outside) && Mathf.Approximately(strength, _strength) && Mathf.Approximately(wear, _wear) && Mathf.Abs(hidden - _hidden) < 0.004f) return;
+        (_outside, _hidden) = (eased, hidden);
         SetStrength(strength, wear);
-        SetSky(Sky * strength * eased);
+        SetSky(Sky * strength * eased * (1f - hidden));
     }
 
     private void SetStrength(float strength, float wear)
@@ -148,26 +150,7 @@ internal sealed class Glass
     public static Mesh Pane(float width, float height)
     {
         if (Panes.TryGetValue((width, height), out Mesh? made) && made != null) return made;
-        const int points = (Across + 1) * (Down + 1);
-        var positions = new Vector3[points];
-        var normals = new Vector3[points];
-        var places = new Vector2[points];
-        var corners = new int[Across * Down * 6];
-        for (int y = 0, i = 0; y <= Down; y++)
-        for (int x = 0; x <= Across; x++, i++)
-        {
-            float u = (float)x / Across, v = (float)y / Down;
-            positions[i] = new Vector3((u - 0.5f) * width, (v - 0.5f) * height, 0f);
-            normals[i] = Quaternion.Euler((v - 0.5f) * 2f * Bulge, (0.5f - u) * 2f * Bulge, 0f) * Vector3.back;
-            places[i] = new Vector2(u, v);
-        }
-        for (int y = 0, i = 0; y < Down; y++)
-        for (int x = 0; x < Across; x++)
-        {
-            int at = y * (Across + 1) + x, above = at + Across + 1;
-            corners[i++] = at; corners[i++] = above; corners[i++] = above + 1;
-            corners[i++] = at; corners[i++] = above + 1; corners[i++] = at + 1;
-        }
+        (Vector3[] positions, Vector3[] normals, Vector2[] places, int[] corners) = Grid(width, height, Across, Down);
         var mesh = new Mesh { name = "FieldTerminal glass", hideFlags = HideFlags.DontUnloadUnusedAsset };
         mesh.vertices = new Il2CppStructArray<Vector3>(positions);
         mesh.normals = new Il2CppStructArray<Vector3>(normals);
@@ -176,6 +159,32 @@ internal sealed class Glass
         mesh.RecalculateBounds();
         mesh.RecalculateTangents();
         return Panes[(width, height)] = mesh;
+    }
+
+    /// <summary>The points of a pane, and the way it faces there.</summary>
+    public static (Vector3[] Positions, Vector3[] Normals, Vector2[] Places, int[] Corners) Grid(float width, float height, int across, int down)
+    {
+        int points = (across + 1) * (down + 1);
+        var positions = new Vector3[points];
+        var normals = new Vector3[points];
+        var places = new Vector2[points];
+        var corners = new int[across * down * 6];
+        for (int y = 0, i = 0; y <= down; y++)
+        for (int x = 0; x <= across; x++, i++)
+        {
+            float u = (float)x / across, v = (float)y / down;
+            positions[i] = new Vector3((u - 0.5f) * width, (v - 0.5f) * height, 0f);
+            normals[i] = Quaternion.Euler((v - 0.5f) * 2f * Bulge, (0.5f - u) * 2f * Bulge, 0f) * Vector3.back;
+            places[i] = new Vector2(u, v);
+        }
+        for (int y = 0, i = 0; y < down; y++)
+        for (int x = 0; x < across; x++)
+        {
+            int at = y * (across + 1) + x, above = at + across + 1;
+            corners[i++] = at; corners[i++] = above; corners[i++] = above + 1;
+            corners[i++] = at; corners[i++] = above + 1; corners[i++] = at + 1;
+        }
+        return (positions, normals, places, corners);
     }
 
     public void Destroy() { if (_material != null) UnityEngine.Object.Destroy(_material); }

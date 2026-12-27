@@ -9,7 +9,8 @@ namespace FieldTerminal;
 internal sealed class SettingsView
 {
     private const float Side = 6f, Top = 6f, Arrow = 20f, BarWidth = 104f, ChoiceWidth = 92f, SwitchWidth = 26f;
-    private const int Most = 6; // lines that fit on the page
+    private const float TabHeight = 15.5f, NameLeft = 12f, NameSize = 14f;
+    private const int Most = 6; // lines on the page. With groups above them it is one less on most interfaces
 
     private sealed class Row
     {
@@ -17,13 +18,18 @@ internal sealed class SettingsView
         public required Image Back, Mark, Track, Fill, Grip, Frame, Knob, Button;
         public required GameObject Blocks;
         public required RawImage? Less, More;
-        public required TextMeshProUGUI Name, Value;
+        public required TextMeshProUGUI Name, Value, Note;
+        public readonly List<(ScreenButton Button, float Below)> Buttons = [];
         public int Index = -1;
         public int Over; // 1: less, 2: more, 3: the rest
         public PdaOption? Option;
     }
 
-    private readonly IReadOnlyList<PdaOption> _options;
+    private readonly PdaScreen _screen;
+    private readonly SegmentBar _groups; // the parts of a long section
+    private IReadOnlyList<PdaOption> _options;
+    private readonly float _top, _high;
+    private float _under = -1f; // where the first line is
     private readonly OptionCursor _cursor;
     private readonly List<Row> _rows = [];
     private readonly float _width, _track;
@@ -39,19 +45,19 @@ internal sealed class SettingsView
     /// <param name="before">The same page before it was made anew: the same line stays picked.</param>
     public SettingsView(PdaScreen screen, Transform panel, float left, float top, float width, float height, IReadOnlyList<PdaOption> options, Func<bool> shown, Action changed, SettingsView? before)
     {
-        (_options, _changed, _width, _skin) = (options, changed, width - 2f * Side, screen.Skin);
+        (_screen, _options, _changed, _width, _skin, _top, _high) = (screen, options, changed, width - 2f * Side, screen.Skin, top, height);
         _cursor = before?._cursor ?? new OptionCursor(options);
         float gap = _skin.LineGap, thick = _track = _skin.Kind switch { PdaInterface.Terminal => 9f, PdaInterface.Handheld => 4f, PdaInterface.Field => 6f, _ => 3f };
         float right = _width - 10f;
         for (int i = 0; i < Most; i++)
         {
-            float y = Top + i * (RowHeight + gap), middle = RowHeight / 2f;
-            RectTransform root = PdaScreen.Place(panel, Side, y, _width, RowHeight);
+            float below = i * (RowHeight + gap), middle = RowHeight / 2f;
+            RectTransform root = PdaScreen.Place(panel, Side, below, _width, RowHeight);
             Row row = null!;
             row = new Row
             {
                 Root = root, Back = PdaScreen.Box(root, 0f, 0f, _width, RowHeight, Palette.Raised), Mark = PdaScreen.Box(root, 0f, 0f, 2.5f, RowHeight, Palette.Accent),
-                Name = screen.Text(root, 12f, 0f, 200f, RowHeight, 14f, Palette.Text, TextAlignmentOptions.Left),
+                Name = screen.Text(root, NameLeft, 0f, 200f, RowHeight, NameSize, Palette.Text, TextAlignmentOptions.Left), Note = screen.Text(root, NameLeft, 0f, 10f, RowHeight, 11f, Palette.Ash, TextAlignmentOptions.Left),
                 Button = PdaScreen.Box(root, right - ChoiceWidth, 5f, ChoiceWidth, RowHeight - 10f, Palette.Line),
                 Track = PdaScreen.Box(root, right - Arrow - BarWidth, middle - thick / 2f, BarWidth, thick, _skin.IsHandheld ? Palette.Panel : _skin.IsZone ? Palette.Edge : Palette.Line),
                 Fill = PdaScreen.Box(root, right - Arrow - BarWidth, middle - thick / 2f, 0f, thick, Palette.Accent), Blocks = Blocks(root, right - Arrow - BarWidth, middle - thick / 2f, thick),
@@ -72,9 +78,13 @@ internal sealed class SettingsView
             }
             if (_skin.IsTerminal) _skin.Edge(row.Button);
             bool Has() => shown() && row.Option != null;
-            bool Steps() => Has() && row.Option!.IsOn() == null && !IsButton(row.Option);
-            void Part(float x, float wide, int over, Func<bool> here, Action press, Action<float, float, float>? hold = null) =>
-                screen.Buttons.Add(new ScreenButton(() => $"setting {row.Option?.Name}{(over == 1 ? ", back" : over == 2 ? ", forward" : hold != null ? ", slider" : "")}", left + Side + x, top + y, wide, RowHeight + (over == 3 ? gap : 0f), here, press) { Hold = hold, Hover = on => { row.Over = on ? over : 0; _state = ""; } });
+            bool Steps() => Has() && row.Option!.IsOn() == null && !row.Option.IsButton;
+            void Part(float x, float wide, int over, Func<bool> here, Action press, Action<float, float, float>? hold = null)
+            {
+                var button = new ScreenButton(() => $"setting {row.Option?.Name}{(over == 1 ? ", back" : over == 2 ? ", forward" : hold != null ? ", slider" : "")}", left + Side + x, top + below, wide, RowHeight + (over == 3 ? gap : 0f), here, press) { Hold = hold, Hover = on => { row.Over = on ? over : 0; _state = ""; } };
+                screen.Buttons.Add(button);
+                row.Buttons.Add((button, below));
+            }
             // The whole line picks it. A switch or a button also does its work, wherever it is clicked.
             Part(0f, _width, 3, Has, () => { _cursor.Pick(row.Index); if (!Steps()) Step(1, true); });
             Part(right - Arrow, Arrow + 10f, 2, Steps, () => { _cursor.Pick(row.Index); Step(1, false); });
@@ -82,6 +92,17 @@ internal sealed class SettingsView
             Part(right - 2f * Arrow - BarWidth, Arrow, 1, () => Steps() && row.Option!.Part() != null, () => { _cursor.Pick(row.Index); Step(-1, false); });
             Part(right - Arrow - BarWidth, BarWidth, 3, () => Steps() && row.Option!.Part() != null, () => _cursor.Pick(row.Index), (x, _, _) => { if (row.Option!.To(x)) _changed(); });
         }
+        // The bar places its buttons on the page, and this puts its pictures at the same place.
+        _groups = new SegmentBar(screen, PdaScreen.Place(panel, -left, -top, PdaScreen.PageWidth, PdaScreen.PageHeight), left + Side, top + Top, TabHeight, _width, shown);
+        Fill();
+    }
+
+    /// <summary>Another list of lines.</summary>
+    public void Use(IReadOnlyList<PdaOption> options)
+    {
+        _options = options;
+        _cursor.Use(options);
+        _state = "";
         Fill();
     }
 
@@ -93,8 +114,6 @@ internal sealed class SettingsView
         if (_skin.IsTerminal) for (int i = 1; i < blocks; i++) PdaScreen.Box(gaps, i * BarWidth / blocks - 0.6f, 0f, 1.2f, high, Palette.Ink);
         return gaps.gameObject;
     }
-
-    private static bool IsButton(PdaOption option) => option.Section == "Reset";
 
     /// <summary>Changes the picked setting by one step.</summary>
     /// <param name="around">After the last value comes the first.</param>
@@ -109,15 +128,32 @@ internal sealed class SettingsView
     public bool Update()
     {
         IReadOnlyList<int> shown = _cursor.Shown;
-        string state = $"{_cursor.Index}" + string.Concat(shown.Select(i => $"|{_options[i].Value()}"));
+        string state = $"{_cursor.Index}" + string.Concat(shown.Select(i => $"|{_options[i].Value()}{_options[i].Note()}"));
         if (state == _state) return false;
         Fill();
         _state = state;
         return true;
     }
 
+    /// <summary>A section with groups has their tabs on top, and the lines go below them.</summary>
+    private void Arrange()
+    {
+        IReadOnlyList<string> groups = _cursor.Groups;
+        _groups.Show("groups", groups.Select(g => new SegmentBar.Item(g, null, g == _cursor.Group, () => _cursor.OpenGroup(g))).ToArray());
+        float under = Top + (groups.Count > 0 ? TabHeight + 4f : 0f);
+        if (under == _under) return;
+        _under = under;
+        _cursor.Lines = Math.Min(Most, (int)((_high - under) / (RowHeight + _skin.LineGap)));
+        foreach (Row row in _rows)
+        {
+            row.Root.anchoredPosition = new Vector2(Side, -(under + row.Buttons[0].Below));
+            foreach ((ScreenButton button, float below) in row.Buttons) button.Y = _top + under + below;
+        }
+    }
+
     private void Fill()
     {
+        Arrange();
         IReadOnlyList<int> shown = _cursor.Shown;
         float right = _width - 10f;
         for (int i = 0; i < _rows.Count; i++)
@@ -127,14 +163,13 @@ internal sealed class SettingsView
             row.Root.gameObject.SetActive(row.Option != null);
             if (row.Option is not { } option) continue;
             row.Index = shown[i];
-            bool picked = row.Index == _cursor.Index, button = IsButton(option), steps = !button && option.IsOn() == null;
+            bool picked = row.Index == _cursor.Index, button = option.IsButton, steps = !button && option.IsOn() == null;
             float? part = option.Part();
             bool terminal = _skin.IsTerminal, handheld = _skin.IsHandheld;
             // On the bare pages only the name is lit up, so the bars and switches stay easy to read.
             row.Back.color = _skin.Bare ? picked && handheld ? Palette.Raised : Palette.Ink : picked ? Palette.Picked : Palette.Raised;
             row.Mark.enabled = picked;
             row.Name.color = terminal && picked ? Palette.Bright : picked || row.Over > 0 ? Palette.Text : Palette.Soft;
-            PdaScreen.Set(row.Name, terminal && picked ? $"> {option.Name}" : option.Name);
             PdaScreen.Set(row.Value, terminal && option.IsOn() is { } set ? set ? "[X]" : "[ ]" : option.Value());
             Skin.Show(row.Button, button);
             row.Button.color = handheld || terminal ? row.Over > 0 ? Palette.Raised : Palette.Panel : row.Over > 0 ? Palette.Edge : Palette.Line;
@@ -165,6 +200,18 @@ internal sealed class SettingsView
             // Beside the bar, between the arrows, on the button, or left of the switch.
             row.Value.rectTransform.anchoredPosition = new Vector2(part != null ? less - 46f : button ? right - ChoiceWidth : steps ? right - Arrow - ChoiceWidth : right - SwitchWidth - 40f, 0f);
             row.Value.rectTransform.sizeDelta = new Vector2(part != null || !steps && !button ? 40f : ChoiceWidth, RowHeight);
+            // The name has the room up to there, and shares it with the note.
+            float room = (part != null ? less - 46f : button ? right - ChoiceWidth : steps ? less : right - SwitchWidth - 40f) - NameLeft - 6f;
+            string note = option.Note();
+            Skin.Show(row.Note, note.Length > 0);
+            float aside = 0f;
+            if (note.Length > 0)
+            {
+                _screen.Fit(row.Note, note, 11f, room * 0.5f);
+                aside = Math.Min(room * 0.5f, row.Note.GetPreferredValues(note).x) + 8f;
+            }
+            _screen.Fit(row.Name, terminal && picked ? $"> {option.Name}" : option.Name, NameSize, room - aside);
+            if (note.Length > 0) row.Note.rectTransform.anchoredPosition = new Vector2(NameLeft + Math.Min(room - aside, row.Name.GetPreferredValues(row.Name.text).x) + 8f, 0f);
         }
     }
 }

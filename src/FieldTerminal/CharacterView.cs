@@ -163,6 +163,7 @@ internal sealed class CharacterView
         try { if (_view != null) _view.Close(); } // gives the loaded clothes and weapons back to the game
         catch (Exception e) { Plugin.Logger.LogWarning($"The character could not be put away cleanly: {e.Message}"); }
         if (_root != null) UnityEngine.Object.Destroy(_root);
+        if (_camera != null) _camera.targetTexture = null; // it is only gone at the end of the frame
         if (_own != null) { _own.Release(); UnityEngine.Object.Destroy(_own); }
         _root = null;
         _view = null;

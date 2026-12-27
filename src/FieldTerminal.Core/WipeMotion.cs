@@ -183,7 +183,7 @@ public sealed class WipeMotion(int seed = 0)
     /// <param name="cover">How much is on the glass, 0 to 1.</param>
     /// <param name="idle">Seconds since the player last did something with the PDA.</param>
     /// <param name="since">Seconds since the last wipe.</param>
-    public static bool IsDue(float cover, float idle, float since) => since > 20f && (cover > 0.5f && idle > 1.5f || cover > 0.85f && idle > 0.6f || cover > 0.25f && idle > 1.5f && since > 90f);
+    public static bool IsDue(float cover, float idle, float since) => since > 20f && (cover > 0.5f && idle > 1.5f || cover > 0.85f && idle > 0.6f || cover > 0.38f && idle > 1.5f && since > 90f);
 
     private static float Ease(float t) { t = Math.Clamp(t, 0f, 1f); return t * t * t * (10f + t * (-15f + 6f * t)); }
 

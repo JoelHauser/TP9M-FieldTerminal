@@ -34,7 +34,7 @@ internal sealed class ContextBar
         _title.overflowMode = TextOverflowModes.Ellipsis;
         _side = screen.Text(canvas, x + width - 130f, y, 128f, height, Size, Palette.Ash, TextAlignmentOptions.Right);
         // On a layer of its own: its buttons are made later, and would lie over the pointer.
-        _segments = new SegmentBar(screen, PdaScreen.Place(canvas, 0f, 0f, PdaScreen.PageWidth, PdaScreen.PageHeight), x, y, height);
+        _segments = new SegmentBar(screen, PdaScreen.Place(canvas, 0f, 0f, PdaScreen.PageWidth, PdaScreen.PageHeight), x, y, height, width);
         screen.Buttons.Add(new ScreenButton(() => $"picked task above the map: {screen.Tasks.Selected?.Name}", x, y, width - 100f, height, () => screen.Page == PdaPage.Map && _hasTask, () => actions.Open(PdaPage.Tasks)) { Hover = over => _over = over });
     }
 
@@ -132,7 +132,8 @@ internal sealed class FootBar
         PdaPage page = screen.Page;
         TaskListView tasks = screen.Tasks;
         bool scrolls = page == PdaPage.Notices ? screen.Notices.CanScroll : page == PdaPage.Stats && screen.Stats.CanScroll, zooms = page == PdaPage.Map && now.Zoom != null, show = Plugin.Settings.Hints.Value;
-        string state = $"{now.Message}|{now.Note}|{now.TwoHands}|{page}|{scrolls}|{zooms}|{tasks.Count > 0}|{tasks.IsOpen}|{now.Moved}|{show}|{Plugin.Settings.KeyState}";
+        bool layers = page == PdaPage.Map && screen.Layers.IsOpen, grouped = page == PdaPage.Settings && screen.Options.Cursor.Groups.Count > 0, map = page == PdaPage.Map && PdaMap.Now != null;
+        string state = $"{now.Message}|{now.Note}|{now.TwoHands}|{page}|{scrolls}|{zooms}|{tasks.Count > 0}|{map}|{now.Moved}|{layers}|{grouped}|{show}|{Plugin.Settings.KeyState}";
         if (state == _shown) return;
         _shown = state;
         PdaScreen.Touched = true;
@@ -145,6 +146,12 @@ internal sealed class FootBar
         var hints = new List<(string, string)>();
         if (alone || !show) { }
         else if (!now.TwoHands) hints.Add(($"{Name(keys.HandsModifier.Value)} + {Name(keys.Key.Value)}", "Two hands"));
+        else if (layers)
+        {
+            hints.Add((Name(keys.Down.Value), "Next"));
+            hints.Add((Name(keys.Select.Value), "Pick"));
+            hints.Add((Name(keys.Left.Value), "Close"));
+        }
         else
         {
             string? turned = keys.WheelModifier.Value == KeyCode.None ? null : $"{Name(keys.WheelModifier.Value)} + Wheel";
@@ -152,6 +159,8 @@ internal sealed class FootBar
             if (page == PdaPage.Map && now.Moved) hints.Add((Name(keys.Select.Value), "Centre"));
             if ((closer ? "Wheel" : turned) is { } near) hints.Add((near, "Closer"));
             if (moves && (closer ? turned : "Wheel") is { } wheel) hints.Add((wheel, page switch { PdaPage.Map => "Zoom", PdaPage.Settings => "Pick", _ => "Scroll" }));
+            if (hints.Count < 3 && map) hints.Add((Name(keys.Down.Value), "Layers"));
+            if (hints.Count < 3 && grouped && keys.TabModifier.Value != KeyCode.None) hints.Add(($"{Name(keys.TabModifier.Value)} + {Name(keys.Down.Value)}", "Group"));
             // Three at most, or they reach the raid time.
             if (hints.Count < 3 && keys.Look.Value != KeyCode.None) hints.Add((Name(keys.Look.Value), "Look"));
         }

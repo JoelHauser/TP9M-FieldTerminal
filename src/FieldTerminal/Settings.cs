@@ -59,6 +59,8 @@ internal sealed class Settings(ConfigFile c)
 
     public readonly ConfigEntry<bool> Idle = c.Bind("Screen", "Idle movement", true, "Small shifts of the hands while you read. Motion sets how strong they are.");
     public readonly ConfigEntry<bool> Weather = c.Bind("Weather", "Rain and snow", true, "Drops and snowflakes land on the PDA when you stand under the open sky.");
+    public readonly ConfigEntry<float> WeatherAmount = c.Bind("Weather", "Weather amount", 1f,
+        new ConfigDescription("How quickly rain and snow gather on the PDA. 1 is normal, 2 is twice as much.", new AcceptableValueRange<float>(0.5f, 2f)));
     public readonly ConfigEntry<bool> WipeAlone = c.Bind("Weather", "Wipe by itself", true, "With both hands on the PDA, the right one wipes the glass when it gets hard to read and you are not using it.");
 
     // A letter, so it works on small keyboards without an F row and on any layout.
@@ -107,7 +109,8 @@ internal sealed class Settings(ConfigFile c)
         FieldColours = c.Bind("Look", "Colours, Field", PdaTheme.Original, "The colours of the Field interface.");
     public readonly ConfigEntry<PdaAccent> Accent = c.Bind("Look", "Accent", PdaAccent.Teal, "The colour of what is chosen on the screen. Changing it goes back to your own colours.");
     public readonly ConfigEntry<PdaTone> Tone = c.Bind("Look", "Background", PdaTone.Charcoal, "The dark colours of the screen. Changing it goes back to your own colours.");
-    public readonly ConfigEntry<bool> MapColours = c.Bind("Look", "Map in theme colours", true, "Draws the map on the PDA in the colours of the theme. Off: the colours of Dynamic Maps. Your own map screen always keeps those.");
+    public readonly ConfigEntry<PdaMapFrom> MapFrom = c.Bind("Map", "Map from", PdaMapFrom.Automatic, "Which mod the map on the PDA comes from. Automatic: Satellite when it is installed, else Dynamic Maps. You can change it during a raid. When the chosen one is missing or does not work, the other one is used.");
+    public readonly ConfigEntry<bool> MapColours = c.Bind("Look", "Map in theme colours", true, "Draws the map on the PDA in the colours of the theme. Off: the map's own colours. Your own map screen always keeps those.");
     public readonly ConfigEntry<PdaCase> Case = c.Bind("Look", "Case paint", PdaCase.Grey, "The paint of the device itself.");
     public readonly ConfigEntry<bool> Lines = c.Bind("Look", "Screen lines", true, "The faint rows of an older display.");
     public readonly ConfigEntry<float> Wear = c.Bind("Look", "Glass wear", 1f,
@@ -117,6 +120,9 @@ internal sealed class Settings(ConfigFile c)
     public readonly ConfigEntry<bool> TasksOther = c.Bind("Pages", "Tasks on other maps", true, "Show them on the tasks page.");
     public readonly ConfigEntry<bool> DiaryObjectives = c.Bind("Pages", "Diary objectives", true, "Show finished objectives in the diary.");
     public readonly ConfigEntry<bool> DiaryAchievements = c.Bind("Pages", "Diary achievements", true, "Show achievements in the diary.");
+
+    /// <summary>The section of the settings page for the map.</summary>
+    public const string Map = "Map";
 
     /// <summary>What the PDA's own settings page offers. The file and the F12 menu have the same settings, and the keys too.</summary>
     /// <param name="reset">What the last line shows, and what it does.</param>
@@ -128,7 +134,7 @@ internal sealed class Settings(ConfigFile c)
         const string look = "Look", screen = "Screen", hold = "Hold", pages = "Pages", sound = "Sound", weather = "Weather", mouse = "Mouse";
         return
         [
-            Choice(look, "Device", Device, d => d switch { PdaUnit.RuggedTablet => "Rugged tablet", PdaUnit.HandheldConsole => "Handheld console", _ => "Field PDA" }), Choice(look, "Theme", Interface), PdaOption.Choice(look, "Colours", () => Theme.Value, v => Theme.Value = v, Themes.Name), Choice(look, "Accent", Accent), Choice(look, "Background", Tone), Switch(look, "Map in theme colours", MapColours), Choice(look, "Case paint", Case), Switch(look, "Screen lines", Lines),
+            Choice(look, "Device", Device, d => d switch { PdaUnit.RuggedTablet => "Rugged tablet", PdaUnit.HandheldConsole => "Handheld console", _ => "Field PDA" }), Choice(look, "Theme", Interface), PdaOption.Choice(look, "Colours", () => Theme.Value, v => Theme.Value = v, Themes.Name), Choice(look, "Accent", Accent), Choice(look, "Background", Tone), Choice(look, "Case paint", Case), Switch(look, "Screen lines", Lines),
             Number(screen, "Brightness", Brightness, ScreenLight.Least, ScreenLight.Most, 0.1f), Number(screen, "Reflections", Reflections, 0f, 2f, 0.1f), Number(screen, "Glass wear", Wear, 0f, 2f, 0.1f),
             Choice(screen, "Open on", OpenOn, p => p == PdaStart.LastPage ? "Last page" : p.ToString()), Switch(screen, "24 hour clock", LongClock), Switch(screen, "Key hints", Hints),
             Number(hold, "Height", High, 0f, 1f, 0.05f), Number(hold, "Closeness", Distance, 0f, 1f, 0.05f), Number(hold, "Motion", Motion, 0f, 2f, 0.1f), Switch(hold, "Idle movement", Idle),
@@ -136,8 +142,11 @@ internal sealed class Settings(ConfigFile c)
             Switch(pages, "Tasks: this map", TasksHere), Switch(pages, "Tasks: any map", TasksAny), Switch(pages, "Tasks: other maps", TasksOther),
             Switch(pages, "Diary: objectives", DiaryObjectives), Switch(pages, "Diary: achievements", DiaryAchievements),
             Number(sound, "Volume", Volume, 0f, 1f, 0.05f), Switch(sound, "Key sounds", KeySounds), Switch(sound, "Diary sound", DiarySound),
-            Switch(weather, "Rain and snow", Weather), Switch(weather, "Wipe by itself", WipeAlone),
-            Switch(mouse, "Invert scroll", InvertScroll), Switch(mouse, "Invert closeness", InvertDistance), Switch(mouse, "Map buttons", MapButtons), Switch(mouse, "Tab closes the PDA", TabCloses),
+            Switch(weather, "Rain and snow", Weather), Number(weather, "Weather amount", WeatherAmount, 0.5f, 2f, 0.1f), Switch(weather, "Wipe by itself", WipeAlone),
+            Switch(mouse, "Invert scroll", InvertScroll), Switch(mouse, "Invert closeness", InvertDistance), Switch(mouse, "Tab closes the PDA", TabCloses),
+            // Its first group is about any map, the others come from the mod that makes the map.
+            Choice("General", "Map from", MapFrom, m => m == PdaMapFrom.DynamicMaps ? "Dynamic Maps" : m.ToString()).Noted(() => PdaMap.Note).In(Map), Switch("General", "Map in theme colours", MapColours).In(Map), Switch("General", "Map buttons", MapButtons).In(Map),
+            .. PdaMap.Options.Select(o => o.In(Map)),
             PdaOption.Button("Reset", "All settings on these pages", reset, press),
         ];
     }
@@ -147,8 +156,10 @@ internal sealed class Settings(ConfigFile c)
     {
         foreach (ConfigEntryBase e in new ConfigEntryBase[]
         {
-            Device, Accent, Tone, Interface, ZoneColours, TerminalColours, HandheldColours, FieldColours, MapColours, Case, Lines, Wear, Brightness, Reflections, OpenOn, LongClock, Hints, Volume, KeySounds, DiarySound, Wheel, WheelStep, InvertDistance, Distance, High, Motion, Idle, Weather, WipeAlone, TabCloses, InvertScroll, MapButtons,
+            Device, Accent, Tone, Interface, ZoneColours, TerminalColours, HandheldColours, FieldColours, MapColours, Case, Lines, Wear, Brightness, Reflections, OpenOn, LongClock, Hints, Volume, KeySounds, DiarySound, Wheel, WheelStep, InvertDistance, Distance, High, Motion, Idle, Weather, WeatherAmount, WipeAlone, TabCloses, InvertScroll, MapButtons,
             TasksHere, TasksAny, TasksOther, DiaryObjectives, DiaryAchievements,
         }) e.BoxedValue = e.DefaultValue;
+        MapFrom.Value = (PdaMapFrom)MapFrom.DefaultValue;
+        PdaMap.Reset();
     }
 }

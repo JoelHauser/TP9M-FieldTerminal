@@ -24,7 +24,7 @@ internal sealed class DeviceModel(DeviceUnit unit)
     private sealed record Picture(string Name, int Width, int Height, bool Alpha, byte[] Data);
     private sealed record Shape(string Name, float[] Pivot, float[] Points, int[] Corners);
 
-    private Task<(Shape[] Shapes, Picture[] Pictures)>? _files;
+    private Task<(Shape[] Shapes, Picture[] Pictures, Relief Relief)>? _files;
     private int _step;
 
     public DeviceUnit Unit => unit;
@@ -32,7 +32,17 @@ internal sealed class DeviceModel(DeviceUnit unit)
     public bool IsReady { get; private set; }
 
     /// <summary>Starts to read the files, on another thread.</summary>
-    public void Begin() => _files ??= Task.Run(() => (ReadShapes(unit.Mesh), new[] { "_DiffuseSpec", "_NormalPacked", "_Gloss" }.Select(p => ReadPicture(unit.Pictures + p + ".tex")).ToArray()));
+    public void Begin()
+    {
+        DeviceWeather.Prepare();
+        _files ??= Task.Run(() =>
+        {
+            Shape[] shapes = ReadShapes(unit.Mesh);
+            Shape? body = shapes.FirstOrDefault(s => s.Name == "Body");
+            Relief relief = body == null ? Relief.Flat(unit) : new Relief(body.Points, body.Corners, new System.Numerics.Vector3(body.Pivot[0], body.Pivot[1], body.Pivot[2]), unit);
+            return (shapes, new[] { "_DiffuseSpec", "_NormalPacked", "_Gloss" }.Select(p => ReadPicture(unit.Pictures + p + ".tex")).ToArray(), relief);
+        });
+    }
 
     /// <summary>Every frame until it is ready: gives the game one more thing.</summary>
     public void Step()
@@ -43,7 +53,7 @@ internal sealed class DeviceModel(DeviceUnit unit)
         try
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            (Shape[] shapes, Picture[] pictures) = _files.Result;
+            (Shape[] shapes, Picture[] pictures, _relief) = _files.Result;
             if (_step < 3)
             {
                 Texture2D made = Make(pictures[_step], linear: _step > 0);
@@ -91,8 +101,9 @@ internal sealed class DeviceModel(DeviceUnit unit)
 
     /// <summary>The picture of the case.</summary>
     public Texture? Colour => _color;
-    /// <summary>Places on its front, around the screen, where a drop can lie.</summary>
-    public List<CaseSpot> Spots { get; } = [];
+    /// <summary>Its front and top, for what the weather leaves on them.</summary>
+    public Relief Relief => _relief ??= Relief.Flat(unit);
+    private Relief? _relief;
 
     /// <summary>Wet plastic is a little darker and shines more.</summary>
     public void Wet(float wet)
@@ -206,7 +217,6 @@ internal sealed class DeviceModel(DeviceUnit unit)
         for (int i = 0, k = 0; i < points; i++, k += 8)
             (positions[i], normals[i], places[i]) = (new Vector3(from[k], from[k + 1], from[k + 2]), new Vector3(from[k + 3], from[k + 4], from[k + 5]), new Vector2(from[k + 6], from[k + 7]));
         var pivot = new Vector3(shape.Pivot[0], shape.Pivot[1], shape.Pivot[2]);
-        if (shape.Name == "Body") FindSpots(positions, normals, places, shape.Corners, pivot);
 
         var mesh = new Mesh { name = "FieldTerminal " + shape.Name, hideFlags = HideFlags.DontUnloadUnusedAsset };
         mesh.vertices = new Il2CppStructArray<Vector3>(positions);
@@ -249,30 +259,6 @@ internal sealed class DeviceModel(DeviceUnit unit)
         return bytes;
     }
 
-    /// <summary>Spread over the front by its area. Not where the screen or the buttons are.</summary>
-    private void FindSpots(Vector3[] at, Vector3[] normals, Vector2[] places, int[] corners, Vector3 pivot)
-    {
-        var random = new System.Random(7);
-        var front = new List<(int First, float Until)>();
-        float area = 0f;
-        for (int i = 0; i < corners.Length; i += 3)
-        {
-            Vector3 a = at[corners[i]], b = at[corners[i + 1]], c = at[corners[i + 2]];
-            if ((normals[corners[i]] + normals[corners[i + 1]] + normals[corners[i + 2]]).z > -2.1f) continue;
-            front.Add((i, area += Vector3.Cross(b - a, c - a).magnitude));
-        }
-        for (int tries = 0; tries < 2000 && Spots.Count < 70 && front.Count > 0; tries++)
-        {
-            float pick = (float)random.NextDouble() * area, u = (float)random.NextDouble(), v = (float)random.NextDouble() * (1f - u), w = 1f - u - v;
-            int low = 0, high = front.Count - 1;
-            while (low < high) { int middle = (low + high) / 2; if (front[middle].Until < pick) low = middle + 1; else high = middle; }
-            int i = front[low].First, a = corners[i], b = corners[i + 1], c = corners[i + 2];
-            Vector3 spot = at[a] * u + at[b] * v + at[c] * w + pivot;
-            if (unit.Screen.Covers(spot.x, spot.y, 0.002f) || unit.Busy.Any(b => b.Covers(spot.x, spot.y)) || Spots.Any(s => (s.At - spot).sqrMagnitude < 0.0000090f)) continue;
-            Spots.Add(new CaseSpot(spot, (normals[a] * u + normals[b] * v + normals[c] * w).normalized, places[a] * u + places[b] * v + places[c] * w));
-        }
-    }
-
     /// <summary>Reads one of the pictures stored inside the plugin.</summary>
     internal static Texture2D ReadTexture(string name, bool linear, bool mips = true)
     {
@@ -296,7 +282,7 @@ internal sealed record Lamp(Material Lit)
 {
     public static Lamp? Make(Color color)
     {
-        // The same shader as the glass: it needs no light from outside.
+        // The same shader as the plain glass: it needs no light from outside.
         Shader? shader = Shader.Find("Unlit/Texture") ?? Shader.Find("UI/Default");
         if (shader == null) return null;
         var texture = new Texture2D(4, 4, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontUnloadUnusedAsset };

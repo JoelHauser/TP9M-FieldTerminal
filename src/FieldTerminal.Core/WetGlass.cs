@@ -2,56 +2,93 @@ using System;
 
 namespace FieldTerminal.Core;
 
-/// <summary>What falls on the PDA right now, in the PDA's own directions.</summary>
-/// <param name="Falls">0 nothing, 1 as hard as it gets.</param>
+/// <summary>What falls on the PDA right now, in the PDA's own directions: x to the right, y up, z away from the player who looks at it.</summary>
+/// <param name="Falls">0 nothing, 1 as hard as it gets; up to 2 when the player wants more of it.</param>
 /// <param name="Snow">Flakes instead of drops.</param>
-/// <param name="DownX">Which way water runs on the glass: 0, -1 is straight down, 0, 0 is a PDA that lies flat. Longer than 1 while it is shaken.</param>
-public readonly record struct Weather(float Falls, bool Snow, float DownX, float DownY);
+/// <param name="DownX">Which way things run on it: 0, -1 is straight down, 0, 0 is a PDA that lies flat. Longer than 1 while it is shaken.</param>
+/// <param name="DownZ">Above 0: the glass looks up. Below: it looks down, and nothing falls on it.</param>
+/// <param name="Way">Where rain and snow fly to, with the wind, of length 1.</param>
+public readonly record struct Weather(float Falls, bool Snow, float DownX, float DownY, float DownZ = 0f, System.Numerics.Vector3 Way = default)
+{
+    public float Slope => MathF.Min(1.6f, MathF.Sqrt(DownX * DownX + DownY * DownY));
 
-/// <summary>A drop or a flake on the glass, in metres from its middle.</summary>
-/// <param name="Ice">1: a flake, 0: water, between: melting.</param>
+    /// <summary>How much of it a surface catches. One that looks up to the sky gets all, an upright one less, and one that is turned away nothing at all.</summary>
+    public float Caught(in System.Numerics.Vector3 normal) => Way == default ? 1f : Math.Clamp(0.45f - 1.1f * System.Numerics.Vector3.Dot(normal, Way), 0f, 1f);
+}
+
+/// <summary>A drop on the glass, in metres from its middle.</summary>
 /// <param name="Speed">How fast it runs down, in metres a second.</param>
 /// <param name="Turn">A random number from 0 to 1 of its own.</param>
-public record struct Bead(float X, float Y, float R, float Ice, float Speed, float Turn, float Age)
+public record struct Bead(float X, float Y, float R, float Speed, float Turn, float Age)
 {
     public readonly bool IsThere => R > 0f;
 }
 
 /// <summary>
-/// Rain and snow on the screen. Drops land, join, get heavy and run down in jerks, and leave a thin trail. A hard rain has bigger drops, a tilt or a jolt changes where they run. Flakes lie for
-/// a few seconds, slide off when it is shaken, melt on the warm glass and become drops. Under a roof all of it dries.
+/// Rain on the screen. Between the drops a mist of droplets gets denser. Drops land, join, get heavy and run down in jerks; one that runs takes the mist along, so its
+/// way stays clear, and leaves a thin trail. At the lower edge they gather against the frame until they spill over it. A hard rain has bigger drops, a tilt or a jolt changes where
+/// they run. Under a roof all of it dries. What melts of the snow becomes water here too.
 /// </summary>
-public sealed class WetGlass(int most, float halfWide, float halfHigh, int seed = 0)
+public sealed class WetGlass
 {
-    private const float Heavy = 0.0019f, Most = 0.0036f, Trail = 0.00055f, Step = 1f / 30f;
+    private const float Heavy = 0.0019f, Most = 0.0036f, Trail = 0.00055f, Step = 1f / 30f, Spills = 0.0031f, MistCell = 0.0046f;
     /// <summary>So long a drop is flat and wide after it has hit the glass, in seconds.</summary>
     public const float Splash = 0.16f;
-    private readonly Random _random = seed == 0 ? new() : new(seed);
-    private readonly float[] _left = new float[most]; // how far each has run since it last left a trace
-    private float _falling, _time;
+    /// <summary>The largest droplet of the mist, in metres.</summary>
+    public const float Droplet = 0.00062f;
+    // So much of the glass under water counts as unreadable.
+    private const float Full = 0.18f;
 
-    public Bead[] Beads { get; } = new Bead[most];
+    private readonly float _halfWide, _halfHigh;
+    private readonly Random _random;
+    private readonly float[] _left; // how far each has run since it last left a trace
+    private readonly float[] _most; // how big each droplet gets
+    private readonly int _across, _up;
+    private float _falling, _time, _misting;
+
+    public WetGlass(int most, float halfWide, float halfHigh, int seed = 0)
+    {
+        (_halfWide, _halfHigh, _random) = (halfWide, halfHigh, seed == 0 ? new() : new(seed));
+        (Beads, Changed, _left) = (new Bead[most], new bool[most], new float[most]);
+        (_across, _up) = ((int)(2f * halfWide / MistCell), (int)(2f * halfHigh / MistCell));
+        (Mist, _most) = (new (float, float, float)[_across * _up], new float[_across * _up]);
+        for (int i = 0; i < Mist.Length; i++)
+        {
+            Mist[i] = ((i % _across + 0.08f + 0.84f * _random.NextSingle()) / _across * 2f * halfWide - halfWide, (i / _across + 0.08f + 0.84f * _random.NextSingle()) / _up * 2f * halfHigh - halfHigh, 0f);
+            _most[i] = Droplet * (0.45f + 0.55f * _random.NextSingle());
+        }
+    }
+
+    public Bead[] Beads { get; }
     /// <summary>Those that look different since the last time this was cleared.</summary>
-    public bool[] Changed { get; } = new bool[most];
+    public bool[] Changed { get; }
+    /// <summary>Droplets that stay where they are: place and radius.</summary>
+    public (float X, float Y, float R)[] Mist { get; }
+    /// <summary>The mist looks different since this was last set to false.</summary>
+    public bool MistChanged { get; set; }
     /// <summary>0 to 1: how much of the screen is hard to read.</summary>
     public float Cover { get; private set; }
     public bool IsDry { get; private set; } = true;
 
+    /// <param name="weather">With what the glass catches of it as Falls.</param>
     public void Update(in Weather weather, float seconds)
     {
-        if (IsDry && weather.Falls <= 0f) return;
+        bool rains = weather.Falls > 0f && !weather.Snow;
+        if (IsDry && !rains) return;
         // The same at every frame rate, and never a long catching up.
         _time = Math.Min(_time + seconds, 3f * Step);
-        for (; _time >= Step; _time -= Step) Tick(weather);
+        for (; _time >= Step; _time -= Step) Tick(weather, rains);
     }
 
-    private void Tick(in Weather weather)
+    private void Tick(in Weather weather, bool rains)
     {
-        _falling += weather.Falls * (weather.Snow ? 3.5f : 8f) * Step;
-        for (; _falling >= 1f; _falling--) Land(weather);
-
-        float slope = MathF.Min(1.6f, MathF.Sqrt(weather.DownX * weather.DownX + weather.DownY * weather.DownY)), dries = (weather.Falls > 0f ? 0.000006f : 0.000022f) * Step, area = 0f;
-        bool any = false;
+        if (rains)
+        {
+            _falling += weather.Falls * 20f * Step;
+            for (; _falling >= 1f; _falling--) Land(weather);
+        }
+        float slope = weather.Slope, dries = (rains ? 0.000004f : weather.Falls > 0f ? 0.000010f : 0.000022f) * Step, area = Dampen(rains ? weather.Falls : 0f, dries);
+        bool any = area > 0f;
         for (int i = 0; i < Beads.Length; i++)
         {
             ref Bead b = ref Beads[i];
@@ -59,21 +96,6 @@ public sealed class WetGlass(int most, float halfWide, float halfHigh, int seed 
             any = true;
             b.Age += Step;
             if (b.Age < Splash + 2f * Step) Changed[i] = true;
-            if (b.Ice > 0f)
-            {
-                if (b.Age > 2.5f + 4f * b.Turn) { b.Ice = MathF.Max(0f, b.Ice - Step / 2.2f); Changed[i] = true; if (b.Ice <= 0f) { b.R *= 0.7f; Join(i); } }
-                area += b.R * b.R * 1.1f;
-                // It holds on until a jolt, each one a little differently.
-                b.Speed = slope > 1.15f + 0.25f * b.Turn ? MathF.Min(0.12f, b.Speed + 0.9f * slope * Step) : MathF.Max(0f, b.Speed - 0.5f * Step);
-                if (b.Speed > 0f)
-                {
-                    b.X += weather.DownX / MathF.Max(slope, 0.01f) * b.Speed * Step;
-                    b.Y += weather.DownY / MathF.Max(slope, 0.01f) * b.Speed * Step;
-                    Changed[i] = true;
-                    if (MathF.Abs(b.X) > halfWide - b.R || MathF.Abs(b.Y) > halfHigh - b.R) Remove(i);
-                }
-                continue;
-            }
             float was = b.R;
             b.R -= dries;
             if (b.R < 0.00028f) { Remove(i); continue; }
@@ -82,7 +104,48 @@ public sealed class WetGlass(int most, float halfWide, float halfHigh, int seed 
             area += b.R * b.R;
         }
         IsDry = !any;
-        Cover = Math.Clamp(area * MathF.PI / (4f * halfWide * halfHigh) / 0.035f, 0f, 1f);
+        Cover = Math.Clamp(area * MathF.PI / (4f * _halfWide * _halfHigh) / Full, 0f, 1f);
+    }
+
+    /// <summary>The mist: a few droplets at a time get bigger, or all of them smaller.</summary>
+    /// <returns>The squares of their radii.</returns>
+    private float Dampen(float falls, float dries)
+    {
+        _misting += falls * 75f * Step;
+        for (; _misting >= 1f; _misting--)
+        {
+            int i = _random.Next(Mist.Length);
+            if (Mist[i].R >= _most[i]) continue;
+            Mist[i].R = MathF.Min(_most[i], Mist[i].R + Droplet * (0.25f + 0.3f * _random.NextSingle()));
+            MistChanged = true;
+        }
+        float area = 0f;
+        for (int i = 0; i < Mist.Length; i++)
+        {
+            float r = Mist[i].R;
+            if (r <= 0f) continue;
+            float now = r - dries * 0.8f;
+            if (now < 0.00012f) now = 0f;
+            if ((int)(now * 40000f) != (int)(r * 40000f)) MistChanged = true;
+            Mist[i].R = now;
+            area += now * now;
+        }
+        return area;
+    }
+
+    /// <summary>A drop goes over the mist and takes it along.</summary>
+    private void Take(float x, float y, float reach)
+    {
+        int left = Math.Max(0, (int)((x - reach + _halfWide) / (2f * _halfWide) * _across)), right = Math.Min(_across - 1, (int)((x + reach + _halfWide) / (2f * _halfWide) * _across));
+        int low = Math.Max(0, (int)((y - reach + _halfHigh) / (2f * _halfHigh) * _up)), high = Math.Min(_up - 1, (int)((y + reach + _halfHigh) / (2f * _halfHigh) * _up));
+        for (int row = low; row <= high; row++)
+        for (int column = left; column <= right; column++)
+        {
+            ref (float X, float Y, float R) m = ref Mist[row * _across + column];
+            if (m.R <= 0f || (m.X - x) * (m.X - x) + (m.Y - y) * (m.Y - y) > reach * reach) continue;
+            m.R = 0f;
+            MistChanged = true;
+        }
     }
 
     /// <summary>Too heavy for the glass to hold: it goes down, now faster, now slower.</summary>
@@ -93,36 +156,46 @@ public sealed class WetGlass(int most, float halfWide, float halfHigh, int seed 
         if (load <= (b.Speed > 0f ? 0.82f : 1f)) { if (b.Speed > 0f) Changed[i] = true; b.Speed = 0f; return; }
         float wanted = 0.020f * load * load * (0.35f + 1.3f * MathF.Pow(MathF.Sin(b.Age * (2.1f + b.Turn) + 9f * b.Turn), 2f));
         b.Speed += (wanted - b.Speed) * 0.2f;
-        float way = b.Speed * Step;
-        b.X += (weather.DownX / MathF.Max(slope, 0.01f) + 0.18f * MathF.Sin(b.Age * 3f + 20f * b.Turn)) * way;
-        b.Y += weather.DownY / MathF.Max(slope, 0.01f) * way;
-        Changed[i] = true;
-        if (MathF.Abs(b.X) > halfWide - b.R || MathF.Abs(b.Y) > halfHigh - b.R) { Remove(i); return; }
+        float way = b.Speed * Step, x = weather.DownX / MathF.Max(slope, 0.01f), y = weather.DownY / MathF.Max(slope, 0.01f), wasX = b.X, wasY = b.Y;
+        b.X += (x + 0.18f * MathF.Sin(b.Age * 3f + 20f * b.Turn)) * way;
+        b.Y += y * way;
+        // At the frame it stops and gathers, until there is too much of it, or a jolt throws it over.
+        float wide = _halfWide - b.R, high = _halfHigh - b.R;
+        if (MathF.Abs(b.X) > wide || MathF.Abs(b.Y) > high)
+        {
+            if (b.R > Spills || slope > 1.3f) { Remove(i); return; }
+            (b.X, b.Y) = (Math.Clamp(b.X, -wide, wide), Math.Clamp(b.Y, -high, high));
+            way = MathF.Sqrt((b.X - wasX) * (b.X - wasX) + (b.Y - wasY) * (b.Y - wasY));
+            if (way < 0.2f * b.Speed * Step) b.Speed = 0f;
+        }
+        Changed[i] |= way > 0f;
+        if (b.Speed <= 0f) { Join(i); return; }
+        Take(b.X, b.Y, b.R * 1.15f);
         _left[i] += way;
-        if (_left[i] > 0.004f + 0.004f * b.Turn)
+        if (_left[i] > 0.003f + 0.005f * b.Turn)
         {
             _left[i] = 0f;
             b.R -= 0.00004f;
-            Put(new Bead(b.X, b.Y + b.R * 1.6f * -MathF.Sign(weather.DownY), Trail, 0f, 0f, _random.NextSingle(), 0f));
+            Put(b.X - x * b.R * 1.6f, b.Y - y * b.R * 1.6f, Trail * (0.7f + 0.6f * _random.NextSingle()));
         }
         Join(i);
     }
 
     private void Land(in Weather weather)
     {
-        bool snow = weather.Snow;
-        float r = (0.75f + 0.35f * weather.Falls) * (snow ? 0.0011f + 0.0012f * _random.NextSingle() : 0.0005f + 0.0015f * MathF.Pow(_random.NextSingle(), 2.2f));
-        float x = (2f * _random.NextSingle() - 1f) * (halfWide - 2f * r), y = (2f * _random.NextSingle() - 1f) * (halfHigh - 2f * r);
-        if (!snow && Feed(x, y, r)) return;
-        int at = Put(new Bead(x, y, r, snow ? 1f : 0f, 0f, _random.NextSingle(), 0f));
-        if (snow || at < 0) return;
+        float falls = MathF.Min(1f, weather.Falls), r = (0.75f + 0.35f * falls) * (0.0005f + 0.0015f * MathF.Pow(_random.NextSingle(), 2.2f));
+        float x = (2f * _random.NextSingle() - 1f) * (_halfWide - 2f * r), y = (2f * _random.NextSingle() - 1f) * (_halfHigh - 2f * r);
+        Take(x, y, r);
+        if (Feed(x, y, r)) return;
+        int at = Put(x, y, r);
+        if (at < 0) return;
         Join(at);
         // A big one bursts: a few specks around it.
         if (r < 0.0013f) return;
         for (int k = 0; k < 3; k++)
         {
             float turn = 6.28f * _random.NextSingle(), far = r * (1.7f + 1.6f * _random.NextSingle()), sx = x + MathF.Cos(turn) * far, sy = y + MathF.Sin(turn) * far, speck = Trail * (0.7f + 0.5f * _random.NextSingle());
-            if (MathF.Abs(sx) < halfWide - speck && MathF.Abs(sy) < halfHigh - speck) Put(new Bead(sx, sy, speck, 0f, 0f, _random.NextSingle(), 0f));
+            if (MathF.Abs(sx) < _halfWide - speck && MathF.Abs(sy) < _halfHigh - speck) Put(sx, sy, speck);
         }
     }
 
@@ -135,7 +208,7 @@ public sealed class WetGlass(int most, float halfWide, float halfHigh, int seed 
         {
             if (!Beads[i].IsThere) return false;
             float far = (Beads[i].X - x) * (Beads[i].X - x) + (Beads[i].Y - y) * (Beads[i].Y - y);
-            if (Beads[i].Ice <= 0f && far < near) (at, near) = (i, far);
+            if (far < near) (at, near) = (i, far);
         }
         if (at < 0) return false;
         ref Bead b = ref Beads[at];
@@ -144,21 +217,21 @@ public sealed class WetGlass(int most, float halfWide, float halfHigh, int seed 
         return true;
     }
 
-    /// <summary>Into a free place, or that of the smallest one.</summary>
-    private int Put(Bead bead)
+    /// <summary>Water comes to a place on the glass, from a cloud or from melting snow. It takes a free place, or that of the smallest drop.</summary>
+    public int Put(float x, float y, float r)
     {
         int at = -1;
         for (int i = 0; i < Beads.Length; i++)
         {
             if (!Beads[i].IsThere) { at = i; break; }
-            if (Beads[i].Speed <= 0f && Beads[i].Ice <= 0f && (at < 0 || Beads[i].R < Beads[at].R)) at = i;
+            if (Beads[i].Speed <= 0f && (at < 0 || Beads[i].R < Beads[at].R)) at = i;
         }
         if (at < 0) return -1;
-        (Beads[at], Changed[at], _left[at]) = (bead, true, 0f);
+        (Beads[at], Changed[at], _left[at], IsDry) = (new Bead(x, y, r, 0f, _random.NextSingle(), 0f), true, 0f, false);
         return at;
     }
 
-    /// <summary>Water that touches water becomes one drop, and takes along flakes that it meets.</summary>
+    /// <summary>Water that touches water becomes one drop.</summary>
     private void Join(int i)
     {
         for (int k = 0; k < Beads.Length; k++)
@@ -167,8 +240,8 @@ public sealed class WetGlass(int most, float halfWide, float halfHigh, int seed 
             ref Bead a = ref Beads[i];
             Bead b = Beads[k];
             float x = a.X - b.X, y = a.Y - b.Y, touch = (a.R + b.R) * 0.9f;
-            if (x * x + y * y > touch * touch || a.Speed <= 0f && b.Ice > 0f) continue;
-            float mine = a.R * a.R * a.R, theirs = b.R * b.R * b.R * (b.Ice > 0f ? 0.3f : 1f), part = a.Speed > 0f ? 0f : theirs / (mine + theirs);
+            if (x * x + y * y > touch * touch) continue;
+            float mine = a.R * a.R * a.R, theirs = b.R * b.R * b.R, part = a.Speed > 0f ? 0f : theirs / (mine + theirs);
             a = a with { X = a.X - x * part, Y = a.Y - y * part, R = MathF.Min(MathF.Cbrt(mine + theirs), Most), Speed = MathF.Max(a.Speed, b.Speed) };
             Changed[i] = true;
             Remove(k);
@@ -182,43 +255,54 @@ public sealed class WetGlass(int most, float halfWide, float halfHigh, int seed 
         for (int i = 0; i < Beads.Length; i++)
         {
             ref Bead b = ref Beads[i];
-            if (!b.IsThere || !glove.Covers(b.X, b.Y) || b.R <= Trail && b.Ice <= 0f && b.Turn < 0.25f) continue;
-            if (b.Turn < 0.25f && MathF.Abs(b.Y) > halfHigh * 0.35f) (b, Changed[i]) = (b with { R = Trail * (0.6f + b.Turn), Ice = 0f, Speed = 0f }, true);
+            if (!b.IsThere || !glove.Covers(b.X, b.Y) || b.R <= Trail && b.Turn < 0.25f) continue;
+            if (b.Turn < 0.25f && MathF.Abs(b.Y) > _halfHigh * 0.35f) (b, Changed[i]) = (b with { R = Trail * (0.6f + b.Turn), Speed = 0f }, true);
             else Remove(i);
+        }
+        for (int i = 0; i < Mist.Length; i++)
+        {
+            if (Mist[i].R <= 0f || !glove.Covers(Mist[i].X, Mist[i].Y)) continue;
+            Mist[i].R = 0f;
+            MistChanged = true;
         }
     }
 
     public void Clear()
     {
         for (int i = 0; i < Beads.Length; i++) if (Beads[i].IsThere) Remove(i);
-        (Cover, IsDry) = (0f, true);
+        for (int i = 0; i < Mist.Length; i++) Mist[i].R = 0f;
+        (Cover, IsDry, MistChanged) = (0f, true, true);
     }
 
     private void Remove(int i) => (Beads[i], Changed[i]) = (default, true);
 }
 
-/// <summary>Drops and flakes on the case. They stay where they land, and it gets wet and shiny under them.</summary>
+/// <summary>Drops on the case. They stay where they land, and it gets wet and shiny under them. What gets too big runs off, all the sooner when it is shaken.</summary>
 public sealed class WetCase(int spots, int seed = 0)
 {
     private readonly Random _random = seed == 0 ? new() : new(seed);
     private float _falling, _next;
 
-    /// <summary>How big it is, 0 to 1, and how much of it is still snow.</summary>
-    public (float Size, float Ice)[] Spots { get; } = new (float, float)[spots];
+    /// <summary>How big each drop is, 0 to 1.</summary>
+    public float[] Spots { get; } = new float[spots];
     public bool[] Changed { get; } = new bool[spots];
     /// <summary>0 dry, 1 wet all over.</summary>
     public float Wet { get; private set; }
     public bool IsDry { get; private set; } = true;
 
-    public void Update(in Weather weather, float seconds)
+    /// <param name="melts">0 to 1: how much water comes from snow on it.</param>
+    public void Update(in Weather weather, float seconds, float melts = 0f)
     {
-        if (IsDry && weather.Falls <= 0f) return;
-        Wet = Math.Clamp(Wet + seconds * (weather.Falls > 0f ? weather.Falls * (weather.Snow ? 0.25f : 1f) / 40f : -1f / 90f), 0f, 1f);
-        _falling = Math.Min(_falling + weather.Falls * (weather.Snow ? 3f : 5f) * seconds, 3f);
+        float falls = weather.Snow ? melts : weather.Falls;
+        if (IsDry && falls <= 0f) return;
+        Wet = Math.Clamp(Wet + seconds * (falls > 0f ? falls / 40f : -1f / 90f), 0f, 1f);
+        _falling = Math.Min(_falling + falls * Spots.Length / 14f * seconds, 6f);
         for (; _falling >= 1f; _falling--)
         {
             int i = _random.Next(Spots.Length);
-            Spots[i] = Spots[i].Size <= 0f ? (0.35f + 0.4f * _random.NextSingle(), weather.Snow ? 1f : 0f) : (Math.Min(1f, Spots[i].Size + 0.15f), Spots[i].Ice);
+            Spots[i] = Spots[i] <= 0f ? 0.25f + 0.35f * _random.NextSingle() : Spots[i] + 0.12f;
+            // It runs off, and leaves a little.
+            if (Spots[i] > 1f) Spots[i] = 0.2f + 0.1f * _random.NextSingle();
             Changed[i] = true;
         }
         // They change slowly, so a few times a second is enough.
@@ -226,23 +310,25 @@ public sealed class WetCase(int spots, int seed = 0)
         const float step = 0.2f;
         _next = step;
         bool any = Wet > 0f;
+        float shaken = MathF.Max(0f, weather.Slope - 1.15f);
         for (int i = 0; i < Spots.Length; i++)
         {
-            (float size, float ice) = Spots[i];
+            float size = Spots[i];
             if (size <= 0f) continue;
             any = true;
-            // The case is colder than the glass, so snow stays longer.
-            if (ice > 0f) ice = Math.Max(0f, ice - step / 14f);
-            else size -= step / (weather.Falls > 0f ? 60f : 28f);
-            Spots[i] = size <= 0.12f ? default : (size, ice);
-            Changed[i] = true;
+            size -= step / (falls > 0f ? 60f : 28f);
+            if (shaken > 0f && size > 0.45f && _random.NextSingle() < shaken) size = 0.2f;
+            // Only a change that can be seen has to be drawn.
+            size = size <= 0.12f ? 0f : size;
+            if ((int)(size * 24f) != (int)(Spots[i] * 24f)) Changed[i] = true;
+            Spots[i] = size;
         }
         IsDry = !any;
     }
 
     public void Clear()
     {
-        for (int i = 0; i < Spots.Length; i++) if (Spots[i].Size > 0f) (Spots[i], Changed[i]) = (default, true);
+        for (int i = 0; i < Spots.Length; i++) if (Spots[i] > 0f) (Spots[i], Changed[i]) = (0f, true);
         (Wet, IsDry) = (0f, true);
     }
 }

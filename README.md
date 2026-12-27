@@ -34,9 +34,10 @@ A worn, metal-cased PDA in the style of the Zone that you take out during a raid
 - **Closer to your eyes:** the mouse wheel brings the PDA nearer or further away. It stays where you left it. One step past the furthest and your character lowers it, so you see almost everything around you. One step back and it is up again.
 - **Look it over:** press `L` and your character looks at it from both sides and rolls it over to see the back.
 - **It has weight:** the PDA and your arms move with your steps, trail when you turn, swing when you stop, and dip when you land. Standing still, the hands shift now and then.
-- **Rain and snow:** drops land on the glass, join and run down, the way it is tilted and shaken. Flakes pile up and melt. When it gets too wet, your character sweeps the glass clear with the right hand, not always in the same way.
+- **Rain and snow:** drops land on the glass and the case, join, run down and gather at the lower edge, the way it is tilted and shaken. Snow piles up, slides off in clumps when shaken and melts under a roof. When it gets hard to read, your character sweeps the glass clear with the right hand, not always in the same way.
 - **Real glass:** the sun, lamps, torches and muzzle flashes shine on the screen, and dust and finger marks show where light falls on them.
-- **Map:** the live map of [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps), centered on you, with zoom. Roads, water, buildings and markers take the colours of your theme, and minefields stay easy to spot. Your own map screen keeps its usual colours. Drag it to look around, or use the buttons in its corner.
+- **Map:** centered on you, with zoom, from the map mod you like: [Satellite](https://github.com/mrfums/satellite) with photographs from above and the floors inside buildings, or [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps). Both take the colours of your theme. Drag it to look around, or use the buttons in its corner.
+- **Your choice on the map:** the **Layers** button switches teammates, enemies, extracts, tasks, loot and more on and off. At first Satellite shows only what helps you find your way.
 - **Tasks:** all active tasks, those for the current map first, with trader, description and progress. Buttons above the list show or hide tasks by map.
 - **Diary:** finished objectives, finished tasks and achievements of this raid.
 - **Stats:** your character with the gear you wear, carried value, the most valuable thing you found in this raid, kills, combat, health, looting and more.
@@ -50,7 +51,9 @@ A worn, metal-cased PDA in the style of the Zone that you take out during a raid
 ## Requirements
 
 - SPT 5.0 (client 1.3.5.1.48982)
-- [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps) 1.4.0 or newer for the map page (played with 1.4.0; the parts this mod uses are the same in 1.4.1). Without it, the other pages still work.
+- For the map page, one of these (or both, and choose on the PDA). Without them, the other pages still work.
+  - [Satellite](https://github.com/mrfums/satellite) 2.0.1, the download for SPT 5.0. It has a server part too.
+  - [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps) 1.4.0 or newer.
 
 This is a client mod. It changes nothing on the server or in your profile.
 
@@ -70,11 +73,12 @@ This is a client mod. It changes nothing on the server or in your profile.
 | `Ctrl` + `J` | Switch between one and two hands |
 | `Alt` + `J` | Next page |
 | `Left` / `Right` | Previous / next page |
-| `Up` / `Down` | Pick a task or a setting, or scroll |
+| `Up` / `Down` | Pick a task or a setting, or scroll. On the map: open the list of layers. |
 | `Enter` | Show or hide a task's details, change the picked setting, or center the map on you again |
 | Mouse | Move the pointer. Click anything on the screen, drag the map, the sliders and the scroll bar. |
 | Mouse wheel | Bring the PDA closer to your eyes or further away. Past the furthest it is lowered, and the mouse turns your view again. |
 | `Alt` + mouse wheel | Zoom the map, or scroll |
+| `Alt` + `Up` / `Down` | On the settings page: next or previous group |
 | `L` | Look the PDA over, with both hands on it. Press it again, click or use the PDA to stop. |
 | `Tab` | Put it away, like `J`. You can switch this off. |
 | Hold right mouse button | Turn your view as usual |
@@ -89,13 +93,17 @@ The **Hold** settings page sets how high and how close you hold the PDA, how muc
 
 Open the **Settings** page on the PDA. What you change there works at once and is saved in `BepInEx/config/com.maximozev.fieldterminal.cfg`, so it is still there after a restart and after an update. The keys can be changed in that file or in the F12 menu. The last page puts everything back except the keys.
 
-**Map in theme colours**, on the **Look** page, is on by default. Switch it off to see the map in the colours of Dynamic Maps. Maps that are pictures instead of drawings always keep their own.
+The **Map** page of the settings picks the map mod (**Map from**; Automatic takes Satellite when it is installed) and everything that is shown on the map. Your choices for Dynamic Maps only count on the PDA: your own map screen stays as it is. What is switched off in Dynamic Maps itself cannot be shown on the PDA. **Show** has ready-made choices for Satellite: Navigation, Loot, Everything, or your own.
+
+**Map in theme colours** is on by default. Switch it off to see the maps in their own colours.
+
+**Weather amount**, on the **Weather** page, sets how quickly rain and snow gather.
 
 **Device**, on the **Look** page and in the F12 menu, changes the unit. All three show the same pages and take the same paints and themes. If your hands are busy, or the PDA is away, the new one comes out the next time you press `J`.
 
 ## If something does not work
 
-Look in `BepInEx/LogOutput.log` for lines with `Maximozev-FieldTerminal`. Everything you do with the PDA is written there too, in lines that start with `Action:`. If an update of Dynamic Maps changes something this mod needs, only that part stops, and one of these lines says which.
+Look in `BepInEx/LogOutput.log` for lines with `Maximozev-FieldTerminal`. Everything you do with the PDA is written there too, in lines that start with `Action:`. If an update of a map mod changes something this mod needs, only that part stops, and one of these lines says which.
 
 ## Build it yourself
 
@@ -119,7 +127,7 @@ The sources of the model, sounds and hand poses are here too:
 
 ## Tests
 
-The rules that need no game are tested automatically (163 tests, all pass for 0.22.1). 0.21.0 was played on Woods: all three devices, all four themes, every page, the mouse, the wheel, looking it over and one-handed aiming ran without errors. This still has to be seen in a raid with 0.22.1:
+The rules that need no game are tested automatically (198 tests, all pass for 0.23.0). 0.21.0 was played on Woods: all three devices, all four themes, every page, the mouse, the wheel, looking it over and one-handed aiming ran without errors. This still has to be seen in a raid with 0.23.0:
 
 - [ ] Taking out and putting away, with both hands and with a handgun: calm and without the hands going through the case, and the thumb is on the button when the screen changes
 - [ ] The right thumb on the pad and OK while changing pages, picking and opening tasks, scrolling and zooming
@@ -131,6 +139,10 @@ The rules that need no game are tested automatically (163 tests, all pass for 0.
 - [ ] The inventory key puts the PDA away, or does nothing when that is switched off, and opens the inventory again when it is away
 - [ ] Free look with the PDA out
 - [ ] Rain and snow on the glass and the case, outside and under a roof, and wiping it off, by itself and with a key
+- [ ] The Satellite map: connecting, floors, changing maps during a raid, and a map it has no picture of
+- [ ] The layers list and what each choice shows and hides, with both map mods
+- [ ] The sun in the glass is gone behind your head
+- [ ] The page stays bright with TraceSix (when there is one for SPT 5.0)
 - [ ] The four themes: the restart, the page and line it comes back to, the map after it, their colours, and the paints of the case
 - [ ] The map in the colours of each theme: names easy to read, changing floors, the switch for it, and your own map screen and mini map looking as they always did
 - [ ] The three devices: changing on the Settings page and in the F12 menu, with both hands and one, while it is away, several times quickly, and interrupted by the inventory key, `J`, healing or a weapon key
@@ -149,6 +161,6 @@ The rules that need no game are tested automatically (163 tests, all pass for 0.
 
 ## Credits and license
 
-Original mod by [Maximozev](https://github.com/Maximozev/TP9M-FieldTerminal). This fork, with the new PDA, screen, animations, mouse and sounds, by [JoelHauser](https://github.com/JoelHauser). The three devices, their textures and the electronic sounds are original. Its look is a nod to the S.T.A.L.K.E.R. games; nothing from them is included, and this mod has no connection to them. The handling sounds are played from your own game installation and are not included. The map comes from Dynamic Maps by mpstark, CJ, acidphantasm and contributors, which is a separate mod.
+Original mod by [Maximozev](https://github.com/Maximozev/TP9M-FieldTerminal). This fork, with the new PDA, screen, animations, mouse and sounds, by [JoelHauser](https://github.com/JoelHauser). The three devices, their textures and the electronic sounds are original. Its look is a nod to the S.T.A.L.K.E.R. games; nothing from them is included, and this mod has no connection to them. The handling sounds are played from your own game installation and are not included. The maps come from separate mods, which are not included: Dynamic Maps by mpstark, CJ, acidphantasm and contributors, and Satellite by Fums, whose map scans are under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
 
 MIT license, see [LICENSE](LICENSE).

@@ -26,7 +26,7 @@ internal sealed class PdaScreen
     private readonly Transform _canvas;
     private readonly PowerView _power;
     private readonly PdaActions _actions;
-    private readonly IReadOnlyList<PdaOption> _options;
+    private IReadOnlyList<PdaOption> _options;
     private readonly Action _changed;
     private PdaPage _page;
 
@@ -67,6 +67,15 @@ internal sealed class PdaScreen
     public NoticeListView Notices { get; private set; } = null!;
     public StatsView Stats { get; private set; } = null!;
     public SettingsView Options { get; private set; } = null!;
+    public LayersView Layers { get; private set; } = null!;
+
+    /// <summary>Other lines for the settings page: the map comes from another mod now.</summary>
+    public void SetOptions(IReadOnlyList<PdaOption> options)
+    {
+        _options = options;
+        Options.Use(options);
+        Layers.Use();
+    }
 
     private static Texture2D? _back, _lines, _scan, _arrow, _slantLeft, _slantRight, _slantLine, _icons, _signs;
 
@@ -228,6 +237,7 @@ internal sealed class PdaScreen
         Stats = new StatsView(this, Panel(PdaPage.Stats), Skin.Wide, Skin.High, stats);
         Options = new SettingsView(this, Panel(PdaPage.Settings), Skin.Left, Skin.Top, Skin.Wide, Skin.High, _options, () => _page == PdaPage.Settings, _changed, options);
         MakeFrame(_over);
+        Layers = new LayersView(this, _over, _changed, () => { Options.Cursor.Open(Settings.Map); _actions.Open(PdaPage.Settings); }, Layers);
         MakeTabs(_over);
         // Under the buttons of the map, but over its edge.
         _context = new ContextBar(this, _over, Skin.Context, _actions);
@@ -256,7 +266,7 @@ internal sealed class PdaScreen
             Box(on, s.Right, s.Top, PageWidth - s.Right, s.High, Palette.Case);
         }
         const float corner = MapPad.Size + 4f;
-        _pad = new MapPad(this, on, s.Right - corner, s.Bottom - corner, _actions);
+        _pad = new MapPad(this, on, s.Right - corner, s.Bottom - corner, _actions, () => Layers.Open("map button"));
         Color title = Palette.Ash, clock = Palette.Text;
         switch (s.Kind)
         {
@@ -302,6 +312,7 @@ internal sealed class PdaScreen
                 case PdaPage.Tasks: Tasks.ScrollTo(part); break;
                 case PdaPage.Notices: Notices.Scrolling.To(part); break;
                 case PdaPage.Stats: Stats.Scrolling.To(part); break;
+                case PdaPage.Settings: Options.Cursor.ScrollTo(part); break;
             }
         });
         TextMeshProUGUI At(Spot at, float size, Color color, TextAlignmentOptions align, string text = "") => Text(on, at.X, at.Y, at.Wide, at.High, size, color, align, text);
@@ -398,7 +409,15 @@ internal sealed class PdaScreen
     }
 
     /// <summary>What the glass mirrors, with the light of this moment.</summary>
-    public void UpdateGlass(Camera camera, float dt) { foreach (Glass surface in _surface) surface.Update(camera, dt); }
+    /// <param name="body">The way the player's body faces, upright.</param>
+    public void UpdateGlass(Camera camera, Quaternion body, float dt)
+    {
+        float hidden = _mirrors ? Shadow.Update(_glass[_shownGlass], Unit.Screen.Width, Unit.Screen.Height, camera, body, dt) : 0f;
+        foreach (Glass surface in _surface) surface.Update(camera, hidden, dt);
+    }
+
+    /// <summary>The player's own shape on the glass.</summary>
+    public GlassShadow Shadow { get; } = new();
 
     private readonly Transform[] _glass = new Transform[2];
     private readonly Glass[] _surface = new Glass[2];
@@ -442,6 +461,7 @@ internal sealed class PdaScreen
         if (_boot.IsOn) { _boot.End(); _bootView.Show(_boot, this); }
         if (Skin.Kind != Plugin.Settings.Interface.Value) Build();
         Stats.Pause();
+        Layers.Close("PDA away");
         Point(false, 0f, 0f);
         _parts = 0;
         _refresh.Reset();
@@ -570,6 +590,7 @@ internal sealed class PdaScreen
             bool shown = i == (int)page;
             _panels[i]?.SetActive(shown);
         }
+        if (page != PdaPage.Map) Layers.Close("another page");
         ColourTabs();
     }
 
@@ -599,13 +620,16 @@ internal sealed class PdaScreen
         Set(_tabs[(int)PdaPage.Tasks].Text, (Skin.IsTerminal ? "2 " : "") + (Tasks.Total == 0 ? "Tasks" : $"Tasks {Tasks.Total}"));
         _context.Show(this, now);
         _foot.Show(this, now);
-        _pad.Show(_page == PdaPage.Map && now.TwoHands && now.Zoom != null && Plugin.Settings.MapButtons.Value, now.Moved);
+        if (!now.TwoHands || PdaMap.Now == null) Layers.Close(now.TwoHands ? "no map" : "not in both hands");
+        Layers.Fill();
+        _pad.Show(_page == PdaPage.Map && !Layers.IsOpen && now.TwoHands && now.Zoom != null && Plugin.Settings.MapButtons.Value, now.Moved);
         switch (_page)
         {
             case PdaPage.Map when now.Zoom is { } zoom: _bar.Show(1f - zoom, 0.12f); break;
             case PdaPage.Tasks: _bar.Show(Tasks.Place, Tasks.Size); break;
             case PdaPage.Notices: _bar.Show(Notices.Scrolling.Place, Notices.Scrolling.Size); break;
             case PdaPage.Stats: _bar.Show(Stats.Scrolling.Place, Stats.Scrolling.Size); break;
+            case PdaPage.Settings: _bar.Show(Options.Cursor.Place, Options.Cursor.Size); break;
             default: _bar.Show(0f, 1f); break;
         }
     }
@@ -615,6 +639,19 @@ internal sealed class PdaScreen
         if (label.text == text) return;
         label.text = text;
         Touched = true;
+    }
+
+    /// <summary>Sets a text and makes its letters just so small that it fits: the game's are wider than those of the preview. What is still too long ends in dots.</summary>
+    /// <param name="resize">False: the part keeps its own width, as for a text in the middle of it.</param>
+    internal void Fit(TextMeshProUGUI label, string text, float size, float room, bool resize = true)
+    {
+        Set(label, text);
+        label.fontSize = size * Skin.LetterSize;
+        float wide = label.GetPreferredValues(text).x;
+        if (wide > room) label.fontSize *= Math.Max(0.75f, (room - 0.5f) / wide);
+        // Only then: when it just fits, a rounding could already cost it the last letter.
+        label.overflowMode = wide * 0.75f > room ? TextOverflowModes.Ellipsis : TextOverflowModes.Overflow;
+        if (resize) label.rectTransform.sizeDelta = new Vector2(Math.Max(1f, room + 1f), label.rectTransform.sizeDelta.y);
     }
 
     /// <summary>Something on the page looks different since this was last set back. See PlaceGlass.</summary>
@@ -776,9 +813,7 @@ internal sealed class PdaScreen
             GameObject thing = part.gameObject;
             if (thing.layer != UiLayer) thing.layer = UiLayer;
         }
-        // In the colours of the theme the names get the edge of that, see MapPaint.
-        if (DynamicMapsBridge.IsPainted) return;
-        foreach (TMP_Text text in Host.GetComponentsInChildren<TMP_Text>(false)) DynamicMapsBridge.Thicken(text);
+        PdaMap.Dress(Host);
     }
 
     private int _parts;
@@ -789,6 +824,7 @@ internal sealed class PdaScreen
         if (_camera != null) _camera.targetTexture = null;
         if (_picture != null) { _picture.Release(); UnityEngine.Object.Destroy(_picture); }
         foreach (Glass? surface in _surface) surface?.Destroy();
+        Shadow.Destroy();
         Stats.Destroy();
         if (_root != null) UnityEngine.Object.Destroy(_root);
     }
