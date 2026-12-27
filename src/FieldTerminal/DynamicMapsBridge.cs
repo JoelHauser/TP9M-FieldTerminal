@@ -1,6 +1,6 @@
 using System.Collections;
 using System.Reflection;
-using BepInEx.Unity.IL2CPP;
+using BepInEx.Bootstrap;
 using FieldTerminal.Core;
 using UnityEngine;
 
@@ -11,7 +11,7 @@ namespace FieldTerminal;
 /// itself comes from its public functions for other mods. When an update takes something away, only that part of the
 /// PDA stops, and the log says which.
 /// </summary>
-internal static class DynamicMapsBridge
+internal static partial class DynamicMapsBridge
 {
     private static object? _screen;
     private static bool _cannotTell;
@@ -45,11 +45,12 @@ internal static class DynamicMapsBridge
     /// <summary>Null as long as the game has not made the map screen yet.</summary>
     private static object? FindScreen()
     {
-        Assembly mod = IL2CPPChainloader.Instance.Plugins[Plugin.DynamicMapsId].Instance.GetType().Assembly;
+        Assembly mod = Chainloader.PluginInfos[Plugin.DynamicMapsId].Instance.GetType().Assembly;
         Type type = mod.GetTypes().FirstOrDefault(t => t.Name == "ModdedMapScreen")
             ?? mod.GetTypes().FirstOrDefault(t => t.GetMethod("TryRegisterExternalMap") is { IsStatic: false }) ?? throw new TypeLoadException("no map screen for other mods");
         MethodInfo find = typeof(Resources).GetMethods().First(m => m.Name == "FindObjectsOfTypeAll" && m.IsGenericMethodDefinition && m.GetParameters().Length == 0);
-        return find.MakeGenericMethod(type).Invoke(null, null) is IEnumerable found ? found.Cast<object?>().FirstOrDefault(s => s != null) : null;
+        object? screen = find.MakeGenericMethod(type).Invoke(null, null) is IEnumerable found ? found.Cast<object?>().FirstOrDefault(s => s is UnityEngine.Object there && there != null) : null;
+        return screen == null || LooseCall.Has(screen, "TryRegisterExternalMap") ? screen : Compat.BorrowedMap.Of((Component)screen); // 4.1: no release has that function yet
     }
 
     public static bool IsVisible
@@ -115,7 +116,7 @@ internal static class DynamicMapsBridge
     private static void Report(string what, Exception e)
     {
         string version = "?";
-        try { version = IL2CPPChainloader.Instance.Plugins[Plugin.DynamicMapsId].Instance.GetType().Assembly.GetName().Version?.ToString() ?? version; }
+        try { version = Chainloader.PluginInfos[Plugin.DynamicMapsId].Instance.GetType().Assembly.GetName().Version?.ToString() ?? version; }
         catch (Exception) { /* Only for the text. */ }
         Exception cause = e is TargetInvocationException { InnerException: { } inner } ? inner : e;
         Plugin.Logger.LogWarning($"Dynamic Maps {version} does not work with this PDA version for: {what}. The rest of the PDA is not affected. ({cause.GetType().Name}: {cause.Message})");

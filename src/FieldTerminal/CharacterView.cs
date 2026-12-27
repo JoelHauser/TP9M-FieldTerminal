@@ -116,7 +116,7 @@ internal sealed class CharacterView
         }
         _view.gameObject.SetActive(true);
         _root.SetActive(true);
-        _view.Show(player.Profile, player.InventoryController, (System.Action?)null!, 0f, new Il2CppSystem.Nullable<Vector3>(), false);
+        _view.Show(player.Profile, player.InventoryController, (System.Action?)null!, 0f, null, false);
     }
 
     private bool Follow()

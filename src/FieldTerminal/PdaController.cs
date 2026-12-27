@@ -9,7 +9,7 @@ using Pose = FieldTerminal.Core.Pose;
 namespace FieldTerminal;
 
 /// <summary>Takes the PDA out and away, switches between two hands and one, and keeps it and the arms in place every frame.</summary>
-public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
+public sealed partial class PdaController : MonoBehaviour
 {
     internal static PdaController? Instance;
 

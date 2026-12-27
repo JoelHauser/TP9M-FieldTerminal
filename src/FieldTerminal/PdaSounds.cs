@@ -11,7 +11,7 @@ namespace FieldTerminal;
 /// The sounds of handling it are the game's own item sounds, asked for by name. The PDA's beeps are ours
 /// (tools/sounds/make_sounds.py). Only the player hears them; bots do not react.
 /// </summary>
-internal sealed class PdaSounds
+internal sealed partial class PdaSounds
 {
     private const string Cloth = "item_cloth_generic", Fabric = "container_pouch", Plastic = "item_plastic_generic";
 

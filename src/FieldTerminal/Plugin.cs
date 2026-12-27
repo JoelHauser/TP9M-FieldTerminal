@@ -1,7 +1,7 @@
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
-using BepInEx.Unity.IL2CPP;
+using BepInEx.Bootstrap;
 using FieldTerminal.Core;
 using HarmonyLib;
 using UnityEngine;
@@ -10,23 +10,24 @@ namespace FieldTerminal;
 
 [BepInPlugin(Id, "Maximozev-FieldTerminal", "0.22.0")]
 [BepInDependency(DynamicMapsId, BepInDependency.DependencyFlags.SoftDependency)]
-public sealed class Plugin : BasePlugin
+public sealed partial class Plugin : BaseUnityPlugin
 {
     public const string Id = "com.maximozev.fieldterminal";
     public const string DynamicMapsId = "com.mpstark.dynamicmaps";
 
-    internal static ManualLogSource Logger = null!;
+    internal static new ManualLogSource Logger = null!;
     internal static Settings Settings = null!;
     internal static bool HasDynamicMaps;
 
-    public override void Load()
+    private void Awake()
     {
-        Logger = Log;
+        Logger = base.Logger;
         Settings = new Settings(Config);
         Settings.KeepSaved();
-        HasDynamicMaps = IL2CPPChainloader.Instance.Plugins.ContainsKey(DynamicMapsId);
-        AddComponent<PdaController>();
+        HasDynamicMaps = Chainloader.PluginInfos.ContainsKey(DynamicMapsId);
+        var pda = gameObject.AddComponent<PdaController>();
         var harmony = new Harmony(Id);
+        Undo(harmony, pda);
         harmony.PatchAll(typeof(Plugin).Assembly);
         HandRequests.Patch(harmony);
         PdaMouse.Patch(harmony);

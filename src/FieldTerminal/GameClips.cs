@@ -10,7 +10,7 @@ namespace FieldTerminal;
 /// them when a raid needs that med, so they are copied once from their bundle, which is then closed again.
 /// A copy is needed: the game unloads the sound data of the originals before the raid, which left them silent.
 /// </summary>
-internal sealed class GameClips
+internal sealed partial class GameClips
 {
     public const string Draw = "item_medkit_ai_00_draw", HeavyDraw = "item_medkit_grizzly_00_draw", PutAway = "item_medkit_ai_06_putaway";
     /// <summary>From the sounds of every player in a raid: a compass put away, and a sleeve.</summary>

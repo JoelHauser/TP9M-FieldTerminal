@@ -1,28 +1,34 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- What the Mono runtime of the 4.1 client loads. -->
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>FieldTerminal</AssemblyName>
+    <!-- The older runtime does not say what IsNullOrEmpty and the like rule out, so the compiler sees nulls that cannot be. The 5.0 build checks them. -->
+    <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618</NoWarn>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OutputPath>bin\$(Configuration)\TP9M-FieldTerminal\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <!-- Game folder. Override with: dotnet build -c Release -p:GameDir="E:\SPT" -->
-    <GameDir Condition="'$(GameDir)' == ''">D:\Games\SPT</GameDir>
+    <GameDir Condition="'$(GameDir)' == ''">H:\SPT4.1.X</GameDir>
     <Bep>$(GameDir)\BepInEx</Bep>
+    <Managed>$(GameDir)\EscapeFromTarkov_Data\Managed</Managed>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\FieldTerminal.Core\FieldTerminal.Core.csproj" />
-    <Reference Include="$(Bep)\core\BepInEx.Core.dll" Private="false" />
-    <Reference Include="$(Bep)\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
-    <Reference Include="$(Bep)\core\Il2CppInterop.Runtime.dll" Private="false" />
-    <Reference Include="$(Bep)\core\Il2CppInterop.Common.dll" Private="false" />
+    <ProjectReference Include="..\FieldTerminal.Core\FieldTerminal.Core.csproj" SetTargetFramework="TargetFramework=net472" />
+    <Compile Include="..\FieldTerminal.Core\Compat\Polyfills.cs" Link="Compat\Polyfills.cs" />
+    <Using Include="FieldTerminal.Compat" />
+    <Reference Include="$(Bep)\core\BepInEx.dll" Private="false" />
     <Reference Include="$(Bep)\core\0Harmony.dll" Private="false" />
-    <Reference Include="$(Bep)\interop\*.dll" Private="false" />
+    <Reference Include="$(Managed)\Assembly-CSharp.dll;$(Managed)\Assembly-CSharp-firstpass.dll;$(Managed)\Comfort.dll;$(Managed)\Comfort.Unity.dll;$(Managed)\CommonExtensions.dll;$(Managed)\ItemComponent.Types.dll;$(Managed)\ItemTemplate.Types.dll;$(Managed)\Sirenix.Serialization.dll;$(Managed)\DissonanceVoip.dll;$(Managed)\Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine*.dll;$(Managed)\Unity.TextMeshPro.dll;$(Managed)\Unity.Postprocessing.Runtime.dll" Private="false" />
   </ItemGroup>
   <Target Name="CheckGameDir" BeforeTargets="BeforeBuild">
-    <Error Condition="!Exists('$(Bep)\interop\Assembly-CSharp.dll')"
-           Text="Assembly-CSharp.dll was not found in '$(Bep)\interop'. Set GameDir to your SPT folder and start the game once." />
+    <Error Condition="!Exists('$(Managed)\Assembly-CSharp.dll')" Text="Assembly-CSharp.dll was not found in '$(Managed)'. Set GameDir to your SPT 4.1 folder." />
+    <!-- The SPT Launcher patches the game's code at the first start and keeps the original beside it. Only the patched one has the names used here. -->
+    <Error Condition="!Exists('$(Managed)\Assembly-CSharp.dll.spt-bak')" Text="The game in '$(GameDir)' has not been patched by SPT yet. Start it through the SPT Launcher once." />
   </Target>
   <ItemGroup>
     <EmbeddedResource Include="..\..\assets\sounds\pda_*.wav" LogicalName="%(Filename)%(Extension)" />

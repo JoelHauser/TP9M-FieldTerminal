@@ -17,7 +17,7 @@ internal sealed class MapPaint
     /// <summary>A part of the ground: up to 16384 points, each with a colour.</summary>
     private sealed class Sheet
     {
-        public required Mesh Mesh;
+        public required MapSheet Mesh;
         public required Graphic Graphic;
         public required Il2CppStructArray<Color32> Own;
         public int Painted; // the number of the colours it has, 0: its own
@@ -83,7 +83,7 @@ internal sealed class MapPaint
         {
             if (sheet.Painted == _wanted) continue;
             if (_watch.Elapsed.TotalMilliseconds > Budget) { done = false; break; }
-            if (sheet.Mesh == null || sheet.Graphic == null) { _sheets.Remove(key); continue; }
+            if (sheet.Mesh == null || sheet.Graphic == null) { _sheets.Remove(key); done = false; break; } // 4.1: no going on after taking one out
             sheet.Mesh.colors32 = page == null ? sheet.Own : Inked(sheet.Own);
             sheet.Graphic.SetVerticesDirty();
             sheet.Painted = _wanted;
@@ -94,7 +94,7 @@ internal sealed class MapPaint
         {
             IsOn = false;
             _parts.Clear();
-            foreach ((object key, Sheet sheet) in _sheets) if (sheet.Mesh == null) _sheets.Remove(key); // of an earlier map
+            foreach ((object key, Sheet sheet) in _sheets.ToArray()) if (sheet.Mesh == null) _sheets.Remove(key); // of an earlier map
         }
         if (!_told && _sheets.Count > 0)
         {
@@ -129,17 +129,9 @@ internal sealed class MapPaint
 
     private bool Look(object screen, object view)
     {
-        foreach (object? layer in (IEnumerable)LooseCall.Get(view, "_layers")!)
-        {
-            // Null: a floor nobody has looked at yet, or a picture instead of a drawing. Those keep their colours.
-            if (layer is not Component alive || alive == null || LooseCall.Get(layer, "_vectorRenderer") is not { } drawing) continue;
-            foreach (object batch in (IEnumerable)LooseCall.Get(drawing, "_batches")!)
-            {
-                if (_sheets.ContainsKey(batch)) continue;
-                var mesh = (Mesh)LooseCall.Get(batch, "Mesh")!;
-                _sheets[batch] = new Sheet { Mesh = mesh, Graphic = (Graphic)LooseCall.Get(batch, "Graphic")!, Own = mesh.colors32 };
-            }
-        }
+        // A floor that is a picture instead of a drawing keeps its colours.
+        foreach ((object key, MapSheet mesh, Graphic image) in MapSheet.Of(view))
+            if (!_sheets.ContainsKey(key)) _sheets[key] = new Sheet { Mesh = mesh, Graphic = image, Own = mesh.colors32 };
         // It lies half black behind the map.
         bool changed = Paint(LooseCall.Get(screen, "_scrollMaskImage") as Graphic, true);
         foreach (object? marker in (IEnumerable)LooseCall.Get(view, "_markers")!)

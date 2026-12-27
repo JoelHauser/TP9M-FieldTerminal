@@ -3,7 +3,7 @@ using EFT;
 using EFT.Trading;
 
 using UnityEngine;
-using PictureTask = Il2CppSystem.Threading.Tasks.Task<UnityEngine.Sprite>;
+using PictureTask = System.Threading.Tasks.Task<UnityEngine.Sprite>;
 
 namespace FieldTerminal;
 

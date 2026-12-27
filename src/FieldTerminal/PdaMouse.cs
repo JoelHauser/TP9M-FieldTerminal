@@ -28,7 +28,7 @@ internal static class PdaMouse
         catch (Exception e) { Plugin.Logger.LogWarning($"Cannot listen to {type.Name}.{method}, the mouse or the inventory key will also reach the game: {e.Message}"); }
     }
 
-    private static void BeforeAxes(ref Il2CppStructArray<float> axes)
+    private static void BeforeAxes(ref float[] axes)
     {
         try
         {
@@ -78,7 +78,7 @@ internal static class PdaMouse
     // Only what starts something. The ends (EndShooting, EndAlternativeShooting, FinishHighThrow...) always go through,
     // so nothing that began before can stay held.
     private static bool IsButton(ECommand command) => command is
-        ECommand.ToggleShooting or ECommand.ToggleAlternativeShooting or ECommand.PressAlternativeShooting
+        ECommand.ToggleShooting or ECommand.ToggleAlternativeShooting
         or ECommand.TryHighThrow or ECommand.TryLowThrow;
 
     /// <summary>Alone: walking speed. With C: how low to walk. With R: magazine. With Alt: scope.</summary>

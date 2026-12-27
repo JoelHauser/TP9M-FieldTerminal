@@ -1,8 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net472</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <!-- For the plugin on the SPT 4.1 client. The sources are those of the 5.0 version; Compat adds what the older runtime lacks. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
+    <Using Include="FieldTerminal.Compat" />
+  </ItemGroup>
 </Project>

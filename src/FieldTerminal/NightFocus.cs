@@ -1,7 +1,7 @@
 using EFT.CameraControl;
 using Il2CppInterop.Runtime.InteropTypes;
 using UnityEngine;
-using NewBlur = RenderStackStructure.ImageEffects.DepthOfFieldStructure.DepthOfField;
+using NewBlur = FieldTerminal.Compat.NoBlur; // 4.1 has only the older camera
 using OldBlur = UnityStandardAssets.ImageEffects.DepthOfField;
 
 namespace FieldTerminal;
@@ -39,7 +39,7 @@ internal sealed class NightFocus
         if (!_taken)
         {
             // The game has two camera systems, and the effect is another one in each.
-            _new = (effects as Il2CppObjectBase)?.TryCast<EmptyEffectController>()?._depthOfFieldController?._effect;
+            _new = null;
             Camera? camera = CameraManager.Instance.Camera;
             _old = _new == null && camera != null ? camera.GetComponent<OldBlur>() : null;
             if (!_reported)
