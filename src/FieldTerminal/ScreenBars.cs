@@ -22,8 +22,9 @@ internal sealed class ContextBar
     private string _trader = "-", _measured = "-";
     private bool _over, _hasTask;
 
-    public ContextBar(PdaScreen screen, Transform canvas, float x, float y, float width, float height, PdaActions actions)
+    public ContextBar(PdaScreen screen, Transform canvas, Spot at, PdaActions actions)
     {
+        (float x, float y, float width, float height) = at;
         (_x, _width, _height) = (x, width, height);
         _back = PdaScreen.Box(canvas, x, y, 10f, height, Palette.Panel);
         _face = PdaScreen.Box(canvas, x, y, height, height, Palette.Ink);
@@ -106,17 +107,19 @@ internal sealed class FootBar
     private sealed record Hint(RectTransform Root, Image Edge, Image Face, TextMeshProUGUI Key, TextMeshProUGUI What);
 
     private readonly PdaScreen _screen;
+    private readonly Skin _skin;
     private readonly RectTransform _root;
     private readonly TextMeshProUGUI _message;
     private readonly List<Hint> _hints = [];
     private readonly float _height;
     private string _shown = "-";
 
-    public FootBar(PdaScreen screen, Transform canvas, float x, float y, float width, float height)
+    public FootBar(PdaScreen screen, Transform canvas, Spot at)
     {
-        (_screen, _height) = (screen, height);
+        (float x, float y, float width, float height) = at;
+        (_screen, _skin, _height) = (screen, screen.Skin, height);
         _root = PdaScreen.Place(canvas, x, y, width, height);
-        _message = screen.Text(_root, 3f, 0f, width - 90f, height, 12.5f, Palette.Text, TextAlignmentOptions.Left);
+        _message = screen.Text(_root, 3f, 0f, width - 4f, height, 12.5f, Palette.Text, TextAlignmentOptions.Left);
     }
 
     public void Show(PdaScreen screen, in PageState now)
@@ -172,8 +175,10 @@ internal sealed class FootBar
     private Hint New()
     {
         RectTransform root = PdaScreen.Place(_root, 0f, 0f, 100f, _height);
-        Image edge = PdaScreen.Box(root, 0f, 1.5f, 10f, _height - 3f, Palette.Line), face = PdaScreen.Box(root, 0.7f, 2.2f, 10f, _height - 4.4f, Palette.Panel);
-        return new Hint(root, edge, face, _screen.Text(root, 4.5f, 0f, 90f, _height, Size, Palette.Text, TextAlignmentOptions.Left),
+        // On the terminal the keys are lit blocks.
+        Image edge = PdaScreen.Box(root, 0f, 1.5f, 10f, _height - 3f, Palette.Line), face = PdaScreen.Box(root, 0.7f, 2.2f, 10f, _height - 4.4f, _skin.IsTerminal ? Palette.Soft : _skin.IsHandheld ? Palette.Raised : Palette.Panel);
+        if (_skin.IsHandheld) _skin.Edge(face);
+        return new Hint(root, edge, face, _screen.Text(root, 4.5f, 0f, 90f, _height, Size, _skin.IsTerminal ? Palette.Ink : Palette.Text, TextAlignmentOptions.Left),
             _screen.Text(root, 0f, 0f, 90f, _height, Size, Palette.Ash, TextAlignmentOptions.Left));
     }
 

@@ -27,6 +27,9 @@ internal static class Traders
 
     private static string _location = "", _place = "";
 
+    /// <summary>Some letters of the game's language: Prapor's name.</summary>
+    public static string Letters => Name("54cb50c76803fa8b248b4571");
+
     /// <summary>Null while the picture is loading, or when there is none.</summary>
     public static Sprite? Picture(string? id)
     {

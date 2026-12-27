@@ -33,14 +33,15 @@ internal sealed class NoticeListView
     public bool IsMoving { get; private set; }
     public bool CanScroll => _scroll.CanScroll;
 
-    public NoticeListView(PdaScreen screen, Transform panel, float width, float height)
+    /// <param name="before">The same page before it was made anew.</param>
+    public NoticeListView(PdaScreen screen, Transform panel, float width, float height, NoticeListView? before)
     {
         _screen = screen;
         _width = width - 2f * Side;
         _content = PdaScreen.Place(panel, Side, 0f, _width, 10f);
         _empty = screen.Text(panel, 0f, height / 2f - 26f, width, 22f, 15.5f, Palette.Text, TextAlignmentOptions.Center);
         _emptyHint = screen.Text(panel, 0f, height / 2f - 3f, width, 18f, 12.5f, Palette.Ash, TextAlignmentOptions.Center);
-        _scroll = new PageScroll(_content, height);
+        _scroll = new PageScroll(_content, height, before?._scroll);
     }
 
     /// <param name="notches">Positive is down.</param>
@@ -118,7 +119,8 @@ internal sealed class NoticeListView
     private Row NewRow()
     {
         RectTransform root = PdaScreen.Place(_content, 0f, 0f, _width, 10f);
-        Image back = PdaScreen.Box(root, 0f, 0f, _width, 10f, Palette.Raised), picture = PdaScreen.Box(root, 4f, 4f, Face, Face, Palette.Ink);
+        Image back = PdaScreen.Box(root, 0f, 0f, _width, 10f, _screen.Skin.IsTerminal ? Palette.Ink : Palette.Raised), picture = PdaScreen.Box(root, 4f, 4f, Face, Face, Palette.Ink);
+        _screen.Skin.Edge(back);
         TextMeshProUGUI title = _screen.Text(root, Left, 20f, _width - Left - 8f, 20f, 15.5f, Palette.Text, TextAlignmentOptions.Left);
         title.overflowMode = TextOverflowModes.Ellipsis;
         TextMeshProUGUI text = _screen.Text(root, Left, 41f, 10f, 10f, 13f, Palette.Soft, TextAlignmentOptions.TopLeft);

@@ -8,13 +8,14 @@ namespace FieldTerminal;
 /// <summary>The tasks page: rows with the trader's picture and the name, grouped by map. The picked one can be unfolded.</summary>
 internal sealed class TaskListView
 {
-    private const float RowHeight = 34f, Gap = 3f, Header = 22f, Side = 6f;
+    private const float Side = 6f;
 
     private sealed class Row
     {
         public required RectTransform Root;
         public required Image Back, Face, Mark; // Mark: the bar at the right end
         public required TextMeshProUGUI Initial, Title;
+        public TextMeshProUGUI? Trader; // beside or under the name
         public string Id = "";
         public float Lit; // 0 to 1, how much it looks picked
     }
@@ -28,6 +29,11 @@ internal sealed class TaskListView
     private readonly List<Group> _groups = [];
     private readonly TaskCard _card;
     private readonly TaskCursor _cursor = new();
+    private readonly Skin _skin;
+    private float RowHeight => _skin.RowHeight;
+    private float Gap => _skin.RowGap;
+    private float Header => _skin.GroupHeight;
+    private bool _returns; // made anew: goes back to where it was at once
     private readonly float _width, _view;
     private IReadOnlyList<PdaTask> _all = [], _tasks = []; // all of them, and those that are shown
     private (bool Here, bool Any, bool Other) _filter = (true, true, true);
@@ -52,15 +58,18 @@ internal sealed class TaskListView
     /// <summary>Something on the page is scrolling, unfolding or changing colour.</summary>
     public bool IsMoving { get; private set; }
 
-    public TaskListView(PdaScreen screen, Transform panel, float width, float height)
+    /// <param name="before">The same page before it was made anew.</param>
+    public TaskListView(PdaScreen screen, Transform panel, float width, float height, TaskListView? before)
     {
-        _screen = screen;
+        (_screen, _skin) = (screen, screen.Skin);
+        if (before != null) (_cursor, _all, _tasks, _where, _filter, _location, Here, _stale, _returns) = (before._cursor, before._all, before._tasks, before._where, before._filter, before._location, before.Here, true, true);
         _width = width - 2f * Side;
         _cursor.View = _view = height;
         _content = PdaScreen.Place(panel, Side, 0f, _width, 10f);
         _card = new TaskCard(screen, _content, _width);
         _empty = screen.Text(panel, 0f, height / 2f - 26f, width, 22f, 15.5f, Palette.Text, TextAlignmentOptions.Center);
         _emptyHint = screen.Text(panel, 0f, height / 2f - 3f, width, 18f, 12.5f, Palette.Ash, TextAlignmentOptions.Center);
+        if (before != null) Empty();
     }
 
     public void SetTasks(IReadOnlyList<PdaTask> tasks, string location)
@@ -85,10 +94,15 @@ internal sealed class TaskListView
         _tasks = _all.Where(t => TaskListBuilder.Distance(t, _location) switch { 0 => _filter.Here, 1 => _filter.Any, _ => _filter.Other }).ToList();
         _where = _tasks.Select(t => TaskListBuilder.Distance(t, _location)).ToArray();
         _cursor.SetTasks(_tasks.Select(t => t.Id).ToList());
+        Empty();
+        _stale = true;
+    }
+
+    private void Empty()
+    {
         bool hidden = _all.Count > 0;
         PdaScreen.Set(_empty, _tasks.Count > 0 ? "" : hidden ? "No tasks to show" : TaskPage.Empty);
         PdaScreen.Set(_emptyHint, _tasks.Count > 0 ? "" : hidden ? "The buttons above hide them." : TaskPage.EmptyHint);
-        _stale = true;
     }
 
     public void ScrollTo(float part) => _cursor.ScrollTo(part);
@@ -143,14 +157,15 @@ internal sealed class TaskListView
                 row.Face.sprite = null;
                 row.Face.color = Palette.Ink;
                 string trader = Traders.Name(task.TraderId);
-                PdaScreen.Set(row.Initial, trader.Length > 0 ? trader[..1] : "?");
+                PdaScreen.Set(row.Initial, _skin.Face <= 0f ? ">" : trader.Length > 0 ? trader[..1] : "?");
+                if (row.Trader != null) PdaScreen.Set(row.Trader, trader);
             }
             PdaScreen.Set(row.Title, TaskPage.Title(task));
         }
 
         if (_cursor.Opened is { } opened)
         {
-            bool fresh = _cardTask != opened;
+            bool fresh = _cardTask != opened && !_returns;
             if (fresh) _open = 0f;
             _cardTask = opened;
             _card.Show(true);
@@ -163,6 +178,10 @@ internal sealed class TaskListView
         for (int i = 0; i < heights.Length; i++)
             heights[i] = (StartsGroup(i) ? Header : 0f) + RowHeight + Gap + (_tasks[i].Id == _cursor.Opened ? _card.Height : 0f);
         _cursor.SetHeights(heights);
+        if (!_returns) return;
+        _returns = false;
+        _cursor.Reveal();
+        (_scroll, _open) = (_cursor.Scroll, _cursor.Opened != null ? 1f : 0f);
     }
 
     private bool StartsGroup(int i) => i == 0 || _where[i] != _where[i - 1];
@@ -193,10 +212,13 @@ internal sealed class TaskListView
             float lit = row.Id == _cursor.Selected ? 1f : i == Pointed ? 0.3f : 0f;
             moving |= row.Lit != lit;
             row.Lit = Mathf.MoveTowards(row.Lit, lit, deltaTime / 0.09f);
-            row.Back.color = Color.Lerp(Palette.Raised, Palette.Picked, row.Lit);
+            bool picked = row.Lit > 0.5f;
+            row.Back.color = Color.Lerp(_skin.Ground, _skin.PickedGround, row.Lit);
             row.Mark.color = Color.Lerp(Palette.Line, Palette.Accent, row.Lit);
-            row.Title.color = row.Lit > 0.5f ? Palette.Accent : Palette.Text;
-            if (row.Face.sprite == null && Traders.Picture(_tasks[i].TraderId) is { } picture)
+            row.Title.color = picked ? _skin.PickedText : Palette.Text;
+            if (row.Trader != null) row.Trader.color = !picked ? Palette.Ash : _skin.Inverse ? Palette.Ink : Palette.Soft;
+            if (_skin.Face <= 0f) (row.Initial.enabled, row.Initial.color) = (picked, _skin.PickedText);
+            else if (row.Face.sprite == null && Traders.Picture(_tasks[i].TraderId) is { } picture)
             {
                 row.Face.sprite = picture;
                 row.Face.color = Color.white;
@@ -252,13 +274,18 @@ internal sealed class TaskListView
     private Row NewRow()
     {
         RectTransform root = PdaScreen.Place(_content, 0f, 0f, _width, RowHeight);
-        Image back = PdaScreen.Box(root, 0f, 0f, _width, RowHeight, Palette.Raised), face = PdaScreen.Box(root, 0f, 0f, RowHeight, RowHeight, Palette.Ink);
-        TextMeshProUGUI title = _screen.Text(root, RowHeight + 10f, 0f, _width - RowHeight - 16f, RowHeight, 15.5f, Palette.Text, TextAlignmentOptions.Left);
+        float size = _skin.Face, inset = (RowHeight - size) / 2f, left = size > 0f ? size + 2f * inset + (_skin.IsHandheld ? 5f : 10f) : 16f, beside = _skin.Bare ? 96f : 0f, name = _width - left - 6f - beside;
+        Image back = PdaScreen.Box(root, 0f, 0f, _width, RowHeight, _skin.Ground), face = PdaScreen.Box(root, inset, inset, size, size, Palette.Ink);
+        // With the trader under it on the field interface, and at the end of the line where the list is plain.
+        TextMeshProUGUI title = _screen.Text(root, left, _skin.IsField ? 3f : 0f, name, _skin.IsField ? 21f : RowHeight, _skin.TitleSize, Palette.Text, TextAlignmentOptions.Left);
         title.overflowMode = TextOverflowModes.Ellipsis;
+        Image mark = PdaScreen.Box(root, _skin.IsField ? 0f : _width - 3f, 0f, 3f, RowHeight, Palette.Line);
+        mark.enabled = !_skin.Bare;
         return new Row
         {
-            Root = root, Back = back, Face = face, Title = title, Mark = PdaScreen.Box(root, _width - 3f, 0f, 3f, RowHeight, Palette.Line),
-            Initial = _screen.Text(root, 0f, 0f, RowHeight, RowHeight, 16f, Palette.Ash, TextAlignmentOptions.Center),
+            Root = root, Back = back, Face = face, Title = title, Mark = mark,
+            Initial = size > 0f ? _screen.Text(root, inset, inset, size, size, 16f * size / 34f, Palette.Ash, TextAlignmentOptions.Center) : _screen.Text(root, 4f, 0f, 12f, RowHeight, _skin.TitleSize, Palette.Ink, TextAlignmentOptions.Left),
+            Trader = _skin.IsField ? _screen.Text(root, left, 21f, name, 15f, 12f, Palette.Ash, TextAlignmentOptions.Left) : _skin.Bare ? _screen.Text(root, _width - beside - 4f, 0f, beside, RowHeight, 12f, Palette.Ash, TextAlignmentOptions.Right) : null,
         };
     }
 }

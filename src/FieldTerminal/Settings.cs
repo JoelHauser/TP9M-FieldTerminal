@@ -43,7 +43,10 @@ internal sealed class Settings(ConfigFile c)
     }
 
     /// <summary>The colours of the screen now.</summary>
-    public PageColours Colours => Themes.Page(Theme.Value, Accent.Value, Tone.Value);
+    public PageColours Colours => Themes.Page(Interface.Value, Theme.Value, Accent.Value, Tone.Value);
+
+    /// <summary>The colours chosen for the interface that is on: each one keeps its own.</summary>
+    public ConfigEntry<PdaTheme> Theme => Interface.Value switch { PdaInterface.Terminal => TerminalColours, PdaInterface.Handheld => HandheldColours, PdaInterface.Field => FieldColours, _ => ZoneColours };
 
     /// <summary>Changes when a key that the screen names is changed.</summary>
     public int KeyState => HashCode.Combine(HandsModifier.Value, Key.Value, Select.Value, Look.Value, HashCode.Combine(Up.Value, Down.Value, Left.Value, Right.Value, Wheel.Value, WheelModifier.Value));
@@ -97,7 +100,10 @@ internal sealed class Settings(ConfigFile c)
         new ConfigDescription("Volume of the PDA and of handling it. 0 is off.", new AcceptableValueRange<float>(0f, 1f)));
     public readonly ConfigEntry<bool> KeySounds = c.Bind("Sound", "Key sounds", true, "The sounds of the PDA's buttons, wheel and refusals.");
     public readonly ConfigEntry<bool> DiarySound = c.Bind("Sound", "Diary sound", true, "A short signal when something new is in the diary, also while the PDA is put away.");
-    public readonly ConfigEntry<PdaTheme> Theme = c.Bind("Look", "Theme", PdaTheme.Own, "All colours of the screen in one go. Own: the accent and the background below.");
+    public readonly ConfigEntry<PdaInterface> Interface = c.Bind("Look", "Interface", PdaInterface.Zone, "How the whole screen looks and is laid out. The PDA restarts when you change it, and comes back to where you were.");
+    public readonly ConfigEntry<PdaTheme> ZoneColours = c.Bind("Look", "Theme", PdaTheme.Own, "The colours of the Zone interface. Own: the accent and the background below. Original: as it was made."),
+        TerminalColours = c.Bind("Look", "Colours, Terminal", PdaTheme.Original, "The colours of the Terminal interface."), HandheldColours = c.Bind("Look", "Colours, Handheld", PdaTheme.Original, "The colours of the Handheld interface."),
+        FieldColours = c.Bind("Look", "Colours, Field", PdaTheme.Original, "The colours of the Field interface.");
     public readonly ConfigEntry<PdaAccent> Accent = c.Bind("Look", "Accent", PdaAccent.Teal, "The colour of what is chosen on the screen. Changing it goes back to your own colours.");
     public readonly ConfigEntry<PdaTone> Tone = c.Bind("Look", "Background", PdaTone.Charcoal, "The dark colours of the screen. Changing it goes back to your own colours.");
     public readonly ConfigEntry<PdaCase> Case = c.Bind("Look", "Case paint", PdaCase.Grey, "The paint of the PDA itself.");
@@ -120,8 +126,8 @@ internal sealed class Settings(ConfigFile c)
         const string look = "Look", screen = "Screen", hold = "Hold", pages = "Pages", sound = "Sound", weather = "Weather", mouse = "Mouse";
         return
         [
-            Choice(look, "Theme", Theme, Themes.Name), Choice(look, "Accent", Accent), Choice(look, "Background", Tone), Choice(look, "Case paint", Case), Switch(look, "Screen lines", Lines), Number(look, "Glass wear", Wear, 0f, 2f, 0.1f),
-            Number(screen, "Brightness", Brightness, ScreenLight.Least, ScreenLight.Most, 0.1f), Number(screen, "Reflections", Reflections, 0f, 2f, 0.1f),
+            Choice(look, "Theme", Interface), PdaOption.Choice(look, "Colours", () => Theme.Value, v => Theme.Value = v, Themes.Name), Choice(look, "Accent", Accent), Choice(look, "Background", Tone), Choice(look, "Case paint", Case), Switch(look, "Screen lines", Lines),
+            Number(screen, "Brightness", Brightness, ScreenLight.Least, ScreenLight.Most, 0.1f), Number(screen, "Reflections", Reflections, 0f, 2f, 0.1f), Number(screen, "Glass wear", Wear, 0f, 2f, 0.1f),
             Choice(screen, "Open on", OpenOn, p => p == PdaStart.LastPage ? "Last page" : p.ToString()), Switch(screen, "24 hour clock", LongClock), Switch(screen, "Key hints", Hints),
             Number(hold, "Height", High, 0f, 1f, 0.05f), Number(hold, "Closeness", Distance, 0f, 1f, 0.05f), Number(hold, "Motion", Motion, 0f, 2f, 0.1f), Switch(hold, "Idle movement", Idle),
             Choice(hold, "Wheel moves", Wheel, w => w == PdaWheel.Distance ? "The PDA" : "The page"), Number(hold, "Wheel step", WheelStep, 0.05f, 1f, 0.05f),
@@ -139,7 +145,7 @@ internal sealed class Settings(ConfigFile c)
     {
         foreach (ConfigEntryBase e in new ConfigEntryBase[]
         {
-            Accent, Tone, Theme, Case, Lines, Wear, Brightness, Reflections, OpenOn, LongClock, Hints, Volume, KeySounds, DiarySound, Wheel, WheelStep, InvertDistance, Distance, High, Motion, Idle, Weather, WipeAlone, TabCloses, InvertScroll, MapButtons,
+            Accent, Tone, Interface, ZoneColours, TerminalColours, HandheldColours, FieldColours, Case, Lines, Wear, Brightness, Reflections, OpenOn, LongClock, Hints, Volume, KeySounds, DiarySound, Wheel, WheelStep, InvertDistance, Distance, High, Motion, Idle, Weather, WipeAlone, TabCloses, InvertScroll, MapButtons,
             TasksHere, TasksAny, TasksOther, DiaryObjectives, DiaryAchievements,
         }) e.BoxedValue = e.DefaultValue;
     }

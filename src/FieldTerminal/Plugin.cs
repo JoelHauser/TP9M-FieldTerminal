@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace FieldTerminal;
 
-[BepInPlugin(Id, "Maximozev-FieldTerminal", "0.19.0")]
+[BepInPlugin(Id, "Maximozev-FieldTerminal", "0.20.0")]
 [BepInDependency(DynamicMapsId, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BasePlugin
 {

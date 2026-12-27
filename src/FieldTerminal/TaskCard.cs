@@ -24,6 +24,7 @@ internal sealed class TaskCard
     private readonly List<Line> _lines = [];
     private readonly float _width;
     private PdaTask? _task;
+    private Color Ground => _screen.Skin.IsTerminal ? Palette.Ink : Palette.Raised;
 
     /// <summary>The height when it is fully unfolded.</summary>
     public float Height { get; private set; }
@@ -32,12 +33,13 @@ internal sealed class TaskCard
     {
         _screen = screen;
         _width = width;
-        _root = PdaScreen.Box(content, 0f, 0f, width, 10f, Palette.Raised).rectTransform;
+        _root = PdaScreen.Box(content, 0f, 0f, width, 10f, Ground).rectTransform;
         _root.gameObject.AddComponent<RectMask2D>();
         _who = screen.Text(_root, Pad, 7f, width - 2f * Pad, 17f, 13f, Palette.Accent, TextAlignmentOptions.TopLeft);
         _about = screen.Text(_root, Pad, 26f, width - 2f * Pad, 10f, 13f, Palette.Soft, TextAlignmentOptions.TopLeft);
         _about.textWrappingMode = TextWrappingModes.Normal;
         _about.lineSpacing = 5f;
+        screen.Skin.Edge(_root.GetComponent<Image>(), true);
         Show(false);
     }
 
@@ -121,7 +123,7 @@ internal sealed class TaskCard
         {
             Root = root, Text = text,
             Box = PdaScreen.Box(root, Pad, 3.5f, Check, Check, Palette.Ash),
-            Hole = PdaScreen.Box(root, Pad + 1.3f, 4.8f, Check - 2.6f, Check - 2.6f, Palette.Raised),
+            Hole = PdaScreen.Box(root, Pad + 1.3f, 4.8f, Check - 2.6f, Check - 2.6f, Ground),
             Count = _screen.Text(root, _width - Pad - CountWidth, 0f, CountWidth, 17f, 13f, Palette.Text, TextAlignmentOptions.TopRight),
             Track = PdaScreen.Box(root, TextLeft, 0f, _width - TextLeft - Pad, 3f, Palette.Ink),
             Fill = PdaScreen.Box(root, TextLeft, 0f, 0f, 3f, Palette.Accent),

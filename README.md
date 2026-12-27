@@ -16,21 +16,26 @@ A worn, metal-cased PDA in the style of the Zone that you take out during a raid
 
 ![The pages, drawn with example contents](docs/images/pages.png)
 
+![The four themes](docs/images/themes.png)
+
+![Changing the theme restarts the PDA](docs/forge/clip-themes.gif)
+
 *The pictures are drawn outside the game, with the mod's own screen, movements and model. The map in them is a stand-in.*
 
 - **Real buttons:** the left thumb presses the red power button, the right one the pad and OK. The buttons move, the lights show what it is doing, and the screen reacts when the button is down.
 - **Ready at once:** one press and the page you left is there.
 - **Mouse:** the pointer is on the PDA's screen as soon as it is up. It moves at your in-game mouse sensitivity. Point, click and drag the map while you keep walking. The right thumb follows your hand.
-- **Closer to your eyes:** the mouse wheel brings the PDA nearer or further away. It stays where you left it.
+- **Closer to your eyes:** the mouse wheel brings the PDA nearer or further away. It stays where you left it. One step past the furthest and your character lowers it, so you see almost everything around you. One step back and it is up again.
 - **Look it over:** press `L` and your character looks at it from both sides and rolls it over to see the back.
 - **It has weight:** the PDA and your arms move with your steps, trail when you turn, swing when you stop, and dip when you land. Standing still, the hands shift now and then.
-- **Rain and snow:** drops land on the glass, join and run down, the way it is tilted and shaken. Flakes pile up and melt. Your character wipes the screen when it gets too wet.
+- **Rain and snow:** drops land on the glass, join and run down, the way it is tilted and shaken. Flakes pile up and melt. When it gets too wet, your character sweeps the glass clear with the right hand, not always in the same way.
 - **Real glass:** the sun, lamps, torches and muzzle flashes shine on the screen, and dust and finger marks show where light falls on them.
 - **Map:** the live map of [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps), centered on you, with zoom. Drag it to look around, or use the buttons in its corner.
 - **Tasks:** all active tasks, those for the current map first, with trader, description and progress. Buttons above the list show or hide tasks by map.
 - **Diary:** finished objectives, finished tasks and achievements of this raid.
 - **Stats:** your character with the gear you wear, carried value, the most valuable thing you found in this raid, kills, combat, health, looting and more.
-- **Make it yours:** a settings page on the PDA itself, with eight themes or your own colours, ten paints for the case, glass, brightness, how you hold it, weather, sound and mouse. Everything is saved.
+- **Four themes:** a worn Zone PDA, a text terminal, an old handheld computer and a modern field display. Each has its own layout, its own colours and its own way to start. Change it and the PDA restarts, back on the page where you were.
+- **Make it yours:** a settings page on the PDA itself, with ready-made or your own colours for every theme, ten paints for the case, glass, brightness, how you hold it, weather, sound and mouse. Everything is saved.
 - **Two hands or one:** normally held with both hands. With a handgun you can hold it in one hand and still shoot and aim.
 - **Adjustable screen:** make it brighter or darker with two keys while it is out.
 - **Night vision:** the screen stays sharp with goggles on. The game's blur of close things is off while the PDA is out.
@@ -61,7 +66,7 @@ This is a client mod. It changes nothing on the server or in your profile.
 | `Up` / `Down` | Pick a task or a setting, or scroll |
 | `Enter` | Show or hide a task's details, change the picked setting, or center the map on you again |
 | Mouse | Move the pointer. Click anything on the screen, drag the map, the sliders and the scroll bar. |
-| Mouse wheel | Bring the PDA closer to your eyes or further away |
+| Mouse wheel | Bring the PDA closer to your eyes or further away. Past the furthest it is lowered, and the mouse turns your view again. |
 | `Alt` + mouse wheel | Zoom the map, or scroll |
 | `L` | Look the PDA over, with both hands on it. Press it again, click or use the PDA to stop. |
 | `Tab` | Put it away, like `J`. You can switch this off. |
@@ -96,24 +101,25 @@ The build is in `src/FieldTerminal/bin/Release/TP9M-FieldTerminal`, the zip in `
 The sources of the model, sounds and hand poses are here too:
 
 - `assets/model/build_pda.py` makes the model, its moving parts and its textures in Blender 4.5. The results are in `assets/model/build`.
-- `tools/screen/make_chrome.py` draws the frame around the pages, the icons and the pointer, `tools/screen/make_glass.py` the marks on the glass.
+- `tools/screen/make_chrome.py` draws the frame around the pages, the icons and the pointer, `tools/screen/make_tabs.py` the signs of the Field theme, `tools/screen/make_glass.py` the marks on the glass.
 - `tools/sounds/make_sounds.py` makes the device's own sounds, `tools/sounds/make_candidates.py` the ones to choose from (run it first, into `assets/sounds/candidates`).
 - The movements are calculated in code: `src/FieldTerminal/PdaPoses.cs`, `src/FieldTerminal/ArmPoser.cs` and `src/FieldTerminal.Core`. `tools/hand_preview` finds the thumb poses and draws everything in Blender. It needs the hand mesh from your own game, which is not included.
 
 ## Tests
 
-The rules that need no game are tested automatically (140 tests, all pass for 0.19.0). 0.14.0 was played in a raid with both hands on the PDA and worked. The rest has to be seen in a raid, and is still open for 0.19.0:
+The rules that need no game are tested automatically (149 tests, all pass for 0.20.0). 0.14.0 was played in a raid with both hands on the PDA and worked. The rest has to be seen in a raid, and is still open for 0.20.0:
 
 - [ ] Taking out and putting away, with both hands and with a handgun: calm and without the hands going through the case, and the thumb is on the button when the screen changes
 - [ ] The right thumb on the pad and OK while changing pages, picking and opening tasks, scrolling and zooming
 - [ ] The mouse: as fast as the game's own sensitivity, there as soon as the screen is on, clicks, dragging the map, walking while pointing, looking around with the right button, no shots or turning while pointing
 - [ ] The wheel: closer and further, remembered the next time, and with `Alt` on every page
+- [ ] Lowering the PDA with the wheel, looking around and walking with it lowered, and raising it again with the wheel or a page key
 - [ ] `L`: looking it over, stopping halfway, reloading or putting it away meanwhile, and `L` examines the weapon again when the PDA is away
 - [ ] The height it is held at, and the motion when walking, sprinting, stopping, turning, jumping and crouching
 - [ ] The inventory key puts the PDA away, or does nothing when that is switched off, and opens the inventory again when it is away
 - [ ] Free look with the PDA out
 - [ ] Rain and snow on the glass and the case, outside and under a roof, and wiping it off, by itself and with a key
-- [ ] The themes and the paints of the case
+- [ ] The four themes: the restart, the page and line it comes back to, the map after it, their colours, and the paints of the case
 - [ ] Frame rate with the PDA away, out, and on the map and stats pages; no stutter when it is taken out
 - [ ] Reflections: sun behind you, lamps, torch, indoors, night
 - [ ] Winter: no snow on the PDA when looking down

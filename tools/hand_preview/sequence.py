@@ -9,6 +9,7 @@ folder, thumbs, out = sys.argv[1:4]; one = "one" in sys.argv[4:]; nums = [int(x)
 rows = [json.loads(x) for x in open(os.path.join(folder, "seq.jsonl"))]; ids = list(range(len(rows)))
 if nums: ids = ids[nums[0]:(nums[1] if len(nums) > 1 else None):(nums[2] if len(nums) > 2 else 1)]
 T = {k: (np.array(v[0]), v[1], v[2]) for k, v in json.load(open(thumbs)).items()}
+TURN_ELBOW, WIPE_ELBOW = (-0.41, -2.13, 0.47), (-2.09, -2.08, 1.38)                                                 # PdaPoses
 smooth = lambda t: t * t * (3 - 2 * t)
 def mix(a, b, t): return h.slerp(a[0], b[0], t), a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t
 def left(hover, press): return mix(mix(T["RestL"], T["HoverL"], hover), T["PowerL"], press)
@@ -30,8 +31,8 @@ for i in ids:
     if f["hand"] > 0:                                                                                 # HandJoin.cs
         way = f["hand"]; ease = lambda t: smooth(min(1, max(0, t))); off = 1 - ease((way - .40) / .60); thumb = right(rl, rp, rx, ry); at, lies = h.wrist_from_device(-1), h.hand_in_device(-1)
         if f.get("wipe"):                                                                             # WipeMotion.cs
-            x, y, z, flat, grip, along = f["wipe"]; q = h.q2m(h.slerp(h.m2q(lies), h.m2q(h.on_glass(along)), flat))
-            arms.touch(-1, d, r, (x, y, z), q, grip, mix(thumb, (np.array([.5809, .3853, -.047, .7155]), 0., 0.), flat), ease(way / .55), mix3(mix3(right_hint, (-1.38, -2.36, 0.07), flat), mix3((-1.38, -2.36, 0.07), (-2.11, -0.31, 1.04), flat), flat))
+            x, y, z, flat, grip, lean = f["wipe"]; q = h.wiping(lies, flat, lean)
+            arms.touch(-1, d, r, (x, y, z), q, grip, mix(thumb, (np.array([.5809, .3853, -.047, .7155]), 0., 0.), flat), ease(way / .55), mix3(mix3(right_hint, TURN_ELBOW, flat), mix3(TURN_ELBOW, WIPE_ELBOW, flat), flat))
         else: arms.touch(-1, d, r, at + np.array([.105, -.030, .004]) * off, lies, ease((way - .58) / .42) * f.get("rgrip", 1), thumb, ease(way / .55), right_hint)
     K["beads"].append(np.array(f.get("beads", []), float).reshape(-1, 6))
     v, n = arms.skin()

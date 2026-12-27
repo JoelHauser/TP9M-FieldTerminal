@@ -9,7 +9,7 @@ namespace FieldTerminal;
 /// <summary>The stats page: the character on the left, the numbers of this raid on the right.</summary>
 internal sealed class StatsView
 {
-    private const float Left = 128f, Pad = 10f, RowStep = 17f, Between = 14f, KillStep = 31f;
+    private const float Pad = 10f, RowStep = 17f, Between = 14f, KillStep = 31f;
     private const int MostLast = 10;
 
     private sealed record Row(TextMeshProUGUI Name, TextMeshProUGUI Value);
@@ -29,21 +29,24 @@ internal sealed class StatsView
     public PageScroll Scrolling => _scroll;
     public bool CanScroll => _scroll.CanScroll;
 
-    public StatsView(PdaScreen screen, RectTransform panel, float width, float height)
+    /// <param name="before">The same page before it was made anew.</param>
+    public StatsView(PdaScreen screen, RectTransform panel, float width, float height, StatsView? before)
     {
+        // The window of the field interface is narrower, and the numbers need their place.
+        float left = screen.Skin.IsField ? 98f : 128f;
         _screen = screen;
         _rubles = screen.Has('₽') ? " ₽" : " RUB";
 
-        PdaScreen.Box(panel, 0f, 0f, Left, height, Palette.Panel);
-        _character = new CharacterView(screen, panel, 3f, 2f, Left - 6f, height - 4f);
-        PdaScreen.Box(panel, Left, 0f, 0.8f, height, Palette.Line);
+        PdaScreen.Box(panel, 0f, 0f, left, height, Palette.Panel);
+        _character = new CharacterView(screen, panel, 3f, 2f, left - 6f, height - 4f);
+        PdaScreen.Box(panel, left, 0f, 0.8f, height, Palette.Line);
 
         // Its own window, so that scrolling numbers do not run over the character's part.
-        RectTransform window = PdaScreen.Place(panel, Left + 1f, 0f, width - Left - 1f, height);
+        RectTransform window = PdaScreen.Place(panel, left + 1f, 0f, width - left - 1f, height);
         window.gameObject.AddComponent<RectMask2D>();
-        _content = PdaScreen.Place(window, Pad, 0f, width - Left - 1f - 2f * Pad, 10f);
-        _scroll = new PageScroll(_content, height);
-        _wide = width - Left - 1f - 2f * Pad;
+        _content = PdaScreen.Place(window, Pad, 0f, width - left - 1f - 2f * Pad, 10f);
+        _scroll = new PageScroll(_content, height, before?._scroll);
+        _wide = width - left - 1f - 2f * Pad;
 
         Label(0f, 7f, "Carried value", TextAlignmentOptions.Left, 12f, Palette.Ash);
         Label(0f, 7f, "Kills", TextAlignmentOptions.Right, 12f, Palette.Ash);

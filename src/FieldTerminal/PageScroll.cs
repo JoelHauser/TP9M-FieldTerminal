@@ -8,12 +8,14 @@ internal sealed class PageScroll
     private const float Notch = 34f;
     private readonly RectTransform _content;
     private readonly float _view;
-    private float _height, _now, _target;
+    private float _height, _now, _target, _return;
 
     public bool CanScroll => _height > _view + 0.5f;
 
-    public PageScroll(RectTransform content, float view)
+    /// <param name="before">The same page before it was made anew: it goes back to its place.</param>
+    public PageScroll(RectTransform content, float view, PageScroll? before = null)
     {
+        _return = before?.Place ?? 0f;
         _content = content;
         _view = view;
     }
@@ -37,6 +39,11 @@ internal sealed class PageScroll
     public void SetHeight(float height)
     {
         _height = height;
+        if (_return > 0f)
+        {
+            To(_return);
+            (_now, _return) = (_target, 0f);
+        }
         By(0f);
     }
 

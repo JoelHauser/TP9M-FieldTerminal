@@ -76,6 +76,22 @@ internal static class DynamicMapsBridge
         catch (Exception e) { Report("giving the map back", e); }
     }
 
+    /// <summary>The place for the map has another size now. Dynamic Maps only looks at that when a map is new to it, and keeps zoom and place meanwhile.</summary>
+    public static bool Refit()
+    {
+        if (_screen == null || _host == null) return false;
+        try
+        {
+            LooseCall.Invoke(_screen, "UnregisterExternalMap", Plugin.Id);
+            return Register(_center == null ? "Mini" : "Main");
+        }
+        catch (Exception e)
+        {
+            Report("fitting the map to another page", e);
+            return false;
+        }
+    }
+
     private static void Report(string what, Exception e)
     {
         string version = "?";

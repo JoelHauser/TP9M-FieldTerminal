@@ -85,8 +85,8 @@ internal sealed class DeviceWeather
         ActionLog.Did(_told ? $"{(_snow ? "snow" : "rain")} falls on the PDA, {hard:P0}" : "nothing falls on the PDA any more");
     }
 
-    /// <param name="upTo">In metres from the middle of the glass.</param>
-    public void Wipe(float upTo) => _glass.Wipe(upTo);
+    /// <param name="glove">In metres from the middle of the PDA.</param>
+    public void Wipe(in Glove glove) => _glass.Wipe(glove.Moved(-PdaScreen.Right, -PdaScreen.Up));
 
     /// <summary>It was put away, and dried on the way.</summary>
     public void Clear()

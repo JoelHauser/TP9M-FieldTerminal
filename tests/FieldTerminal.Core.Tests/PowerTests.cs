@@ -265,16 +265,60 @@ internal static class PowerTests
             True(most > 0.8f && loose > 0.9f && still > 600, $"{most} {loose} {still}");
             for (int i = 0; i < 120; i++) m.Update(1f / 60f, true); True(MathF.Abs(m.Now.Yaw) < 0.01f && MathF.Abs(m.Now.X) < 0.0001f, "rests"); m.Reset(); Same(default, m.Now);
         });
-        test("wiping starts and ends in the hold and goes over the whole glass", () =>
-        {
-            var m = new WipeMotion(); Pose start = m.Now, last = start, speed = default; float? wiped = null, first = null; m.Start(); True(m.IsOn && m.Wiped == null, "starts dry");
-            for (int i = 0; m.IsOn; i++)
+        foreach (WipeStyle style in Enum.GetValues<WipeStyle>())
+            test($"wiping, {style}: one smooth sweep from right to left, turning out of view before and after it", () =>
             {
-                m.Update(0.004f); if (!m.IsOn) break; Pose v = Pose.Add(default, Pose.Add(m.Now, last, -1f), 250f);
-                True(i == 0 || MathF.Abs(v.X - speed.X) < 0.08f && MathF.Abs(v.Y - speed.Y) < 0.08f && MathF.Abs(v.Z - speed.Z) < 0.08f, $"jumps at {i * 0.004f}");
-                if (m.Wiped is { } w) { True(wiped == null || w >= wiped, "goes back"); first ??= w; wiped = w; } (last, speed) = (m.Now, v); True(i < 2000, "ends");
+                const float Dt = 1f / 480f;
+                foreach ((float pace, float higher) in new[] { (1f, 0f), (0.95f, -0.003f), (1.05f, 0.003f) })
+                {
+                    var m = new WipeMotion(1); Pose start = m.Now, last = start, speed = default, push = default; Glove? first = null, glove = null; m.Start(style, pace, higher); last = m.Now; True(m.IsOn && m.Wiped == null && m.Style == style, "starts dry");
+                    float length = m.Length; int n = 0; True(length is > 2.4f and < 3.5f, $"{length} s"); True(m.Lands < m.Lifts && m.Lifts < length, "in this order");
+                    for (; m.IsOn; n++)
+                    {
+                        m.Update(Dt); Pose now = m.IsOn ? m.Now : last, v = Pose.Add(default, Pose.Add(now, last, -1f), 1f / Dt), a = Pose.Add(default, Pose.Add(v, speed, -1f), 1f / Dt), jolt = Pose.Add(a, push, -1f);
+                        // Neither speed nor push jumps, from letting go to taking hold.
+                        True(MathF.Abs(v.X) + MathF.Abs(v.Y) + MathF.Abs(v.Z) < 1.8f, $"{v} at {m.Seconds}"); True(MathF.Abs(a.X) < 14f && MathF.Abs(a.Y) < 14f && MathF.Abs(a.Z) < 14f, $"{a} at {m.Seconds}");
+                        True(MathF.Abs(jolt.X) < 1.5f && MathF.Abs(jolt.Y) < 1.5f && MathF.Abs(jolt.Z) < 1.5f, $"jolt {jolt} at {m.Seconds}"); True(MathF.Abs(v.HandAngle) < 5f && MathF.Abs(a.HandAngle) < 45f && MathF.Abs(v.Away) < 60f, $"turns {v} at {m.Seconds}");
+                        if (m.Wiped is { } on)
+                        {
+                            if (glove is { } was) True(was.TipX - on.TipX > -0.0001f, $"goes back at {m.Seconds}");
+                            True(on.TipY > on.HeelY + 0.08f, "the fingers point up"); True(now.HandAngle > 0.95f && now.Z < -0.05f, $"flat on the glass at {m.Seconds}"); first ??= on; glove = on;
+                        }
+                        // It turns over below the case, not in front of the player, and comes and goes below it.
+                        True(now.HandAngle is < 0.15f or > 0.75f || now.Y < -0.15f, $"turns in view at {m.Seconds}"); True(now.Y < 0f, "above the case");
+                        (last, speed, push) = (now, v, a); True(n < 5000, "ends");
+                    }
+                    True(first!.Value.TipX - glove!.Value.TipX > 0.08f, $"{first} to {glove}"); Same(start, m.Now); True(m.Wiped == null, "over");
+                }
+            });
+        test("it never wipes the same way twice in a row, and the light way only when little is on the glass", () =>
+        {
+            var m = new WipeMotion(4); WipeStyle? last = null; var seen = new HashSet<WipeStyle>(); var lengths = new HashSet<float>();
+            for (int i = 0; i < 300; i++) { float cover = i % 2 == 0 ? 0.3f : 0.9f; m.Start(cover); True(m.Style != last, $"twice {last}"); True(cover < 0.5f || m.Style != WipeStyle.Light, "light on a wet glass"); last = m.Style; seen.Add(m.Style); lengths.Add(m.Length); m.Reset(); }
+            True(seen.Count == 3 && lengths.Count > 100, $"{seen.Count} ways, {lengths.Count} lengths");
+            string Order(int seed) { var w = new WipeMotion(seed); return string.Concat(Enumerable.Range(0, 20).Select(_ => { w.Start(0.3f); string name = $"{w.Style}{w.Length}"; w.Reset(); return name; })); }
+            Same(Order(7), Order(7)); True(Order(7) != Order(8), "always the same");
+        });
+        test("the PDA is offered to the glove without a jump, and goes back when it is interrupted", () =>
+        {
+            foreach (WipeStyle style in Enum.GetValues<WipeStyle>())
+            {
+                var m = new WipeMotion(1); Same(default, m.Give); m.Start(style); Pose last = m.Give; float most = 0f;
+                void Step(Action go) { go(); Pose now = m.Give; True(MathF.Abs(now.Yaw - last.Yaw) < 0.3f && MathF.Abs(now.Pitch - last.Pitch) < 0.2f && MathF.Abs(now.Z - last.Z) < 0.0008f && MathF.Abs(now.X - last.X) < 0.0006f, $"jumps at {m.Seconds}"); most = MathF.Max(most, m.Offered); last = now; }
+                while (m.IsOn) Step(() => m.Update(0.004f)); True(most > 0.99f, "never offered"); Same(default, m.Give);
+                m.Start(style); while (m.Seconds < m.Lands + 0.25f) Step(() => m.Update(0.004f)); True(m.Offered > 0.9f, "offered"); for (int i = 0; i < 100; i++) Step(() => m.Interrupt(0.004f)); True(m.Offered == 0f && m.IsOn, "goes back"); m.Reset(); Same(default, m.Give);
             }
-            True(first < -0.08f && wiped > 0.079f, $"{first} to {wiped}"); True(MathF.Abs(last.X - start.X) + MathF.Abs(last.Y - start.Y) + MathF.Abs(last.Z - start.Z) < 0.002f && last.HandAngle < 0.01f, "back in the hold"); Same(start, m.Now); True(m.Wiped == null, "over");
+        });
+        test("each way clears the middle of the glass, and only where the glove goes", () =>
+        {
+            foreach (WipeStyle style in Enum.GetValues<WipeStyle>())
+            {
+                var g = new WetGlass(90, 0.084f, 0.0554f, 3); for (int i = 0; i < 1200; i++) g.Update(new Weather(1f, false, 0f, -0.95f), 1f / 30f);
+                float wet = g.Cover; var m = new WipeMotion(1); var hands = new List<Glove>(); m.Start(style); while (m.IsOn) { m.Update(1f / 30f); if (m.Wiped is { } now) { hands.Add(now); g.Wipe(now); } }
+                bool Under(Bead b) => hands.Any(h => h.Covers(b.X, b.Y)); True(g.Beads.Where(b => b.IsThere && Under(b)).All(b => b.R < 0.0009f), "left some"); True(g.Beads.Any(b => b.R > 0.001f && !Under(b)), "took drops it never touched");
+                for (float x = -0.03f; x <= 0.041f; x += 0.01f) for (float y = -0.02f; y <= 0.041f; y += 0.01f) True(hands.Any(h => h.Covers(x, y)), $"{style} misses {x:F2}, {y:F2}");
+                g.Update(new Weather(0f, false, 0f, -1f), 1f / 30f); True(g.Cover < 0.45f * wet, $"{style}: {wet} to {g.Cover}");
+            }
         });
         test("it is wiped when it is wet and the hands are free, and not again at once", () =>
         {
@@ -288,7 +332,7 @@ internal static class PowerTests
                 var was = (Bead[])g.Beads.Clone(); g.Update(new Weather(1f, false, 0f, -0.95f), 1f / 30f);
                 for (int k = 0; k < was.Length; k++) { Bead b = g.Beads[k]; if (b.Speed > 0f && was[k].Speed > 0f && was[k].Turn == b.Turn) { ran = true; True(b.Y <= was[k].Y + 0.004f, "runs up"); } True(!b.IsThere || MathF.Abs(b.X) < 0.084f && MathF.Abs(b.Y) < 0.0554f && b.R < 0.0037f, "off the glass"); }
             }
-            True(ran && g.Cover > 0.5f, $"{ran} {g.Cover}"); float wet = g.Cover; g.Wipe(0f); True(g.Beads.Where(b => b.X < 0f).All(b => b.R < 0.0009f) && g.Beads.Any(b => b.X > 0f && b.R > 0.001f), "half of it"); g.Wipe(1f);
+            True(ran && g.Cover > 0.5f, $"{ran} {g.Cover}"); float wet = g.Cover; g.Wipe(new Glove(-0.05f, -0.1f, -0.05f, 0.1f, 0.05f)); True(g.Beads.Where(b => b.X < 0f).All(b => b.R < 0.0009f) && g.Beads.Any(b => b.X > 0f && b.R > 0.001f), "half of it"); g.Wipe(new Glove(-0.1f, 0f, 0.1f, 0f, 0.1f));
             g.Update(new Weather(0f, false, 0f, -1f), 1f / 30f); True(g.Cover < 0.05f, $"{g.Cover} from {wet}"); for (int i = 0; i < 30 * 120 && !g.IsDry; i++) g.Update(new Weather(0f, false, 0f, -1f), 1f / 30f); True(g.IsDry && g.Beads.All(b => !b.IsThere), "dries");
         });
         test("flakes lie, melt and become drops", () =>
@@ -321,7 +365,7 @@ internal static class PowerTests
                 foreach (int ground in (int[])[p.Ink, p.Panel, p.Raised, p.Picked]) True(Contrast(p.Text, ground) > 4.5f, $"{at}: text {Contrast(p.Text, ground)} on {ground:X}");
                 True(Contrast(p.Soft, p.Panel) > 4f, $"{at}: soft {Contrast(p.Soft, p.Panel)}"); True(Contrast(p.Accent, p.Ink) > 3f, $"{at}: accent {Contrast(p.Accent, p.Ink)}"); True(Contrast(p.Ash, p.Ink) > 3f, $"{at}: ash {Contrast(p.Ash, p.Ink)}");
             }
-            True(Enum.GetValues<PdaCase>().Select(Themes.Paint).Distinct().Count() == Enum.GetValues<PdaCase>().Length && Enum.GetValues<PdaTheme>().Select(Themes.Name).Distinct().Count() == 9, "names and paints differ");
+            True(Enum.GetValues<PdaCase>().Select(Themes.Paint).Distinct().Count() == Enum.GetValues<PdaCase>().Length && Enum.GetValues<PdaTheme>().Select(Themes.Name).Distinct().Count() == Enum.GetValues<PdaTheme>().Length, "names and paints differ");
         });
         test("a clicked task is picked, a wrong one is not", () =>
         {

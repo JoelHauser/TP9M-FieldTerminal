@@ -175,13 +175,14 @@ public sealed class WetGlass(int most, float halfWide, float halfHigh, int seed 
         }
     }
 
-    /// <summary>A hand has gone over everything left of here. A few traces stay behind.</summary>
-    public void Wipe(float upTo)
+    /// <summary>A glove lies here and takes what is under it along. A few traces stay behind.</summary>
+    /// <param name="glove">In metres from the middle of the glass.</param>
+    public void Wipe(in Glove glove)
     {
         for (int i = 0; i < Beads.Length; i++)
         {
             ref Bead b = ref Beads[i];
-            if (!b.IsThere || b.X > upTo || b.R <= Trail && b.Ice <= 0f && b.Turn < 0.25f) continue;
+            if (!b.IsThere || !glove.Covers(b.X, b.Y) || b.R <= Trail && b.Ice <= 0f && b.Turn < 0.25f) continue;
             if (b.Turn < 0.25f && MathF.Abs(b.Y) > halfHigh * 0.35f) (b, Changed[i]) = (b with { R = Trail * (0.6f + b.Turn), Ice = 0f, Speed = 0f }, true);
             else Remove(i);
         }

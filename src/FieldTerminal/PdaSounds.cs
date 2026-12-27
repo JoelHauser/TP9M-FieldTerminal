@@ -57,10 +57,10 @@ internal sealed class PdaSounds
         (InspectMotion.TakesHold + 0.50f, () => Item(Plastic, EInventorySoundType.pickup, 0.45f)));
 
     /// <summary>The glove goes over the glass.</summary>
-    public void Wipe() => Start(
+    public void Wipe(WipeMotion wipe) => Start(
         (0.05f, () => Item(Cloth, EInventorySoundType.pickup, 0.45f)),
-        (WipeMotion.Lands, () => Item(Cloth, EInventorySoundType.drop, 0.8f)),
-        (WipeMotion.Length - 0.35f, () => Item(Plastic, EInventorySoundType.pickup, 0.40f)));
+        (wipe.Lands, () => Item(Cloth, EInventorySoundType.drop, wipe.Style == WipeStyle.Light ? 0.5f : 0.8f)),
+        (wipe.Length - 0.35f, () => Item(Plastic, EInventorySoundType.pickup, 0.40f)));
 
     /// <summary>Reads our own sounds, so that the first press does not have to.</summary>
     public void Prepare()

@@ -1,0 +1,97 @@
+using FieldTerminal.Core;
+
+/// <summary>Restarting with another interface, the colours of each one, and lowering the PDA.</summary>
+internal static class LookTests
+{
+    private static void True(bool value, string what) { if (!value) throw new Exception($"not true: {what}"); }
+    private static void Same<T>(T expected, T actual) { if (!EqualityComparer<T>.Default.Equals(expected, actual)) throw new Exception($"expected {expected}, got {actual}"); }
+
+    /// <summary>The stages it goes through, each once, and how often it said that it is dark.</summary>
+    private static (List<BootStage> Stages, int Dark, float Seconds) Restart(float step)
+    {
+        var boot = new Reboot();
+        boot.Start();
+        List<BootStage> stages = [boot.Stage];
+        int dark = 0;
+        float seconds = 0f;
+        for (int i = 0; boot.IsOn; i++)
+        {
+            float before = boot.Part;
+            BootStage was = boot.Stage;
+            bool now = boot.Update(step);
+            seconds += step;
+            True(now == (was == BootStage.Closing && boot.Stage == BootStage.Dark), $"dark told at {was} to {boot.Stage}");
+            if (now) dark++;
+            if (boot.Stage != was) stages.Add(boot.Stage); else True(boot.Part >= before && boot.Part <= 1f, "goes on");
+            True(i < 5000, "ends");
+        }
+        return (stages, dark, seconds);
+    }
+
+    public static void Run(Action<string, Action> test)
+    {
+        test("a restart goes through every stage in order, and the page is changed once", () =>
+        {
+            // The last one is a frame of two seconds, as when the new page takes long to build.
+            foreach (float step in new[] { 0.004f, 1f / 60f, 0.09f, 2f })
+            {
+                (List<BootStage> stages, int dark, _) = Restart(step);
+                True(stages.SequenceEqual([BootStage.Closing, BootStage.Dark, BootStage.Loading, BootStage.Opening, BootStage.None]), $"{step}: {string.Join(" ", stages)}");
+                Same(1, dark);
+            }
+            float all = Reboot.Closing + Reboot.Dark + Reboot.Loading + Reboot.Opening, took = Restart(1f / 60f).Seconds;
+            True(took >= all - 0.001f && took < all + 0.1f, $"{took} s");
+        });
+        test("starting a restart again does nothing while it runs, and it can be ended", () =>
+        {
+            var boot = new Reboot();
+            True(!boot.IsOn && !boot.Update(1f) && boot.Part == 0f, "off until it is asked for");
+            boot.Start();
+            for (int i = 0; i < 60; i++) boot.Update(1f / 60f);
+            BootStage stage = boot.Stage;
+            float part = boot.Part;
+            Same(BootStage.Loading, stage);
+            boot.Start();
+            Same((stage, part), (boot.Stage, boot.Part));
+            boot.End();
+            True(!boot.IsOn && !boot.Update(0.1f), "ended");
+            boot.Start();
+            Same((BootStage.Closing, 0f), (boot.Stage, boot.Part));
+        });
+        test("one notch below the furthest lowers it, and the first one up only raises it", () =>
+        {
+            Same((0.2f, false), HoldDistance.Turned(0.4f, false, -1f, 0.2f));
+            Same((0f, false), HoldDistance.Turned(0.2f, false, -1f, 0.2f));
+            Same((0f, false), HoldDistance.Turned(0.2f, false, -3f, 0.2f)); // a quick turn stops at the furthest first
+            Same((0f, true), HoldDistance.Turned(0f, false, -1f, 0.2f));
+            Same((0f, true), HoldDistance.Turned(0f, true, -1f, 0.2f));
+            Same((0f, true), HoldDistance.Turned(0f, true, 0f, 0.2f));
+            Same((0f, false), HoldDistance.Turned(0f, true, 1f, 0.2f));
+            Same((0f, false), HoldDistance.Turned(0f, true, 3f, 0.2f));
+            Same((0.2f, false), HoldDistance.Turned(0f, false, 1f, 0.2f));
+            // Lowered, and the closeness was changed on the settings page meanwhile: it is kept.
+            Same((0.6f, false), HoldDistance.Turned(0.6f, true, 1f, 0.2f));
+        });
+        test("every interface has 14 different colours of its own and text that can be read, also on what is picked", () =>
+        {
+            float Light(int c) { float P(int s) { float v = (c >> s & 255) / 255f; return v <= 0.04045f ? v / 12.92f : MathF.Pow((v + 0.055f) / 1.055f, 2.4f); } return 0.2126f * P(16) + 0.7152f * P(8) + 0.0722f * P(0); }
+            float Contrast(int a, int b) { float x = Light(a) + 0.05f, y = Light(b) + 0.05f; return MathF.Max(x, y) / MathF.Min(x, y); }
+            var wrong = new List<string>();
+            void Least(float least, int a, int b, string what) { if (Contrast(a, b) < least) wrong.Add($"{what} {Contrast(a, b):F2} of {least}"); }
+            foreach (var look in Enum.GetValues<PdaInterface>())
+            {
+                PageColours p = Themes.Page(look, PdaTheme.Original, PdaAccent.Red, PdaTone.Navy);
+                Same(14, p.All.Distinct().Count());
+                foreach (int ground in (int[])[p.Ink, p.Panel, p.Raised, p.Picked]) Least(4.5f, p.Text, ground, $"{look}: text on {ground:X}");
+                Least(4f, p.Soft, p.Panel, $"{look}: soft");
+                Least(3f, p.Accent, p.Ink, $"{look}: accent");
+                Least(3f, p.Ash, p.Ink, $"{look}: ash");
+                if (look is PdaInterface.Terminal or PdaInterface.Handheld) Least(4.5f, p.Ink, p.Accent, $"{look}: picked line");
+                foreach (var theme in Enum.GetValues<PdaTheme>().Where(t => t != PdaTheme.Original))
+                    Same(Themes.Page(theme, PdaAccent.Red, PdaTone.Navy), Themes.Page(look, theme, PdaAccent.Red, PdaTone.Navy));
+            }
+            True(wrong.Count == 0, string.Join("; ", wrong));
+            Same(Enum.GetValues<PdaInterface>().Length, Enum.GetValues<PdaInterface>().Select(l => Themes.Page(l, PdaTheme.Original, default, default)).Distinct().Count());
+        });
+    }
+}

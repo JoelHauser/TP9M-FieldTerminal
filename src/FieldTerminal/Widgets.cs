@@ -49,11 +49,15 @@ internal sealed class SideBar
     public SideBar(PdaScreen screen, Transform canvas, float x, float y, float width, float height, Action<float> to)
     {
         (_y, _height) = (y + 2f, height - 4f);
-        _grip = PdaScreen.Box(canvas, x + 1.8f, _y, width - 3.6f, 10f, Palette.Edge);
+        Skin skin = screen.Skin;
+        float inset = skin.IsHandheld ? 0.5f : 1.8f;
+        Color rest = skin.IsHandheld ? Palette.Raised : Palette.Edge;
+        _grip = PdaScreen.Box(canvas, x + inset, _y, width - 2f * inset, 10f, rest);
+        if (skin.IsHandheld) skin.Edge(_grip);
         screen.Buttons.Add(new ScreenButton(() => "bar beside the window", x - 2f, _y, width + 6f, _height, () => _size < 1f, () => { })
         {
             Hold = (_, down, _) => to(_size < 1f ? Mathf.Clamp01((down - _size / 2f) / (1f - _size)) : 0f),
-            Hover = over => _grip.color = over ? Palette.Accent : Palette.Edge,
+            Hover = over => _grip.color = over ? skin.IsHandheld ? Palette.Edge : Palette.Accent : rest,
         });
     }
 
@@ -63,7 +67,7 @@ internal sealed class SideBar
     {
         _size = Mathf.Clamp(size, 0.06f, 1f);
         bool shown = _size < 1f;
-        if (_grip.enabled != shown) { _grip.enabled = shown; PdaScreen.Touched = true; }
+        if (_grip.gameObject.activeSelf != shown) { Skin.Show(_grip, shown); PdaScreen.Touched = true; }
         if (!shown) return;
         RectTransform rect = _grip.rectTransform;
         rect.sizeDelta = new Vector2(rect.sizeDelta.x, _height * _size);
@@ -121,7 +125,7 @@ internal sealed class SegmentBar(PdaScreen screen, Transform canvas, float x, fl
             s.Root.anchoredPosition = new Vector2(at, -y);
             s.Back.rectTransform.sizeDelta = new Vector2(wide, height);
             s.Line.rectTransform.sizeDelta = new Vector2(wide, 1.2f);
-            s.Line.enabled = items[i].Active;
+            s.Line.enabled = items[i].Active && !screen.Skin.Inverse;
             s.Text.rectTransform.anchoredPosition = new Vector2(7f + dot, 0f);
             (s.Button.X, s.Button.Width) = (at, wide);
             Colour(s);
@@ -130,11 +134,11 @@ internal sealed class SegmentBar(PdaScreen screen, Transform canvas, float x, fl
         End = items.Length > 0 ? at - Gap : 0f;
     }
 
-    private static void Colour(Segment s)
+    private void Colour(Segment s)
     {
-        bool lit = s.Item.Active || s.Item.On == true;
-        s.Text.color = s.Over || lit ? Palette.Text : Palette.Ash;
-        s.Back.color = s.Over ? Palette.Raised : Palette.Panel;
+        bool lit = s.Item.Active || s.Item.On == true, block = s.Item.Active && screen.Skin.Inverse;
+        s.Text.color = block ? Palette.Ink : s.Over || lit ? Palette.Text : Palette.Ash;
+        s.Back.color = block ? Palette.Accent : s.Over || screen.Skin.IsHandheld ? Palette.Raised : Palette.Panel;
         if (s.Dot != null) s.Dot.color = s.Item.On == true ? Palette.Accent : Palette.Ash;
     }
 
@@ -148,6 +152,7 @@ internal sealed class SegmentBar(PdaScreen screen, Transform canvas, float x, fl
             Root = root, Button = button, Back = PdaScreen.Box(root, 0f, 0f, 10f, height, Palette.Panel), Line = PdaScreen.Box(root, 0f, height - 1.2f, 10f, 1.2f, Palette.Accent),
             Dot = PdaScreen.Sign(root, Icon.Off, 4.5f, height / 2f - 5f, 10f, Palette.Ash), Text = screen.Text(root, 7f, 0f, 160f, height, Size, Palette.Ash, TextAlignmentOptions.Left),
         };
+        if (screen.Skin.IsHandheld) screen.Skin.Edge(segment.Back);
         screen.Buttons.Add(button);
         return segment;
     }
@@ -170,6 +175,7 @@ internal sealed class MapPad
         {
             float left = column * (Cell + Gap), top = row * (Cell + Gap);
             Image back = PdaScreen.Box(_root, left, top, Cell, Cell, Faint(Palette.Case));
+            screen.Skin.Edge(back);
             RawImage? sign = PdaScreen.Sign(_root, icon, left + 2.5f, top + 2.5f, Cell - 5f, Palette.Text);
             screen.Buttons.Add(new ScreenButton(() => $"map button {icon}", x + left, y + top, Cell + Gap, Cell + Gap, () => _shown, press) { Hold = hold, HoldsInside = true, Hover = over => back.color = over ? Palette.Raised : Faint(Palette.Case) });
             return sign;

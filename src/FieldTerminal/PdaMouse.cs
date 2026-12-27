@@ -64,7 +64,7 @@ internal static class PdaMouse
         if (command == ECommand.ToggleInventory) return BeforeInventory(command, ref __result);
         try
         {
-            if (!(command == ECommand.ExamineWeapon && PdaController.Instance is { UsesBothHands: true } || IsButton(command) && PdaController.Instance is { HasMouse: true } || IsWheel(command) && PdaController.Instance is { UsesWheel: true })) return true;
+            if (!(command == ECommand.ExamineWeapon && PdaController.Instance is { UsesBothHands: true } || IsButton(command) && PdaController.Instance is { HasButtons: true } || IsWheel(command) && PdaController.Instance is { UsesWheel: true })) return true;
             __result = InputNode.ETranslateResult.Block;
             return false;
         }

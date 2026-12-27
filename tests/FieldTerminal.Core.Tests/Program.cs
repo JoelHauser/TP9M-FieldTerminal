@@ -320,6 +320,7 @@ Test("reset clears everything", () => { var m = OneHanded(); m.Reset(); Eq(PdaMo
 PoseTests.Run(Test);
 PowerTests.Run(Test);
 RaidTests.Run(Test);
+LookTests.Run(Test);
 
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

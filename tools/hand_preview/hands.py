@@ -33,10 +33,17 @@ def euler(pitch, yaw, roll): return axis((0, 1, 0), yaw) @ axis((1, 0, 0), pitch
 def turn(v):
     """One turn around v, as many degrees as it is long."""
     a = np.linalg.norm(v); return np.eye(3) if a < 1e-9 else axis(np.asarray(v, float) / a, a)
-def on_glass(along):
-    """PdaPoses.OnGlass"""
-    a = math.radians(53.3 + 1.9 * along); x = np.array([math.sin(a), -math.cos(a), 0]); y = np.array([0, 0, -1.])
-    return np.stack([x, y, np.cross(x, y)], 1) @ axis((1, 0, 0), 17.8 + 1.5 * along) @ axis((0, 0, 1), 8.3)
+def turned(a, b, c, t):
+    """PdaController.Turned"""
+    a, b, c = (np.asarray(q, float) / np.linalg.norm(q) for q in (a, b, c)); b = b if a @ b >= 0 else -b; c = c if b @ c >= 0 else -c
+    q = (1-t)**2 * a + 2*t*(1-t) * b + t*t * c; return q / np.linalg.norm(q)
+WIPE_ROLL, WIPE_TURN = 19.8, (-46.9, 33.1, -5.1)
+def wiping(hold, flat, lean):
+    """PdaPoses.OnGlass and HalfTurned, joined as PdaController does"""
+    a = math.radians(lean); x = np.array([math.sin(a), -math.cos(a), 0]); y = np.array([0, 0, -1.])
+    glass = m2q(np.stack([x, y, np.cross(x, y)], 1) @ axis((1, 0, 0), WIPE_ROLL) @ axis((0, 0, 1), 8.3))
+    middle = m2q(hold @ axis((1, 0, 0), WIPE_TURN[0]) @ axis((0, 0, 1), WIPE_TURN[1]) @ axis((0, 1, 0), WIPE_TURN[2])); held = m2q(hold)
+    return q2m(turned(held, middle, glass, flat))
 def between(a, b):
     a, b = a / np.linalg.norm(a), b / np.linalg.norm(b); return q2m([*np.cross(a, b), 1 + a @ b])
 def sided(q, side): return np.array(q) if side > 0 else np.array([-q[0], -q[1], q[2], q[3]])
