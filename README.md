@@ -10,6 +10,7 @@ A rugged tablet you take out during a raid. It shows the live map, your tasks, n
 - **Stats:** your character with the gear you wear, carried value, the most valuable thing you found in this raid, kills, combat, health, looting and more.
 - **Two hands or one:** normally held with both hands. With a handgun you can hold it in one hand and still shoot and aim.
 - **Adjustable screen:** make it brighter or darker with two keys while it is out.
+- **Night vision:** the screen stays sharp with goggles on. The game's blur of close things is off while the device is out.
 
 ## Requirements
 
@@ -65,7 +66,7 @@ The sources of the model, sounds and hand poses are here too:
 
 ## Tests
 
-The rules that need no game are tested automatically (89 tests, all pass for 0.9.3). The rest has to be seen in a raid:
+The rules that need no game are tested automatically (89 tests, all pass for 0.9.4). The rest has to be seen in a raid:
 
 - [x] Taking out and putting away, with both hands and with a handgun
 - [x] Shooting and aiming with a handgun while holding the device
@@ -75,10 +76,10 @@ The rules that need no game are tested automatically (89 tests, all pass for 0.9
 - [x] Tasks page
 - [x] Stats page with the character, changing while you play
 - [ ] Map zoom since 0.9.1
-- [ ] Most valuable find: empty at the start, ignores what you brought and secure containers
+- [x] Most valuable find: ignores what you brought and secure containers
 - [ ] Notifications: a finished objective, task or achievement appears
 - [ ] Brightness keys: with one and two hands, and the choice is still there after a restart
-- [ ] Screen brightness with night vision
+- [ ] Night vision: the screen is sharp and its brightness is right, and the blur is back once the device is away
 - [ ] Dying and extracting with the device out, then a second raid
 - [ ] Map page and zoom with Dynamic Maps 1.4.1
 - [ ] Without Dynamic Maps: the map page says what is missing, the other pages work

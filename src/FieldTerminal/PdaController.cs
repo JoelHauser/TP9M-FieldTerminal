@@ -40,6 +40,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
     private RaidWatch? _watch;
     private GameStats? _stats;
     private int _contentMoves; // frames for which the screen's contents still count as moving
+    private readonly NightFocus _focus = new();
     private float _nextStep, _nextLight, _lightShownUntil;
     private float? _light; // the brightness while its key is held
     private float _press, _nextStatus; // _press: 0 is idle, up to 1 through one press of the tab button
@@ -110,6 +111,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
             Plugin.Logger.LogError($"PDA update failed, putting it away: {e}");
             Fail();
         }
+        _focus.Update(IsOut && _poses.DeviceVisible);
     }
 
     /// <summary>After an error: no PDA, and the weapon comes back.</summary>
@@ -631,6 +633,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
 
     private void Remove()
     {
+        _focus.Update(false);
         _poses.Cancel();
         if (_mapShown) DynamicMapsBridge.Hide();
         _mapShown = false;
