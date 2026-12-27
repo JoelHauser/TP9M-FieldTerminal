@@ -9,6 +9,7 @@ namespace FieldTerminal;
 internal sealed class TaskListView
 {
     private const float Side = 6f;
+    private const int FirstRows = 12, MoreRows = 4; // made in the first frame, and in each one after it
 
     private sealed class Row
     {
@@ -143,25 +144,10 @@ internal sealed class TaskListView
     private void Fill()
     {
         _stale = false;
-        while (_rows.Count < _tasks.Count) _rows.Add(NewRow());
-        for (int i = 0; i < _rows.Count; i++)
-        {
-            Row row = _rows[i];
-            row.Root.gameObject.SetActive(i < _tasks.Count);
-            if (i >= _tasks.Count) continue;
-            PdaTask task = _tasks[i];
-            if (row.Id != task.Id)
-            {
-                row.Id = task.Id;
-                row.Lit = task.Id == _cursor.Selected ? 1f : 0f;
-                row.Face.sprite = null;
-                row.Face.color = Palette.Ink;
-                string trader = Traders.Name(task.TraderId);
-                PdaScreen.Set(row.Initial, _skin.Face <= 0f ? ">" : trader.Length > 0 ? trader[..1] : "?");
-                if (row.Trader != null) PdaScreen.Set(row.Trader, trader);
-            }
-            PdaScreen.Set(row.Title, TaskPage.Title(task));
-        }
+        // As many as fit on the page. The others follow a few at a time, see Update: all at once was a jerk in the raid.
+        int first = _returns ? _tasks.Count : Math.Min(_tasks.Count, FirstRows);
+        while (_rows.Count < first) _rows.Add(NewRow());
+        for (int i = 0; i < _rows.Count; i++) FillRow(i);
 
         if (_cursor.Opened is { } opened)
         {
@@ -184,6 +170,25 @@ internal sealed class TaskListView
         (_scroll, _open) = (_cursor.Scroll, _cursor.Opened != null ? 1f : 0f);
     }
 
+    private void FillRow(int i)
+    {
+        Row row = _rows[i];
+        row.Root.gameObject.SetActive(i < _tasks.Count);
+        if (i >= _tasks.Count) return;
+        PdaTask task = _tasks[i];
+        if (row.Id != task.Id)
+        {
+            row.Id = task.Id;
+            row.Lit = task.Id == _cursor.Selected ? 1f : 0f;
+            row.Face.sprite = null;
+            row.Face.color = Palette.Ink;
+            string trader = Traders.Name(task.TraderId);
+            PdaScreen.Set(row.Initial, _skin.Face <= 0f ? ">" : trader.Length > 0 ? trader[..1] : "?");
+            if (row.Trader != null) PdaScreen.Set(row.Trader, trader);
+        }
+        PdaScreen.Set(row.Title, TaskPage.Title(task));
+    }
+
     private bool StartsGroup(int i) => i == 0 || _where[i] != _where[i - 1];
 
     /// <summary>Every frame: unfolding, the picked row, pictures that arrived, and scrolling.</summary>
@@ -194,6 +199,11 @@ internal sealed class TaskListView
         if (!_stale && _rests && state == _last && Time.time < _nextLook) { IsMoving = false; return; }
         (_last, _nextLook) = (state, Time.time + 0.5f);
         if (_stale) Fill();
+        else for (int more = 0; more < MoreRows && _rows.Count < _tasks.Count; more++)
+        {
+            _rows.Add(NewRow());
+            FillRow(_rows.Count - 1);
+        }
         bool open = _cursor.Opened != null, moving = Mathf.Abs(_scroll - _cursor.Scroll) > 0.15f;
         float openBefore = _open;
         _open = Mathf.MoveTowards(_open, open ? 1f : 0f, deltaTime / 0.22f);
@@ -205,6 +215,12 @@ internal sealed class TaskListView
         for (int i = 0; i < _tasks.Count; i++)
         {
             if (StartsGroup(i)) { PlaceGroup(groups++, i, top); top += Header; }
+            if (i >= _rows.Count) // not made yet
+            {
+                top += RowHeight + Gap + (_tasks[i].Id == _cardTask ? _card.Height * unfolded : 0f);
+                moving = true;
+                continue;
+            }
             Row row = _rows[i];
             row.Root.anchoredPosition = new Vector2(0f, -top);
             top += RowHeight;

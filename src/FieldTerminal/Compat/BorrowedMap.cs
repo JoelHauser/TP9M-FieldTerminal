@@ -54,6 +54,7 @@ internal sealed class BorrowedMap : MonoBehaviour
         if (_dm == null || host == null || host.rect.width < 1f || host.rect.height < 1f) return false;
         (_owner, _host, _size, _mode) = (ownerId, host, host.rect.size, kind == "Main" ? "Peek" : "Mini");
         _placed = false;
+        DontDestroyOnLoad(host.root.gameObject); // the screen of Dynamic Maps lies in there, and must not go with the raid's scene. We remove the PDA's own screen ourselves.
         if (OwnScreenIsOpen) return true; // it comes to the PDA when the player closes that
         if (Place()) return true;
         UnregisterExternalMap(ownerId);

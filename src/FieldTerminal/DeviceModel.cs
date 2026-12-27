@@ -57,7 +57,7 @@ internal sealed class DeviceModel(DeviceUnit unit)
         catch (Exception e)
         {
             Plugin.Logger.LogError($"The model of the {unit.Name} could not be loaded: {e}");
-            _parts.Clear();
+            Destroy(); // half of it is of no use
         }
         IsReady = true;
         _files = null;
@@ -80,7 +80,9 @@ internal sealed class DeviceModel(DeviceUnit unit)
         _parts.Clear();
         foreach (Texture2D? texture in (Texture2D?[])[_color, _normal, _gloss]) if (texture != null) UnityEngine.Object.Destroy(texture);
         if (_material != null) UnityEngine.Object.Destroy(_material);
-        (_color, _normal, _gloss, _material, _paint) = (null, null, null, null, null);
+        _red?.Destroy();
+        _green?.Destroy();
+        (_color, _normal, _gloss, _material, _paint, _red, _green) = (null, null, null, null, null, null, null);
     }
 
     private PdaCase? _paint;
@@ -301,6 +303,13 @@ internal sealed record Lamp(Material Lit)
         for (int i = 0; i < 16; i++) texture.SetPixel(i % 4, i / 4, color);
         texture.Apply();
         return new Lamp(new Material(shader) { hideFlags = HideFlags.DontUnloadUnusedAsset, mainTexture = texture });
+    }
+
+    public void Destroy()
+    {
+        if (Lit == null) return;
+        UnityEngine.Object.Destroy(Lit.mainTexture);
+        UnityEngine.Object.Destroy(Lit);
     }
 }
 

@@ -1,6 +1,9 @@
 using EFT;
 using FieldTerminal.Core;
 using UnityEngine;
+using Mathf = FieldTerminal.Plain.Mathf; // see PlainMath
+using Quaternion = FieldTerminal.Plain.Quaternion;
+using Vector3 = FieldTerminal.Plain.Vector3;
 
 namespace FieldTerminal;
 
@@ -110,6 +113,7 @@ internal sealed class ArmPoser
     }
 
     public Transform Palm => _palm;
+    public Vector3 PalmAt => _palm.position;
 
     /// <summary>How far the whole arm had to be moved for the hand to reach the PDA, in metres.</summary>
     public float Pulled { get; private set; }
@@ -134,7 +138,7 @@ internal sealed class ArmPoser
 
     private void Calm(float weight)
     {
-        Vector3 shoulder = Quaternion.Inverse(_heading) * (_upper.position - _head);
+        Vector3 at = _upper.position, shoulder = Quaternion.Inverse(_heading) * (at - _head);
         if (!_calmKnown) { _calmKnown = true; _calmShoulder = shoulder; }
         _calmShoulder = Vector3.Lerp(_calmShoulder, shoulder, _calmBlend);
         Swung = _calm * Vector3.Distance(shoulder, _calmShoulder);
@@ -152,8 +156,11 @@ internal sealed class ArmPoser
     }
 
     /// <summary>Puts the hand somewhere beside or on the PDA, which the other hand holds. All in the PDA's own space.</summary>
-    public void Touch(Transform device, Vector3 wrist, Quaternion hand, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose pose) =>
-        Move(device.TransformPoint(wrist), device.rotation * hand, grip, weight, frame, elbowHint, pose);
+    public void Touch(Transform device, Vector3 wrist, Quaternion hand, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose pose)
+    {
+        Quaternion lies = device.rotation;
+        Move(device.TransformPoint(wrist), lies * hand, grip, weight, frame, elbowHint, pose);
+    }
 
     /// <summary>Where the wrist is on the PDA, and how the hand lies, in the PDA's own space.</summary>
     public (Vector3 Wrist, Quaternion Hand) OnDevice => (WristFromDevice(), HandInDevice());
@@ -162,8 +169,9 @@ internal sealed class ArmPoser
     private void Move(Vector3 wrist, Quaternion hand, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose pose)
     {
         if (weight < 1f) for (int i = 0; i < _all.Length; i++) _game[i] = _all[i].localRotation;
-        if (_upper.localPosition == _shoulderSet) _upper.localPosition = _shoulderRest;
-        else _shoulderRest = _upper.localPosition;
+        Vector3 there = _upper.localPosition;
+        if (there == _shoulderSet) _upper.localPosition = _shoulderRest;
+        else _shoulderRest = there;
         Calm(weight);
 
         // Solved in the space of the shoulder, where nothing is shrunk, so once is exact.
@@ -176,9 +184,8 @@ internal sealed class ArmPoser
         float length = way.magnitude, missing = Mathf.Max(0f, length - (_upperLength + _foreLength) * 0.95f);
         Vector3 direction = way / Mathf.Max(length, 0.001f);
         Pulled = missing * weight;
+        _upper.localPosition = _shoulderSet = shoulder + direction * Pulled;
         shoulder += direction * missing;
-        _upper.localPosition += direction * Pulled;
-        _shoulderSet = _upper.localPosition;
 
         float reach = Mathf.Max(length - missing, Mathf.Abs(_upperLength - _foreLength) + 0.001f);
         float along = (_upperLength * _upperLength - _foreLength * _foreLength + reach * reach) / (2f * reach);
@@ -269,7 +276,8 @@ internal sealed class ArmPoser
     {
         _calmKnown = false;
         if (_upper == null || _shoulderSet == _shoulderRest) return;
-        if (_upper.localPosition == _shoulderSet) _upper.localPosition = _shoulderRest;
+        Vector3 there = _upper.localPosition;
+        if (there == _shoulderSet) _upper.localPosition = _shoulderRest;
         _shoulderSet = _shoulderRest;
     }
 }

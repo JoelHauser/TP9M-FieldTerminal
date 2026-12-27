@@ -2,6 +2,7 @@ using System.Collections;
 using System.Reflection;
 using BepInEx.Bootstrap;
 using FieldTerminal.Core;
+using TMPro;
 using UnityEngine;
 
 namespace FieldTerminal;
@@ -75,6 +76,8 @@ internal static partial class DynamicMapsBridge
         if (_screen == null) return;
         try { LooseCall.Invoke(_screen, "UnregisterExternalMap", Plugin.Id); }
         catch (Exception e) { Report("giving the map back", e); }
+        Paint(null); // at once: the mini map shows the same one
+        Thin();
     }
 
     /// <summary>The place for the map has another size now. Dynamic Maps only looks at that when a map is new to it, and keeps zoom and place meanwhile.</summary>
@@ -96,18 +99,51 @@ internal static partial class DynamicMapsBridge
     private static readonly MapPaint _paint = new();
     private static bool _paintFailed;
 
-    /// <summary>The map has the colours of the page now, and its names the right edges.</summary>
-    public static bool IsPainted => _paint.IsOn;
+    /// <summary>The map has the colours of the page, or gets them in a moment. MapPaint also gives the names their edges then.</summary>
+    public static bool IsPainted => _paint.IsOn || !_paintFailed && Plugin.Settings.MapColours.Value;
+
+    // The names with a thicker edge, and how thick it was. The player's own map shows the same ones.
+    private static readonly Dictionary<IntPtr, (TMP_Text Text, float Width)> _thick = [];
+    private static bool _thinReported;
+
+    /// <summary>Most labels are white on a nearly white map: a thick dark edge keeps them readable at arm's length.</summary>
+    public static void Thicken(TMP_Text text)
+    {
+        // Labels that are not active yet have no material and would throw, so they wait for a later pass.
+        if (_thick.ContainsKey(text.Pointer) || text.fontSharedMaterial == null) return;
+        try
+        {
+            _thick[text.Pointer] = (text, text.outlineWidth);
+            text.outlineColor = new Color32(0, 0, 0, 255);
+            text.outlineWidth = 0.28f;
+        }
+        catch (Exception e)
+        {
+            if (_thinReported) return;
+            _thinReported = true;
+            Plugin.Logger.LogWarning($"A map label kept its thin outline: {e.Message}");
+        }
+    }
+
+    private static void Thin()
+    {
+        foreach ((TMP_Text text, float width) in _thick.Values)
+            try { if (text != null && text.fontSharedMaterial != null) text.outlineWidth = width; }
+            catch (Exception) { /* That one stays thick. */ }
+        _thick.Clear();
+    }
 
     /// <summary>Every frame, also while the PDA is away: draws the map in the colours of the page, and in its own again when it is shown elsewhere. Returns true when it looks different now.</summary>
     /// <param name="page">Null: its own colours.</param>
     public static bool Paint(PageColours? page)
     {
         if (_screen == null || _paintFailed || page == null && !_paint.IsOn) return false;
+        if (page != null && _thick.Count > 0) Thin(); // before it looks what their own edges are
         try { return _paint.Update(_screen, page != null && IsVisible ? page : null); }
         catch (Exception e)
         {
             _paintFailed = true;
+            _paint.Undo();
             Report("the map in the theme's colours", e);
             return true;
         }

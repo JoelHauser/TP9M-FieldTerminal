@@ -1,4 +1,6 @@
 using FieldTerminal.Core;
+using Quaternion = FieldTerminal.Plain.Quaternion; // see PlainMath
+using Vector3 = FieldTerminal.Plain.Vector3;
 
 namespace FieldTerminal;
 
@@ -46,7 +48,7 @@ internal static class PdaPoses
     public static readonly Pose Aim = At(0.180f, -0.145f, 0.36f, 16f, 10f, -14f);
 
     /// <summary>Added to OneHand while sprinting: lower and further left, out of the gun's way.</summary>
-    public static readonly UnityEngine.Vector3 Sprint = new(-0.070f, -0.045f, 0f);
+    public static readonly Vector3 Sprint = new(-0.070f, -0.045f, 0f);
 
     // Out of view the screen looks up and a little inwards, as it does with a loose arm. The way up and down was fitted to
     // what a forearm and a wrist can do.
@@ -64,32 +66,32 @@ internal static class PdaPoses
     public static bool FacesPlayer(Pose pose) => pose.Away < 0.35f && MathF.Abs(pose.Yaw) < 32f;
 
     // Which way the elbows point, written for the left arm, as the player sees it.
-    public static readonly UnityEngine.Vector3 LeftElbow = new(-0.7f, -1f, 0.3f),
+    public static readonly Vector3 LeftElbow = new(-0.7f, -1f, 0.3f),
         BackElbow = new(-1.05f, -0.8f, 0.1f), WipeElbow = new(-2.09f, -2.08f, 1.38f);
 
-    public static UnityEngine.Vector3 Way((float X, float Y, float Z) to) => new(to.X, to.Y, to.Z);
+    public static Vector3 Way((float X, float Y, float Z) to) => new(to.X, to.Y, to.Z);
 
     /// <summary>Where the right elbow points while the hand turns from the case to the glass, 0 to 1.</summary>
     /// <param name="unit">The device that it wipes.</param>
-    public static UnityEngine.Vector3 WipingElbow(float flat, DeviceUnit unit)
+    public static Vector3 WipingElbow(float flat, DeviceUnit unit)
     {
-        UnityEngine.Vector3 turn = Way(unit.WipeElbow); // on its way between the two
-        return UnityEngine.Vector3.Lerp(UnityEngine.Vector3.Lerp(Way(unit.RightElbow), turn, flat), UnityEngine.Vector3.Lerp(turn, WipeElbow, flat), flat);
+        Vector3 turn = Way(unit.WipeElbow); // on its way between the two
+        return Vector3.Lerp(Vector3.Lerp(Way(unit.RightElbow), turn, flat), Vector3.Lerp(turn, WipeElbow, flat), flat);
     }
 
     /// <summary>How the right glove lies flat on the glass, on the PDA: the palm to it, the fingers up and a little to the left.</summary>
     /// <param name="lean">So far to the left of straight up, in degrees.</param>
-    public static UnityEngine.Quaternion OnGlass(float lean)
+    public static Quaternion OnGlass(float lean)
     {
         lean *= MathF.PI / 180f;
-        var wrist = new UnityEngine.Vector3(MathF.Sin(lean), -MathF.Cos(lean), 0f);
-        return UnityEngine.Quaternion.LookRotation(UnityEngine.Vector3.Cross(wrist, UnityEngine.Vector3.back), UnityEngine.Vector3.back)
-            * UnityEngine.Quaternion.AngleAxis(GlassRoll, UnityEngine.Vector3.right) * UnityEngine.Quaternion.AngleAxis(8.3f, UnityEngine.Vector3.forward);
+        var wrist = new Vector3(MathF.Sin(lean), -MathF.Cos(lean), 0f);
+        return Quaternion.LookRotation(Vector3.Cross(wrist, Vector3.back), Vector3.back)
+            * Quaternion.AngleAxis(GlassRoll, Vector3.right) * Quaternion.AngleAxis(8.3f, Vector3.forward);
     }
 
     /// <summary>What the hand turns from the hold on its way to the glass and back, so that the arm turns it as an arm does.</summary>
-    public static UnityEngine.Quaternion HalfTurned(DeviceUnit unit) => unit.WipeTurn is { } t ? new(t.X, t.Y, t.Z, t.W) : UnityEngine.Quaternion.AngleAxis(TurnOver, UnityEngine.Vector3.right)
-        * UnityEngine.Quaternion.AngleAxis(TurnSide, UnityEngine.Vector3.forward) * UnityEngine.Quaternion.AngleAxis(TurnUp, UnityEngine.Vector3.up);
+    public static Quaternion HalfTurned(DeviceUnit unit) => unit.WipeTurn is { } t ? new(t.X, t.Y, t.Z, t.W) : Quaternion.AngleAxis(TurnOver, Vector3.right)
+        * Quaternion.AngleAxis(TurnSide, Vector3.forward) * Quaternion.AngleAxis(TurnUp, Vector3.up);
 
     private const float GlassRoll = 19.8f, TurnOver = -46.9f, TurnSide = 33.1f, TurnUp = -5.1f;
 

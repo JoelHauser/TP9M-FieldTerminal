@@ -77,7 +77,7 @@ internal static partial class DynamicMapsBridge
     public static void Release()
     {
         Hide();
-        for (int i = 0; i < 1000 && IsPainted; i++) Paint(null);
+        for (int i = 0; i < 1000 && _paint.IsOn; i++) Paint(null);
         if (_screen is BorrowedMap map && map != null) UnityEngine.Object.Destroy(map);
     }
 }

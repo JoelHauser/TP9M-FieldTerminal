@@ -52,13 +52,6 @@ Test("a task without objectives counts as unfinished", () =>
 Test("an unknown current map still lists every task", () =>
     Eq("B,A", Names(TaskListBuilder.Build([Task("A", "bigmap", false), Task("B", null, false)], ""))));
 
-Test("progress text for counted objectives", () => Eq("4/7", TaskListBuilder.ProgressText(new("x", 4, 7, false))));
-Test("no progress text for single step objectives", () => Eq("", TaskListBuilder.ProgressText(new("x", 0, 1, false))));
-Test("progress never passes the target", () => Eq("7/7", TaskListBuilder.ProgressText(new("x", 9, 7, true))));
-Test("progress never goes below zero", () => Eq("0/7", TaskListBuilder.ProgressText(new("x", -1, 7, false))));
-Test("a done objective shows full progress", () => Eq("7/7", TaskListBuilder.ProgressText(new("x", 0, 7, true))));
-Test("part progress is rounded down", () => Eq("4/7", TaskListBuilder.ProgressText(new("x", 4.9, 7, false))));
-
 Test("tasks can name their map by the game's internal id", () =>
     Eq("A,B,C", Names(TaskListBuilder.Build(
         [Task("A", "5714dc692459777137212e12", false), Task("B", "any", false), Task("C", "5704e3c2d2720bac5b8b4567", false)], "TarkovStreets"))));

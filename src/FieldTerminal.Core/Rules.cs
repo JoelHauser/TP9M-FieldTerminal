@@ -105,15 +105,6 @@ public static class TaskListBuilder
 
     static IEnumerable<TaskObjective> WithMap(PdaTask stage) =>
         IsAny(stage.LocationId) ? stage.Objectives : stage.Objectives.Select(o => o.Maps == null ? o with { Maps = [stage.LocationId!] } : o);
-
-    public static string ProgressText(TaskObjective objective)
-    {
-        if (objective.Target <= 1.0) return string.Empty;
-
-        double current = objective.Done ? objective.Target : objective.Current;
-        current = Math.Clamp(current, 0.0, objective.Target);
-        return $"{(int)Math.Floor(current)}/{(int)Math.Floor(objective.Target)}";
-    }
 }
 
 // Opens, closes and switches the PDA between two-handed and one-handed poses.

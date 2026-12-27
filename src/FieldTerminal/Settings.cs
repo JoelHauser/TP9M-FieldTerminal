@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace FieldTerminal;
 
-/// <summary>Every setting. BepInEx keeps them in BepInEx/config/com.maximozev.fieldterminal.cfg and writes the file at every change.</summary>
+/// <summary>Every setting. BepInEx keeps them in BepInEx/config/com.maximozev.fieldterminal.cfg.</summary>
 internal sealed class Settings(ConfigFile c)
 {
     private float _saveAt = -1f;

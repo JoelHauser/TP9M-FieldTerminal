@@ -19,7 +19,8 @@ internal sealed class ContextBar
     private readonly TextMeshProUGUI _title, _side, _initial;
     private readonly Image _face, _back;
     private readonly float _x, _width, _height;
-    private string _trader = "-", _measured = "-";
+    private string _trader = "-", _measured = "-", _sideMeasured = "";
+    private float _sideWide;
     private bool _over, _hasTask;
 
     public ContextBar(PdaScreen screen, Transform canvas, Spot at, PdaActions actions)
@@ -72,7 +73,11 @@ internal sealed class ContextBar
         }
         PdaScreen.Set(_title, title);
         // The game's letters are wider than those of the preview, so what does not fit beside the buttons is left out.
-        if (side.Length > 0 && _segments.End > 0f && _segments.End + 8f + _side.GetPreferredValues(side).x > _x + _width) side = "";
+        if (side.Length > 0 && _segments.End > 0f)
+        {
+            if (_sideMeasured != side) (_sideMeasured, _sideWide) = (side, _side.GetPreferredValues(side).x);
+            if (_segments.End + 8f + _sideWide > _x + _width) side = "";
+        }
         PdaScreen.Set(_side, side);
         _title.color = _over && task != null ? Palette.Bright : Palette.Text;
         _back.enabled = _face.enabled = _initial.enabled = task != null;

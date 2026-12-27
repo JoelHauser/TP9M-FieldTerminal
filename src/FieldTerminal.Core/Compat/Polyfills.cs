@@ -72,6 +72,7 @@ namespace System
         public static float Sin(float x) => (float)Math.Sin(x);
         public static float Cos(float x) => (float)Math.Cos(x);
         public static float Tan(float x) => (float)Math.Tan(x);
+        public static float Acos(float x) => (float)Math.Acos(x);
         public static float Atan(float x) => (float)Math.Atan(x);
         public static float Atan2(float y, float x) => (float)Math.Atan2(y, x);
         public static float Tanh(float x) => (float)Math.Tanh(x);
@@ -155,6 +156,13 @@ namespace FieldTerminal.Compat
                 (most, key, any) = (one, its, true);
             }
             return most;
+        }
+
+        public static bool TryDequeue<T>(this Queue<T> queue, out T? next)
+        {
+            bool any = queue.Count > 0;
+            next = any ? queue.Dequeue() : default;
+            return any;
         }
 
         public static T FirstOrDefault<T>(this IEnumerable<T> all, T other)
