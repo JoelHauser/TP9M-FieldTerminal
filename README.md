@@ -1,6 +1,6 @@
 # TP-9M Field Terminal (PDA)
 
-A rugged tablet you take out during a raid. It shows the live map, your tasks, notifications and raid statistics while you keep moving.
+A PDA you take out during a raid. It shows the live map, your tasks, notifications and raid statistics while you keep moving.
 
 ![Statistics page, drawn with example numbers](docs/images/stats-tab-mockup.png)
 
