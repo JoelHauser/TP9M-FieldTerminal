@@ -321,6 +321,7 @@ PoseTests.Run(Test);
 PowerTests.Run(Test);
 RaidTests.Run(Test);
 LookTests.Run(Test);
+MapTests.Run(Test);
 UnitTests.Run(Test);
 
 Console.WriteLine($"{passed} passed, {failed} failed");

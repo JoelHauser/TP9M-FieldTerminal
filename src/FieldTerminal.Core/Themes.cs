@@ -21,7 +21,7 @@ public readonly record struct PageColours(int Ink, int Case, int Panel, int Rais
     /// <summary>All of them, each once: when the colours change, every part of the page is found again by its old one.</summary>
     public int[] All => [Ink, Case, Panel, Raised, Picked, Line, Edge, Bright, Text, Soft, Ash, Accent, Green, Rust];
 
-    private static int Mix(int a, int b, float part)
+    public static int Mix(int a, int b, float part)
     {
         int Byte(int shift) => (int)System.MathF.Round((a >> shift & 255) + ((b >> shift & 255) - (a >> shift & 255)) * part) << shift;
         return Byte(16) | Byte(8) | Byte(0);

@@ -215,6 +215,7 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         ActionLog.Update();
         _sounds.Update(Time.deltaTime);
         LoadModels();
+        if (DynamicMapsBridge.Paint(_mapShown && _screen is { IsAlive: true } && Plugin.Settings.MapColours.Value ? _screen.Colours : null)) _contentMoves = 3;
         // Nothing has moved the camera yet, so this is how far off the last picture was.
         if (_eye != null && _posedFrame == Time.frameCount - 1) _eyeMoved = Mathf.Max(_eyeMoved, Vector3.Distance(_eye.position, _eyeWhenPosed));
         Player? player = Singleton<GameWorld>.Instance?.MainPlayer;

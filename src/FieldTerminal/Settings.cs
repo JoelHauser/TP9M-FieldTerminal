@@ -107,6 +107,7 @@ internal sealed class Settings(ConfigFile c)
         FieldColours = c.Bind("Look", "Colours, Field", PdaTheme.Original, "The colours of the Field interface.");
     public readonly ConfigEntry<PdaAccent> Accent = c.Bind("Look", "Accent", PdaAccent.Teal, "The colour of what is chosen on the screen. Changing it goes back to your own colours.");
     public readonly ConfigEntry<PdaTone> Tone = c.Bind("Look", "Background", PdaTone.Charcoal, "The dark colours of the screen. Changing it goes back to your own colours.");
+    public readonly ConfigEntry<bool> MapColours = c.Bind("Look", "Map in theme colours", true, "Draws the map on the PDA in the colours of the theme. Off: the colours of Dynamic Maps. Your own map screen always keeps those.");
     public readonly ConfigEntry<PdaCase> Case = c.Bind("Look", "Case paint", PdaCase.Grey, "The paint of the device itself.");
     public readonly ConfigEntry<bool> Lines = c.Bind("Look", "Screen lines", true, "The faint rows of an older display.");
     public readonly ConfigEntry<float> Wear = c.Bind("Look", "Glass wear", 1f,
@@ -127,7 +128,7 @@ internal sealed class Settings(ConfigFile c)
         const string look = "Look", screen = "Screen", hold = "Hold", pages = "Pages", sound = "Sound", weather = "Weather", mouse = "Mouse";
         return
         [
-            Choice(look, "Device", Device, d => d switch { PdaUnit.RuggedTablet => "Rugged tablet", PdaUnit.HandheldConsole => "Handheld console", _ => "Field PDA" }), Choice(look, "Theme", Interface), PdaOption.Choice(look, "Colours", () => Theme.Value, v => Theme.Value = v, Themes.Name), Choice(look, "Accent", Accent), Choice(look, "Background", Tone), Choice(look, "Case paint", Case), Switch(look, "Screen lines", Lines),
+            Choice(look, "Device", Device, d => d switch { PdaUnit.RuggedTablet => "Rugged tablet", PdaUnit.HandheldConsole => "Handheld console", _ => "Field PDA" }), Choice(look, "Theme", Interface), PdaOption.Choice(look, "Colours", () => Theme.Value, v => Theme.Value = v, Themes.Name), Choice(look, "Accent", Accent), Choice(look, "Background", Tone), Switch(look, "Map in theme colours", MapColours), Choice(look, "Case paint", Case), Switch(look, "Screen lines", Lines),
             Number(screen, "Brightness", Brightness, ScreenLight.Least, ScreenLight.Most, 0.1f), Number(screen, "Reflections", Reflections, 0f, 2f, 0.1f), Number(screen, "Glass wear", Wear, 0f, 2f, 0.1f),
             Choice(screen, "Open on", OpenOn, p => p == PdaStart.LastPage ? "Last page" : p.ToString()), Switch(screen, "24 hour clock", LongClock), Switch(screen, "Key hints", Hints),
             Number(hold, "Height", High, 0f, 1f, 0.05f), Number(hold, "Closeness", Distance, 0f, 1f, 0.05f), Number(hold, "Motion", Motion, 0f, 2f, 0.1f), Switch(hold, "Idle movement", Idle),
@@ -146,7 +147,7 @@ internal sealed class Settings(ConfigFile c)
     {
         foreach (ConfigEntryBase e in new ConfigEntryBase[]
         {
-            Device, Accent, Tone, Interface, ZoneColours, TerminalColours, HandheldColours, FieldColours, Case, Lines, Wear, Brightness, Reflections, OpenOn, LongClock, Hints, Volume, KeySounds, DiarySound, Wheel, WheelStep, InvertDistance, Distance, High, Motion, Idle, Weather, WipeAlone, TabCloses, InvertScroll, MapButtons,
+            Device, Accent, Tone, Interface, ZoneColours, TerminalColours, HandheldColours, FieldColours, MapColours, Case, Lines, Wear, Brightness, Reflections, OpenOn, LongClock, Hints, Volume, KeySounds, DiarySound, Wheel, WheelStep, InvertDistance, Distance, High, Motion, Idle, Weather, WipeAlone, TabCloses, InvertScroll, MapButtons,
             TasksHere, TasksAny, TasksOther, DiaryObjectives, DiaryAchievements,
         }) e.BoxedValue = e.DefaultValue;
     }

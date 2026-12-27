@@ -518,6 +518,9 @@ internal sealed class PdaScreen
 
     private PageColours _colours;
 
+    /// <summary>Those the page has now. After a change of theme they stay the old ones until it is dark.</summary>
+    public PageColours Colours => _colours;
+
     /// <summary>Takes over what was changed in the settings, wherever that was. Returns true when the page looks different.</summary>
     /// <param name="lit">The screen is on, so another interface comes with a restart. Else it is there at once.</param>
     /// <param name="built">The page was made anew.</param>
@@ -772,6 +775,8 @@ internal sealed class PdaScreen
         }
         // Most labels are white on a nearly white map: a thick dark edge keeps them readable at arm's length.
         // Labels that are not active yet have no material and would throw, so they wait for a later pass.
+        // In the colours of the theme they get the edge of that, see MapPaint.
+        if (DynamicMapsBridge.IsPainted) return;
         foreach (TMP_Text text in Host.GetComponentsInChildren<TMP_Text>(false))
         {
             if (_outlined.Contains(text.Pointer) || text.fontSharedMaterial == null) continue;
