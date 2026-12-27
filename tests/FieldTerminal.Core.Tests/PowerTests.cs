@@ -5,6 +5,7 @@ internal static class PowerTests
     private const float Dt = 0.01f;
 
     private static void True(bool value, string what) { if (!value) throw new Exception($"not true: {what}"); }
+    private static void Same<T>(T expected, T actual) { if (!EqualityComparer<T>.Default.Equals(expected, actual)) throw new Exception($"expected {expected}, got {actual}"); }
 
     /// <summary>Runs until the button is down. Returns the seconds it took, or -1.</summary>
     private static float UntilDown(ButtonPress p, float most = 3f, bool keep = false)
@@ -248,8 +249,79 @@ internal static class PowerTests
             {
                 var m = new InspectMotion(); m.Start(); for (float t = 0f; t < at; t += 0.004f) m.Update(0.004f); float yaw = m.Now.Yaw, taken = 0f; m.End(); True(!m.FreesRight && !m.IsRunning, "over");
                 while (m.IsOn) { m.Update(0.004f); True(MathF.Abs(m.Now.Yaw - yaw) < 4f, $"jumps from {yaw} to {m.Now.Yaw}"); yaw = m.Now.Yaw; taken += 0.004f; }
-                True(taken < 0.7f, $"took {taken}");
+                True(taken < 0.72f, $"took {taken}");
             }
+        });
+        test("idle hands move a little, smoothly, and rest while the player works", () =>
+        {
+            var m = new IdleMotion(7); Pose last = default, speed = default; float most = 0f, loose = 0f; int still = 0;
+            for (int i = 0; i < 60 * 60; i++)
+            {
+                m.Update(1f / 60f, false); Pose v = Pose.Add(default, Pose.Add(m.Now, last, -1f), 60f);
+                True(MathF.Abs(m.Now.X) < 0.01f && MathF.Abs(m.Now.Y) < 0.012f && MathF.Abs(m.Now.Z) < 0.01f && MathF.Abs(m.Now.Yaw) < 4f && MathF.Abs(m.Now.Roll) < 4f && MathF.Abs(m.Now.Pitch) < 3f, $"far: {m.Now}");
+                True(MathF.Abs(v.Yaw - speed.Yaw) < 1.5f && MathF.Abs(v.X - speed.X) < 0.004f, $"jumps at {i}"); True(m.LeftLoose <= 0f || m.RightLoose <= 0f, "both hands let go");
+                most = MathF.Max(most, MathF.Abs(m.Now.Yaw)); loose = MathF.Max(loose, MathF.Max(m.LeftLoose, m.RightLoose)); if (v == default) still++; (last, speed) = (m.Now, v);
+            }
+            True(most > 0.8f && loose > 0.9f && still > 600, $"{most} {loose} {still}");
+            for (int i = 0; i < 120; i++) m.Update(1f / 60f, true); True(MathF.Abs(m.Now.Yaw) < 0.01f && MathF.Abs(m.Now.X) < 0.0001f, "rests"); m.Reset(); Same(default, m.Now);
+        });
+        test("wiping starts and ends in the hold and goes over the whole glass", () =>
+        {
+            var m = new WipeMotion(); Pose start = m.Now, last = start, speed = default; float? wiped = null, first = null; m.Start(); True(m.IsOn && m.Wiped == null, "starts dry");
+            for (int i = 0; m.IsOn; i++)
+            {
+                m.Update(0.004f); if (!m.IsOn) break; Pose v = Pose.Add(default, Pose.Add(m.Now, last, -1f), 250f);
+                True(i == 0 || MathF.Abs(v.X - speed.X) < 0.08f && MathF.Abs(v.Y - speed.Y) < 0.08f && MathF.Abs(v.Z - speed.Z) < 0.08f, $"jumps at {i * 0.004f}");
+                if (m.Wiped is { } w) { True(wiped == null || w >= wiped, "goes back"); first ??= w; wiped = w; } (last, speed) = (m.Now, v); True(i < 2000, "ends");
+            }
+            True(first < -0.08f && wiped > 0.079f, $"{first} to {wiped}"); True(MathF.Abs(last.X - start.X) + MathF.Abs(last.Y - start.Y) + MathF.Abs(last.Z - start.Z) < 0.002f && last.HandAngle < 0.01f, "back in the hold"); Same(start, m.Now); True(m.Wiped == null, "over");
+        });
+        test("it is wiped when it is wet and the hands are free, and not again at once", () =>
+        {
+            True(WipeMotion.IsDue(0.6f, 2f, 60f), "wet"); True(!WipeMotion.IsDue(0.3f, 9f, 60f), "a few drops"); True(!WipeMotion.IsDue(0.6f, 1f, 60f), "in use"); True(WipeMotion.IsDue(0.9f, 1f, 60f), "very wet"); True(!WipeMotion.IsDue(1f, 9f, 10f), "just wiped");
+        });
+        test("rain wets the glass, runs down, can be wiped, and dries", () =>
+        {
+            var g = new WetGlass(90, 0.084f, 0.0554f, 3); True(g.IsDry, "dry"); g.Update(new Weather(0f, false, 0f, -1f), 1f); True(g.IsDry, "stays dry"); bool ran = false;
+            for (int i = 0; i < 1200; i++)
+            {
+                var was = (Bead[])g.Beads.Clone(); g.Update(new Weather(1f, false, 0f, -0.95f), 1f / 30f);
+                for (int k = 0; k < was.Length; k++) { Bead b = g.Beads[k]; if (b.Speed > 0f && was[k].Speed > 0f && was[k].Turn == b.Turn) { ran = true; True(b.Y <= was[k].Y + 0.004f, "runs up"); } True(!b.IsThere || MathF.Abs(b.X) < 0.084f && MathF.Abs(b.Y) < 0.0554f && b.R < 0.0037f, "off the glass"); }
+            }
+            True(ran && g.Cover > 0.5f, $"{ran} {g.Cover}"); float wet = g.Cover; g.Wipe(0f); True(g.Beads.Where(b => b.X < 0f).All(b => b.R < 0.0009f) && g.Beads.Any(b => b.X > 0f && b.R > 0.001f), "half of it"); g.Wipe(1f);
+            g.Update(new Weather(0f, false, 0f, -1f), 1f / 30f); True(g.Cover < 0.05f, $"{g.Cover} from {wet}"); for (int i = 0; i < 30 * 120 && !g.IsDry; i++) g.Update(new Weather(0f, false, 0f, -1f), 1f / 30f); True(g.IsDry && g.Beads.All(b => !b.IsThere), "dries");
+        });
+        test("flakes lie, melt and become drops", () =>
+        {
+            var g = new WetGlass(90, 0.084f, 0.0554f, 5); for (int i = 0; i < 60; i++) g.Update(new Weather(1f, true, 0f, -1f), 1f / 30f); True(g.Beads.Count(b => b.Ice == 1f) > 3, "flakes");
+            for (int i = 0; i < 300; i++) g.Update(new Weather(0f, true, 0f, -1f), 1f / 30f); True(g.Beads.All(b => b.Ice == 0f) && g.Beads.Any(b => b.IsThere), "water"); g.Clear(); True(g.IsDry && g.Cover == 0f, "cleared");
+        });
+        test("a slow frame does not rain more than a second's worth at once", () => { var g = new WetGlass(90, 0.084f, 0.0554f, 3); g.Update(new Weather(1f, false, 0f, -1f), 20f); True(g.Beads.Count(b => b.IsThere) < 5, "too many"); });
+        test("water runs where it is tilted, and a jolt sets water and snow going", () =>
+        {
+            float Drift(float x, float y) { var g = new WetGlass(90, 0.084f, 0.0554f, 3); float sum = 0f; for (int i = 0; i < 1500; i++) { var was = (Bead[])g.Beads.Clone(); g.Update(new Weather(1f, false, x, y), 1f / 30f); for (int k = 0; k < was.Length; k++) if (was[k].Speed > 0f && g.Beads[k].Turn == was[k].Turn) sum += g.Beads[k].X - was[k].X; } return sum; }
+            True(Drift(0.9f, -0.2f) > 0.02f && Drift(-0.9f, -0.2f) < -0.02f, "sideways"); True(Drift(0f, 0f) == 0f, "flat");
+            var s = new WetGlass(90, 0.084f, 0.0554f, 5); for (int i = 0; i < 150; i++) s.Update(new Weather(1f, true, 0f, -1f), 1f / 30f); int flakes = s.Beads.Count(b => b.Ice > 0f); True(s.Beads.All(b => b.Speed == 0f), "lie still");
+            for (int i = 0; i < 45; i++) s.Update(new Weather(0f, true, 0f, -1.6f), 1f / 30f); True(s.Beads.Count(b => b.Ice > 0f) < flakes, "slide off");
+            var h = new Shake(); System.Numerics.Vector3 pull = default; for (int i = 0; i < 120; i++) pull = h.Update(new(i * 0.05f, 0f, 0f), 1f / 60f); True(MathF.Abs(pull.X) < 0.02f && pull.Y == -1f, $"even walk: {pull}");
+            float most = 0f; for (int i = 0; i < 30; i++) most = MathF.Max(most, h.Update(new(5.95f, 0f, 0f), 1f / 60f).X); True(most is > 0.5f and < 1.5f, $"sudden stop: {most}"); Same(-System.Numerics.Vector3.UnitY, h.Update(new(500f, 0f, 0f), 1f / 60f));
+        });
+        test("the case gets wet and dries", () =>
+        {
+            var c = new WetCase(60, 3); for (int i = 0; i < 1800; i++) c.Update(new Weather(1f, false, 0f, -1f), 1f / 30f); True(c.Wet > 0.9f && c.Spots.Count(s => s.Size > 0f) > 30, $"{c.Wet}");
+            for (int i = 0; i < 30 * 150 && !c.IsDry; i++) c.Update(new Weather(0f, false, 0f, -1f), 1f / 30f); True(c.IsDry && c.Wet == 0f && c.Spots.All(s => s.Size == 0f), "dries");
+        });
+        test("every theme and every pair of colours has 14 different colours and text that can be read", () =>
+        {
+            float Light(int c) { float P(int s) { float v = (c >> s & 255) / 255f; return v <= 0.04045f ? v / 12.92f : MathF.Pow((v + 0.055f) / 1.055f, 2.4f); } return 0.2126f * P(16) + 0.7152f * P(8) + 0.0722f * P(0); }
+            float Contrast(int a, int b) { float x = Light(a) + 0.05f, y = Light(b) + 0.05f; return MathF.Max(x, y) / MathF.Min(x, y); }
+            foreach (var theme in Enum.GetValues<PdaTheme>()) foreach (var accent in Enum.GetValues<PdaAccent>()) foreach (var tone in Enum.GetValues<PdaTone>())
+            {
+                var p = Themes.Page(theme, accent, tone); string at = $"{theme} {accent} {tone}"; Same(14, p.All.Distinct().Count());
+                foreach (int ground in (int[])[p.Ink, p.Panel, p.Raised, p.Picked]) True(Contrast(p.Text, ground) > 4.5f, $"{at}: text {Contrast(p.Text, ground)} on {ground:X}");
+                True(Contrast(p.Soft, p.Panel) > 4f, $"{at}: soft {Contrast(p.Soft, p.Panel)}"); True(Contrast(p.Accent, p.Ink) > 3f, $"{at}: accent {Contrast(p.Accent, p.Ink)}"); True(Contrast(p.Ash, p.Ink) > 3f, $"{at}: ash {Contrast(p.Ash, p.Ink)}");
+            }
+            True(Enum.GetValues<PdaCase>().Select(Themes.Paint).Distinct().Count() == Enum.GetValues<PdaCase>().Length && Enum.GetValues<PdaTheme>().Select(Themes.Name).Distinct().Count() == 9, "names and paints differ");
         });
         test("a clicked task is picked, a wrong one is not", () =>
         {

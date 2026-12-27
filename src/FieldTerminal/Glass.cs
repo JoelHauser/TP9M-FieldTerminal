@@ -65,6 +65,34 @@ internal sealed class Glass
         SetStrength(Plugin.Settings.Reflections.Value, Plugin.Settings.Wear.Value);
     }
 
+    /// <summary>For drops and flakes on the PDA: the same shader, very smooth.</summary>
+    /// <param name="colour">What light falls on.</param>
+    /// <param name="glows">What shows without light.</param>
+    /// <param name="shine">How strongly it mirrors lights.</param>
+    public static Material Water(Texture colour, Texture glows, float shine, Color tint)
+    {
+        Shader? shader = Shader.Find(ShaderName);
+        if (shader == null || !shader.isSupported) return new Material(Shader.Find("Unlit/Texture") ?? Shader.Find("UI/Default")) { mainTexture = glows == Texture2D.blackTexture ? colour : glows };
+        // After the glass, see above.
+        var material = new Material(shader) { name = "FieldTerminal water", renderQueue = 2011 };
+        material.SetTexture("_MainTex", colour);
+        material.SetTexture("_SpecMap", Texture2D.whiteTexture);
+        material.SetTexture("_EmissionMap", glows);
+        material.SetColor("_Color", tint);
+        material.SetColor("_SpecColor", new Color(shine, shine, shine, 1f));
+        material.SetVector("_DefVals", new Vector4(1f, 0f, 0f, 0f));
+        material.SetVector("_SpecVals", new Vector4(2f, 0f, 0f, 0f));
+        material.SetFloat("_Glossness", 1f);
+        material.SetFloat("_Specularness", 1f);
+        material.SetColor("_EmissiveColor", Color.white);
+        material.SetFloat("_EmissionVisibility", 1f);
+        material.SetFloat("_EmissionPower", 1f);
+        material.SetColor("_ReflectColor", Color.black);
+        material.SetFloat("_BumpTiling", 1f);
+        material.SetVector("_Temperature", new Vector4(0.1f, 0.2f, 0.28f, 0f));
+        return material;
+    }
+
     /// <summary>A few times a second is enough: the sky only follows whether the player is inside.</summary>
     public void Update(Camera camera, float dt)
     {

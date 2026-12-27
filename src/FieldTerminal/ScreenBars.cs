@@ -67,10 +67,11 @@ internal sealed class ContextBar
             default:
                 OptionCursor cursor = screen.Options.Cursor;
                 _segments.Show("settings", cursor.Sections.Select(s => new SegmentBar.Item(s, null, s == cursor.Section, () => cursor.Open(s))).ToArray());
-                side = "Saved automatically";
                 break;
         }
         PdaScreen.Set(_title, title);
+        // The game's letters are wider than those of the preview, so what does not fit beside the buttons is left out.
+        if (side.Length > 0 && _segments.End > 0f && _segments.End + 8f + _side.GetPreferredValues(side).x > _x + _width) side = "";
         PdaScreen.Set(_side, side);
         _title.color = _over && task != null ? Palette.Bright : Palette.Text;
         _back.enabled = _face.enabled = _initial.enabled = task != null;

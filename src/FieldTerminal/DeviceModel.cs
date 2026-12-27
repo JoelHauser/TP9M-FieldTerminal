@@ -32,16 +32,32 @@ internal sealed class DeviceModel
     }
 
     private PdaCase? _paint;
+    private float _wet;
+    private Color _colour = Color.white;
+
+    /// <summary>The picture of the case.</summary>
+    public Texture? Colour => _color;
+    /// <summary>Places on its front, around the screen, where a drop can lie.</summary>
+    public List<CaseSpot> Spots { get; } = [];
+
+    /// <summary>Wet plastic is a little darker and shines more.</summary>
+    public void Wet(float wet)
+    {
+        _wet = wet;
+        if (_material == null) return;
+        float dark = 1f - 0.16f * wet;
+        _material.SetColor("_Color", new Color(_colour.r * dark, _colour.g * dark, _colour.b * dark, 1f));
+        _material.SetFloat("_Glossness", 1f + 0.8f * wet);
+    }
 
     /// <summary>The colour of the case. Wear, labels and shine stay.</summary>
     public void Paint(PdaCase paint)
     {
         if (_material == null || _paint == paint) return;
         _paint = paint;
-        _material.SetColor("_Color", paint switch
-        {
-            PdaCase.Olive => new Color(0.80f, 0.86f, 0.58f), PdaCase.Tan => new Color(1.20f, 1.00f, 0.72f), PdaCase.Black => new Color(0.45f, 0.45f, 0.46f), _ => Color.white,
-        });
+        (float red, float green, float blue) = Themes.Paint(paint);
+        _colour = new Color(red, green, blue);
+        Wet(_wet);
     }
 
     /// <summary>Returns null when there is no model to show.</summary>
@@ -110,11 +126,11 @@ internal sealed class DeviceModel
         {
             string part = Encoding.UTF8.GetString(reader.ReadBytes(reader.ReadInt32()));
             var pivot = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-            _parts.Add(new Part(part, pivot, ReadMesh(reader, part)));
+            _parts.Add(new Part(part, pivot, ReadMesh(reader, part, pivot)));
         }
     }
 
-    private static Mesh ReadMesh(BinaryReader reader, string name)
+    private Mesh ReadMesh(BinaryReader reader, string name, Vector3 pivot)
     {
         int points = reader.ReadInt32(), corners = reader.ReadInt32();
         var positions = new Vector3[points];
@@ -128,6 +144,7 @@ internal sealed class DeviceModel
         }
         var triangles = new int[corners];
         for (int i = 0; i < corners; i++) triangles[i] = reader.ReadUInt16();
+        if (name == "Body") FindSpots(positions, normals, places, triangles, pivot);
 
         var mesh = new Mesh { name = "FieldTerminal " + name, hideFlags = HideFlags.DontUnloadUnusedAsset };
         mesh.vertices = new Il2CppStructArray<Vector3>(positions);
@@ -137,6 +154,31 @@ internal sealed class DeviceModel
         mesh.RecalculateBounds();
         mesh.RecalculateTangents();
         return mesh;
+    }
+
+    /// <summary>Spread over the front by its area. Not where the screen or the buttons are.</summary>
+    private void FindSpots(Vector3[] at, Vector3[] normals, Vector2[] places, int[] corners, Vector3 pivot)
+    {
+        var random = new System.Random(7);
+        var front = new List<(int First, float Until)>();
+        float area = 0f;
+        for (int i = 0; i < corners.Length; i += 3)
+        {
+            Vector3 a = at[corners[i]], b = at[corners[i + 1]], c = at[corners[i + 2]];
+            if ((normals[corners[i]] + normals[corners[i + 1]] + normals[corners[i + 2]]).z > -2.1f) continue;
+            front.Add((i, area += Vector3.Cross(b - a, c - a).magnitude));
+        }
+        for (int tries = 0; tries < 2000 && Spots.Count < 70 && front.Count > 0; tries++)
+        {
+            float pick = (float)random.NextDouble() * area, u = (float)random.NextDouble(), v = (float)random.NextDouble() * (1f - u), w = 1f - u - v;
+            int low = 0, high = front.Count - 1;
+            while (low < high) { int middle = (low + high) / 2; if (front[middle].Until < pick) low = middle + 1; else high = middle; }
+            int i = front[low].First, a = corners[i], b = corners[i + 1], c = corners[i + 2];
+            Vector3 spot = at[a] * u + at[b] * v + at[c] * w + pivot;
+            bool screen = PdaScreen.Covers(spot.x, spot.y, 0.002f), pad = spot.x > 0.082f && Mathf.Abs(spot.y - 0.01f) < 0.022f, power = Mathf.Abs(spot.x + 0.104f) < 0.009f && Mathf.Abs(spot.y - 0.008f) < 0.012f;
+            if (screen || pad || power || Spots.Any(s => (s.At - spot).sqrMagnitude < 0.0000090f)) continue;
+            Spots.Add(new CaseSpot(spot, (normals[a] * u + normals[b] * v + normals[c] * w).normalized, places[a] * u + places[b] * v + places[c] * w));
+        }
     }
 
     /// <summary>Reads one of the pictures stored inside the plugin.</summary>

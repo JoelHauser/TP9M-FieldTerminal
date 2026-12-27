@@ -125,8 +125,8 @@ internal sealed class PdaScreen
         float width = PixelsWide / UiScale, height = PixelsHigh / UiScale;
         _canvas = canvasRect;
         _font = FindFont();
-        (_accent, _tone) = (Plugin.Settings.Accent.Value, Plugin.Settings.Tone.Value);
-        Palette.Use(_accent, _tone, MeasureColours(camera, canvasRect));
+        _colours = Plugin.Settings.Colours;
+        Palette.Use(_colours, MeasureColours(camera, canvasRect));
 
         _notice = Text(canvasRect, Side, WindowTop + ViewHeight / 2f - 10f, ViewWidth, 20f, 14f, Palette.Ash, TextAlignmentOptions.Center);
 
@@ -276,6 +276,16 @@ internal sealed class PdaScreen
         PlaceGlass(right);
     }
 
+    /// <summary>The page itself, for the drops on the glass.</summary>
+    public Texture PageTexture => _picture;
+
+    /// <summary>The middle of the glass on the PDA.</summary>
+    public Vector3 Middle => _inFront;
+
+    /// <summary>A place on the PDA, from its middle in metres, that lies on the glass.</summary>
+    /// <param name="edge">Counts as much around it too.</param>
+    public static bool Covers(float right, float up, float edge) => Mathf.Abs(right - Right) < Width / 2f + edge && Mathf.Abs(up - Up) < Height / 2f + edge;
+
     /// <summary>The PDA is put away: the screen is kept for the next time, and costs nothing until then.</summary>
     public void Rest()
     {
@@ -345,8 +355,7 @@ internal sealed class PdaScreen
         }
     }
 
-    private PdaAccent _accent;
-    private PdaTone _tone;
+    private PageColours _colours;
 
     /// <summary>Takes over what was changed in the settings, wherever that was. Returns true when the page looks different.</summary>
     public bool Follow(Settings settings)
@@ -355,10 +364,10 @@ internal sealed class PdaScreen
         if (_mirrors != settings.Reflections.Value > 0f) { MakeGlass(); changed = true; }
         if (_rows != null && _rows.enabled != settings.Lines.Value) { _rows.enabled = settings.Lines.Value; changed = true; }
         Tasks.Filter(settings.TasksHere.Value, settings.TasksAny.Value, settings.TasksOther.Value);
-        if (_accent == settings.Accent.Value && _tone == settings.Tone.Value) return changed;
-        (_accent, _tone) = (settings.Accent.Value, settings.Tone.Value);
+        if (_colours == settings.Colours) return changed;
+        _colours = settings.Colours;
         Color[] before = Palette.All;
-        Palette.Use(_accent, _tone);
+        Palette.Use(_colours);
         _camera.backgroundColor = Palette.Ink; // behind the see-through parts of the map
         Recolour(_canvas, before, Palette.All);
         ColourTabs();

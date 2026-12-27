@@ -4,11 +4,8 @@ using System.Linq;
 
 namespace FieldTerminal.Core;
 
-public enum PdaAccent { Teal, Amber, Green, Ice, Red, Bone }
 /// <summary>What the mouse wheel moves.</summary>
 public enum PdaWheel { Distance, Page }
-public enum PdaTone { Charcoal, Olive, Slate, Black }
-public enum PdaCase { Grey, Olive, Tan, Black }
 public enum PdaStart { LastPage, Map, Tasks, Diary, Stats }
 
 /// <summary>One line of the settings page. It reads and changes a setting, and knows how to show it.</summary>

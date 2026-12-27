@@ -10,6 +10,8 @@ A worn, metal-cased PDA in the style of the Zone that you take out during a raid
 
 ![Looking the PDA over](docs/forge/clip-inspect.gif)
 
+![Wiping rain off the screen](docs/forge/clip-wipe.gif)
+
 ![Walking, jumping, stepping aside and turning](docs/forge/clip-walk.gif)
 
 ![The pages, drawn with example contents](docs/images/pages.png)
@@ -21,13 +23,14 @@ A worn, metal-cased PDA in the style of the Zone that you take out during a raid
 - **Mouse:** the pointer is on the PDA's screen as soon as it is up. It moves at your in-game mouse sensitivity. Point, click and drag the map while you keep walking. The right thumb follows your hand.
 - **Closer to your eyes:** the mouse wheel brings the PDA nearer or further away. It stays where you left it.
 - **Look it over:** press `L` and your character looks at it from both sides and rolls it over to see the back.
-- **It has weight:** the PDA and your arms move with your steps, trail when you turn, swing when you stop, and dip when you land.
+- **It has weight:** the PDA and your arms move with your steps, trail when you turn, swing when you stop, and dip when you land. Standing still, the hands shift now and then.
+- **Rain and snow:** drops land on the glass, join and run down, the way it is tilted and shaken. Flakes pile up and melt. Your character wipes the screen when it gets too wet.
 - **Real glass:** the sun, lamps, torches and muzzle flashes shine on the screen, and dust and finger marks show where light falls on them.
 - **Map:** the live map of [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps), centered on you, with zoom. Drag it to look around, or use the buttons in its corner.
 - **Tasks:** all active tasks, those for the current map first, with trader, description and progress. Buttons above the list show or hide tasks by map.
 - **Diary:** finished objectives, finished tasks and achievements of this raid.
 - **Stats:** your character with the gear you wear, carried value, the most valuable thing you found in this raid, kills, combat, health, looting and more.
-- **Make it yours:** a settings page on the PDA itself, for its colours, the paint of the case, glass, brightness, how you hold it, sound and mouse. Everything is saved.
+- **Make it yours:** a settings page on the PDA itself, with eight themes or your own colours, ten paints for the case, glass, brightness, how you hold it, weather, sound and mouse. Everything is saved.
 - **Two hands or one:** normally held with both hands. With a handgun you can hold it in one hand and still shoot and aim.
 - **Adjustable screen:** make it brighter or darker with two keys while it is out.
 - **Night vision:** the screen stays sharp with goggles on. The game's blur of close things is off while the PDA is out.
@@ -61,16 +64,18 @@ This is a client mod. It changes nothing on the server or in your profile.
 | Mouse wheel | Bring the PDA closer to your eyes or further away |
 | `Alt` + mouse wheel | Zoom the map, or scroll |
 | `L` | Look the PDA over, with both hands on it. Press it again, click or use the PDA to stop. |
+| `Tab` | Put it away, like `J`. You can switch this off. |
 | Hold right mouse button | Turn your view as usual |
+| Free look key | Look around while the PDA stays in front of your body |
 | `-` / `=` (`+`) | Screen darker / brighter, with one or two hands. Your choice is saved. |
 
-Changing pages, scrolling, zooming, the mouse and the distance need both hands on the PDA. The inventory stays closed until you put the PDA away.
+Changing pages, scrolling, zooming, the mouse and the distance need both hands on the PDA. The inventory stays closed until you put the PDA away. `Tab` means the key you use for the inventory.
 
-The **Hold** settings page sets how high and how close you hold the PDA, how much it moves with you, and what the wheel does. The scroll direction is on the **Mouse** page.
+The **Hold** settings page sets how high and how close you hold the PDA, how much it moves with you, and what the wheel does. The scroll direction and the `Tab` switch are on the **Mouse** page. A key for wiping the screen yourself can be set in the F12 menu.
 
 ## Settings
 
-Open the **Settings** page on the PDA. What you change there works at once and is saved in `BepInEx/config/com.maximozev.fieldterminal.cfg`, so it is still there after a restart and after an update. The keys can be changed in that file. The last page puts everything back except the keys.
+Open the **Settings** page on the PDA. What you change there works at once and is saved in `BepInEx/config/com.maximozev.fieldterminal.cfg`, so it is still there after a restart and after an update. The keys can be changed in that file or in the F12 menu. The last page puts everything back except the keys.
 
 ## If something does not work
 
@@ -97,7 +102,7 @@ The sources of the model, sounds and hand poses are here too:
 
 ## Tests
 
-The rules that need no game are tested automatically (131 tests, all pass for 0.18.0). 0.14.0 was played in a raid with both hands on the PDA and worked. The rest has to be seen in a raid, and is still open for 0.18.0:
+The rules that need no game are tested automatically (140 tests, all pass for 0.19.0). 0.14.0 was played in a raid with both hands on the PDA and worked. The rest has to be seen in a raid, and is still open for 0.19.0:
 
 - [ ] Taking out and putting away, with both hands and with a handgun: calm and without the hands going through the case, and the thumb is on the button when the screen changes
 - [ ] The right thumb on the pad and OK while changing pages, picking and opening tasks, scrolling and zooming
@@ -105,7 +110,10 @@ The rules that need no game are tested automatically (131 tests, all pass for 0.
 - [ ] The wheel: closer and further, remembered the next time, and with `Alt` on every page
 - [ ] `L`: looking it over, stopping halfway, reloading or putting it away meanwhile, and `L` examines the weapon again when the PDA is away
 - [ ] The height it is held at, and the motion when walking, sprinting, stopping, turning, jumping and crouching
-- [ ] The inventory key does nothing while the PDA is out, and works again when it is away
+- [ ] The inventory key puts the PDA away, or does nothing when that is switched off, and opens the inventory again when it is away
+- [ ] Free look with the PDA out
+- [ ] Rain and snow on the glass and the case, outside and under a roof, and wiping it off, by itself and with a key
+- [ ] The themes and the paints of the case
 - [ ] Frame rate with the PDA away, out, and on the map and stats pages; no stutter when it is taken out
 - [ ] Reflections: sun behind you, lamps, torch, indoors, night
 - [ ] Winter: no snow on the PDA when looking down

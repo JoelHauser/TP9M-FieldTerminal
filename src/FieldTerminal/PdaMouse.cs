@@ -32,20 +32,23 @@ internal static class PdaMouse
     {
         try
         {
-            if (axes == null || PdaController.Instance is not { UsesMouse: true }) return;
-            // The array is filled anew every frame. Walking (0, 1) and leaning (6) stay.
-            for (int i = (int)EAxis.TurnX; i <= (int)EAxis.LookY && i < axes.Length; i++) axes[i] = 0f;
+            if (axes == null || PdaController.Instance is not { KeepsView: true }) return;
+            // The array is filled anew every frame. Walking and leaning stay, and so does looking around with the game's free
+            // look key: only then the mouse arrives as LookX and LookY.
+            if (axes.Length <= (int)EAxis.LookY) return;
+            if (axes[(int)EAxis.LookX] != 0f || axes[(int)EAxis.LookY] != 0f) PdaController.Instance.LooksFreely();
+            axes[(int)EAxis.TurnX] = axes[(int)EAxis.TurnY] = 0f;
         }
         catch (Exception e) { Plugin.Logger.LogError($"Keeping the view still failed: {e}"); }
     }
 
-    /// <summary>The hands are busy with the PDA: the inventory stays closed until it is put away.</summary>
+    /// <summary>The hands are busy with the PDA: the inventory stays closed, and its key puts the PDA away.</summary>
     private static bool BeforeInventory(ECommand command, ref InputNode.ETranslateResult __result)
     {
         if (command != ECommand.ToggleInventory) return true;
         try
         {
-            if (PdaController.Instance is not { } pda || !pda.RefusesInventory()) return true;
+            if (PdaController.Instance is not { } pda || !pda.TakesInventoryKey()) return true;
             __result = InputNode.ETranslateResult.Block;
             return false;
         }

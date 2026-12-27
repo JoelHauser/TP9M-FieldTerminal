@@ -16,19 +16,24 @@ def right(lift, push, x, y):
     def at(k): return mix(mix(T[k + "Ok"], T[k + ("Left" if x < 0 else "Right")], abs(x)), T[k + ("Down" if y < 0 else "Up")], abs(y))
     return mix(mix(T["RestR"], at("Over"), lift), at("On"), push)
 SIDE = np.array([-.087, -.125, .328, 18, -12, 6])                                          # PdaPoses.OneHand
-arms = h.Arms(); K = {k: [] for k in "v n d r screen part_Power part_Pad part_Ok glow_LedRed glow_LedGreen".split()}
+arms = h.Arms(); K = {k: [] for k in "v n d r screen part_Power part_Pad part_Ok glow_LedRed glow_LedGreen beads".split()}
 for i in ids:
     f = rows[i]; p = np.array(f["pose"])
     if one: p = p + (SIDE - p) * (1 - f["belt"])
     lh, lp, ld = f["left"]; rl, rp, rd, rx, ry = f["right"]; belt = f["belt"]
     d = p[:3] + (0, 0, 0.0011 * rp * (1 + rd) + .0030 * lp); r = h.euler(p[3], p[4] + 0.55 * rp * (1 + rd) - 1.7 * lp, p[5])
-    i6 = f.get("ins", [0]*6); d = d + np.array(i6[:3]); r = h.euler(*i6[3:]) @ r                       # looking it over
-    hint = np.array([-.8, -1, -.1]) * (1 - belt) + np.array([-1, -.2, -.6]) * belt
-    over = f.get("over", 0); rolled = hint * (1 - over) + np.array([-.8, -1.5, -.9]) * over    # PdaPoses.RolledElbow
-    arms.reset(); arms.hold(1, d, r, f["grip"], left(lh, lp), f["weight"], rolled)
+    m, look = np.array(f["ins"]), np.array(f["look"]); belt, over = f["belt"], f["over"]
+    d = h.in_game(d + m[:3] + look[:3]); r = h.turn(look[3:]) @ h.euler(*m[3:]) @ r                    # what walking adds, and looking it over
+    mix3 = lambda a, b, t: np.array(a) * (1 - t) + np.array(b) * t                                    # PdaPoses: which way the elbows point
+    hint = mix3(mix3((-.7, -1, .3), (-.8, -2.4, -1.7), belt), (-1.05, -.8, .1), over); right_hint = (-.8, -1, -.3)
+    arms.reset(); arms.hold(1, d, r, f["grip"], left(lh, lp), f["weight"], hint)
     if f["hand"] > 0:                                                                                 # HandJoin.cs
-        way = f["hand"]; ease = lambda t: smooth(min(1, max(0, t))); off = 1 - ease((way - .40) / .60)
-        arms.hold(-1, d + r @ np.array([.105, -.030, .004]) * off, r, ease((way - .58) / .42), right(rl, rp, rx, ry), ease(way / .55), hint)
+        way = f["hand"]; ease = lambda t: smooth(min(1, max(0, t))); off = 1 - ease((way - .40) / .60); thumb = right(rl, rp, rx, ry); at, lies = h.wrist_from_device(-1), h.hand_in_device(-1)
+        if f.get("wipe"):                                                                             # WipeMotion.cs
+            x, y, z, flat, grip, along = f["wipe"]; q = h.q2m(h.slerp(h.m2q(lies), h.m2q(h.on_glass(along)), flat))
+            arms.touch(-1, d, r, (x, y, z), q, grip, mix(thumb, (np.array([.5809, .3853, -.047, .7155]), 0., 0.), flat), ease(way / .55), mix3(mix3(right_hint, (-1.38, -2.36, 0.07), flat), mix3((-1.38, -2.36, 0.07), (-2.11, -0.31, 1.04), flat), flat))
+        else: arms.touch(-1, d, r, at + np.array([.105, -.030, .004]) * off, lies, ease((way - .58) / .42) * f.get("rgrip", 1), thumb, ease(way / .55), right_hint)
+    K["beads"].append(np.array(f.get("beads", []), float).reshape(-1, 6))
     v, n = arms.skin()
     if one or f["hand"] <= 0: v[arms.v[:, 0] * 0 + (arms.w * np.array([("HumanR" in x) for x in arms.names])[arms.b]).sum(1) > .5] += (0, -5, 0)  # an empty right hand is out of view
     K["v"].append(v); K["n"].append(n); K["d"].append(d if f["seen"] else d + (0, -5, 0)); K["r"].append(r)
@@ -37,5 +42,5 @@ for i in ids:
     side = min(1, math.hypot(rx, ry)); lean = max(rd, rp * .35) * 4.5; R = h.euler(ry * lean, -rx * lean, 0)
     K["part_Power"].append(part(.0014 * ld)); K["part_Pad"].append(part(.0003 * rd * side, R)); K["part_Ok"].append(part((.0008 + (.0003 - .0008) * side) * rd, R))
     K["glow_LedRed"].append((3., .15, .08) if f["red"] else (.05, .008, .006)); K["glow_LedGreen"].append((.25, 2.2, .35) if f["green"] else (.008, .04, .01))
-np.savez(out, uv=arms.uv, t=arms.tris, m=arms.mat, **{k: np.array(v) for k, v in K.items()})
+np.savez(out, uv=arms.uv, t=arms.tris, m=arms.mat, **{k: np.array(v) if k != "beads" else np.array(v + [None], object)[:-1] for k, v in K.items()})
 print(len(ids), "frames")

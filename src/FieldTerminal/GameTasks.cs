@@ -55,8 +55,6 @@ internal sealed class GameTasks
         {
             _reported = true;
             Plugin.Logger.LogInfo($"Tasks: {tasks.Count} active in the game, {here.Count} to show on {player.Location}, slowest step {_slowest:F1} ms");
-            foreach (PdaTask t in here)
-                Plugin.Logger.LogInfo($"  {t.Name}: " + string.Join("; ", t.Objectives.Select(o => $"{o.Text} {o.Current}/{o.Target} {o.Done}")));
         }
         return here;
     }

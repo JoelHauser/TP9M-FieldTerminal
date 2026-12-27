@@ -20,6 +20,8 @@ internal sealed class Settings(ConfigFile c)
         {
             _saveAt = Time.unscaledTime + 0.5f;
             ConfigEntryBase set = e.ChangedSetting;
+            // A colour picked while a theme is on would otherwise change nothing.
+            if (Theme.Value != PdaTheme.Own && (set == Accent || set == Tone)) Theme.Value = PdaTheme.Own;
             ActionLog.Goes($"setting {set.Definition.Section} / {set.Definition.Key} changed", () => $"{set.BoxedValue}");
         };
     }
@@ -40,6 +42,9 @@ internal sealed class Settings(ConfigFile c)
         }
     }
 
+    /// <summary>The colours of the screen now.</summary>
+    public PageColours Colours => Themes.Page(Theme.Value, Accent.Value, Tone.Value);
+
     /// <summary>Changes when a key that the screen names is changed.</summary>
     public int KeyState => HashCode.Combine(HandsModifier.Value, Key.Value, Select.Value, Look.Value, HashCode.Combine(Up.Value, Down.Value, Left.Value, Right.Value, Wheel.Value, WheelModifier.Value));
 
@@ -49,8 +54,15 @@ internal sealed class Settings(ConfigFile c)
     public readonly ConfigEntry<float> Motion = c.Bind("Screen", "Motion", 0.7f,
         new ConfigDescription("How much the PDA and the arms move when you walk, run, turn, jump and crouch. 1 is normal, 0 is off.", new AcceptableValueRange<float>(0f, 2f)));
 
+    public readonly ConfigEntry<bool> Idle = c.Bind("Screen", "Idle movement", true, "Small shifts of the hands while you read. Motion sets how strong they are.");
+    public readonly ConfigEntry<bool> Weather = c.Bind("Weather", "Rain and snow", true, "Drops and snowflakes land on the PDA when you stand under the open sky.");
+    public readonly ConfigEntry<bool> WipeAlone = c.Bind("Weather", "Wipe by itself", true, "With both hands on the PDA, the right one wipes the glass when it gets hard to read and you are not using it.");
+
     // A letter, so it works on small keyboards without an F row and on any layout.
     public readonly ConfigEntry<KeyCode> Key = c.Bind("Keys", "PDA key", KeyCode.J, "Take the PDA out or put it away.");
+    public readonly ConfigEntry<bool> TabCloses = c.Bind("Keys", "Inventory key closes the PDA", true,
+        "The game's inventory key (Tab) puts the PDA away, like the PDA key. Off: that key does nothing while the PDA is out.");
+    public readonly ConfigEntry<KeyCode> Wipe = c.Bind("Keys", "Wipe the screen", KeyCode.None, "Wipes rain and snow off the glass. Without a key it happens by itself, see Wipe by itself.");
     public readonly ConfigEntry<KeyCode> HandsModifier = c.Bind("Keys", "Hands modifier", KeyCode.LeftControl,
         "Hold this and press the PDA key to switch between two hands and one hand with a handgun.");
     public readonly ConfigEntry<KeyCode> TabModifier = c.Bind("Keys", "Tab modifier", KeyCode.LeftAlt,
@@ -85,8 +97,9 @@ internal sealed class Settings(ConfigFile c)
         new ConfigDescription("Volume of the PDA and of handling it. 0 is off.", new AcceptableValueRange<float>(0f, 1f)));
     public readonly ConfigEntry<bool> KeySounds = c.Bind("Sound", "Key sounds", true, "The sounds of the PDA's buttons, wheel and refusals.");
     public readonly ConfigEntry<bool> DiarySound = c.Bind("Sound", "Diary sound", true, "A short signal when something new is in the diary, also while the PDA is put away.");
-    public readonly ConfigEntry<PdaAccent> Accent = c.Bind("Look", "Accent", PdaAccent.Teal, "The colour of what is chosen on the screen.");
-    public readonly ConfigEntry<PdaTone> Tone = c.Bind("Look", "Background", PdaTone.Charcoal, "The dark colours of the screen.");
+    public readonly ConfigEntry<PdaTheme> Theme = c.Bind("Look", "Theme", PdaTheme.Own, "All colours of the screen in one go. Own: the accent and the background below.");
+    public readonly ConfigEntry<PdaAccent> Accent = c.Bind("Look", "Accent", PdaAccent.Teal, "The colour of what is chosen on the screen. Changing it goes back to your own colours.");
+    public readonly ConfigEntry<PdaTone> Tone = c.Bind("Look", "Background", PdaTone.Charcoal, "The dark colours of the screen. Changing it goes back to your own colours.");
     public readonly ConfigEntry<PdaCase> Case = c.Bind("Look", "Case paint", PdaCase.Grey, "The paint of the PDA itself.");
     public readonly ConfigEntry<bool> Lines = c.Bind("Look", "Screen lines", true, "The faint rows of an older display.");
     public readonly ConfigEntry<float> Wear = c.Bind("Look", "Glass wear", 1f,
@@ -104,18 +117,19 @@ internal sealed class Settings(ConfigFile c)
         static PdaOption Switch(string section, string name, ConfigEntry<bool> e) => PdaOption.Switch(section, name, () => e.Value, on => e.Value = on);
         static PdaOption Number(string section, string name, ConfigEntry<float> e, float least, float most, float step) => PdaOption.Number(section, name, least, most, step, () => e.Value, v => e.Value = v);
         static PdaOption Choice<T>(string section, string name, ConfigEntry<T> e, Func<T, string>? text = null) where T : struct, Enum => PdaOption.Choice(section, name, () => e.Value, v => e.Value = v, text);
-        const string look = "Look", screen = "Screen", hold = "Hold", pages = "Pages", sound = "Sound", mouse = "Mouse";
+        const string look = "Look", screen = "Screen", hold = "Hold", pages = "Pages", sound = "Sound", weather = "Weather", mouse = "Mouse";
         return
         [
-            Choice(look, "Accent", Accent), Choice(look, "Background", Tone), Choice(look, "Case paint", Case), Switch(look, "Screen lines", Lines), Number(look, "Glass wear", Wear, 0f, 2f, 0.1f),
+            Choice(look, "Theme", Theme, Themes.Name), Choice(look, "Accent", Accent), Choice(look, "Background", Tone), Choice(look, "Case paint", Case), Switch(look, "Screen lines", Lines), Number(look, "Glass wear", Wear, 0f, 2f, 0.1f),
             Number(screen, "Brightness", Brightness, ScreenLight.Least, ScreenLight.Most, 0.1f), Number(screen, "Reflections", Reflections, 0f, 2f, 0.1f),
             Choice(screen, "Open on", OpenOn, p => p == PdaStart.LastPage ? "Last page" : p.ToString()), Switch(screen, "24 hour clock", LongClock), Switch(screen, "Key hints", Hints),
-            Number(hold, "Height", High, 0f, 1f, 0.05f), Number(hold, "Closeness", Distance, 0f, 1f, 0.05f), Number(hold, "Motion", Motion, 0f, 2f, 0.1f),
-            Choice(hold, "Wheel moves", Wheel, w => w == PdaWheel.Distance ? "The PDA" : "The page"), Number(hold, "Wheel step", WheelStep, 0.05f, 1f, 0.05f), Switch(hold, "Invert closeness", InvertDistance),
+            Number(hold, "Height", High, 0f, 1f, 0.05f), Number(hold, "Closeness", Distance, 0f, 1f, 0.05f), Number(hold, "Motion", Motion, 0f, 2f, 0.1f), Switch(hold, "Idle movement", Idle),
+            Choice(hold, "Wheel moves", Wheel, w => w == PdaWheel.Distance ? "The PDA" : "The page"), Number(hold, "Wheel step", WheelStep, 0.05f, 1f, 0.05f),
             Switch(pages, "Tasks: this map", TasksHere), Switch(pages, "Tasks: any map", TasksAny), Switch(pages, "Tasks: other maps", TasksOther),
             Switch(pages, "Diary: objectives", DiaryObjectives), Switch(pages, "Diary: achievements", DiaryAchievements),
             Number(sound, "Volume", Volume, 0f, 1f, 0.05f), Switch(sound, "Key sounds", KeySounds), Switch(sound, "Diary sound", DiarySound),
-            Switch(mouse, "Invert scroll", InvertScroll), Switch(mouse, "Map buttons", MapButtons),
+            Switch(weather, "Rain and snow", Weather), Switch(weather, "Wipe by itself", WipeAlone),
+            Switch(mouse, "Invert scroll", InvertScroll), Switch(mouse, "Invert closeness", InvertDistance), Switch(mouse, "Map buttons", MapButtons), Switch(mouse, "Tab closes the PDA", TabCloses),
             PdaOption.Button("Reset", "All settings on these pages", reset, press),
         ];
     }
@@ -125,7 +139,7 @@ internal sealed class Settings(ConfigFile c)
     {
         foreach (ConfigEntryBase e in new ConfigEntryBase[]
         {
-            Accent, Tone, Case, Lines, Wear, Brightness, Reflections, OpenOn, LongClock, Hints, Volume, KeySounds, DiarySound, Wheel, WheelStep, InvertDistance, Distance, High, Motion, InvertScroll, MapButtons,
+            Accent, Tone, Theme, Case, Lines, Wear, Brightness, Reflections, OpenOn, LongClock, Hints, Volume, KeySounds, DiarySound, Wheel, WheelStep, InvertDistance, Distance, High, Motion, Idle, Weather, WipeAlone, TabCloses, InvertScroll, MapButtons,
             TasksHere, TasksAny, TasksOther, DiaryObjectives, DiaryAchievements,
         }) e.BoxedValue = e.DefaultValue;
     }

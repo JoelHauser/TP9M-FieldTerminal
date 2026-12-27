@@ -93,6 +93,9 @@ internal sealed class SegmentBar(PdaScreen screen, Transform canvas, float x, fl
     private readonly List<Segment> _all = [];
     private string _state = "-";
 
+    /// <summary>Where the last button ends. 0 without any.</summary>
+    public float End { get; private set; }
+
     public void Show(string page, params Item[] items)
     {
         string state = page + string.Concat(items.Select(i => $"|{i.Text}{i.On}{i.Active}"));
@@ -124,6 +127,7 @@ internal sealed class SegmentBar(PdaScreen screen, Transform canvas, float x, fl
             Colour(s);
             at += wide + Gap;
         }
+        End = items.Length > 0 ? at - Gap : 0f;
     }
 
     private static void Colour(Segment s)

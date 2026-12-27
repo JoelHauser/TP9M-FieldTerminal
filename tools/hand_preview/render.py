@@ -74,8 +74,29 @@ for kind in ("OPTIX", "CUDA"):
         for x in pr.devices: x.use = x.type == kind
         sc.cycles.device = "GPU"; break
 sc.view_settings.view_transform = "Standard"; sc.render.resolution_x, sc.render.resolution_y = W, W * 5 // 8; cams = {}
+import hands; fov = hands.in_game_fov(float(os.environ.get("PDA_FOV", 65)))
 for v in views:
-    c = bpy.data.cameras.new(v); c.sensor_fit = "VERTICAL"; c.clip_start = .005; o = bpy.data.objects.new(v, c); sc.collection.objects.link(o); cams[v] = o; c.angle = math.radians(float(os.environ.get("PDA_FOV", 65)) if v == "eye" else 34)
+    c = bpy.data.cameras.new(v); c.sensor_fit = "VERTICAL"; c.clip_start = .005; o = bpy.data.objects.new(v, c); sc.collection.objects.link(o); cams[v] = o; c.angle = math.radians(fov if v == "eye" else 34)
+beads = data["beads"] if "beads" in data and any(len(b) for b in data["beads"]) else None; water = flakes = None
+if beads is not None and glass:                                 # DeviceWeather.cs: domes that show the page upside down, and flakes
+    wet = bpy.data.materials.new("water"); wet.use_nodes = True; T = wet.node_tree; new = T.nodes.new; link = T.links.new; b = next(x for x in T.nodes if x.type == "BSDF_PRINCIPLED"); out = next(x for x in T.nodes if x.type == "OUTPUT_MATERIAL")
+    b.inputs["Base Color"].default_value = (.01, .01, .01, 1); b.inputs["Roughness"].default_value = .08; em = new("ShaderNodeEmission"); em.name = "E"; it = new("ShaderNodeTexImage"); it.name = "I"; add = new("ShaderNodeAddShader")
+    link(it.outputs[0], em.inputs[0]); link(em.outputs[0], add.inputs[0]); link(b.outputs[0], add.inputs[1]); link(add.outputs[0], out.inputs[0]); snow = material("snow", color=(.62, .65, .70), rough=.9)
+    ring = np.array([(math.cos(k * math.pi / 5), math.sin(k * math.pi / 5)) for k in range(10)]); cap = [t for k in range(10) for t in ((0, 1 + (k + 1) % 10, 1 + k), (1 + k, 1 + (k + 1) % 10, 11 + (k + 1) % 10), (1 + k, 11 + (k + 1) % 10, 11 + k))]
+    def cover(name, some, mat, star):
+        P, U, N = [], [], []; size = np.array([s["w"], s["h"]])
+        for x0, y0, rad, ice, speed, turn in some:
+            c = np.array([s["x"] + x0, s["y"] + y0, s["z"] - .00012 - (.0002 if star else 0)]); uv0 = np.array([x0, y0]) / size + .5; tall = 1 + min(.7, speed * 14)
+            r1 = rad * (math.sqrt(ice) if star else .7 * (1 - ice) if ice > 0 else 1)
+            if speed < 0: c = c + (-.36 * rad, .40 * rad, -.42 * rad + .0002); r1 = .2 * rad
+            P.append(c - (0, 0, r1 * (.3 if star else .45))); U.append(uv0); N.append((0, 0, -1))
+            for q in range(2):
+                for k, (a, e) in enumerate(ring):
+                    if star: ro = math.sin((k + q * 10) * 12.99 + turn * 78.23) * 437.58 % 1; far = r1 * (.40 + .2 * ro if q == 0 else .62 + .42 * ro); P.append(c + (a * far, e * far, -r1 * (.18 + .2 * ro) if q == 0 else 0)); U.append((.5, .5)); g = .5 * ro if q == 0 else .7; N.append((a * g, e * g, -1))
+                    else:
+                        wide, rise, lean, shows = ((.62, .72, .55, -.35 * 2.6) if q == 0 else (1, 0, 1.15, -2.6)); P.append(c + (a * (1 - .45 * (tall - 1) * e if e > 0 else 1) * r1 * wide, e * (2 * tall - 1 if e > 0 else 1) * r1 * wide, -r1 * .45 * rise)); U.append(uv0 + np.array([a, e]) / size * r1 * shows); N.append((a * math.sin(lean), e * math.sin(lean), -math.cos(lean)))
+        if not P: return None
+        o = mesh(name, sw(np.array(P)), np.concatenate([np.array(cap) + 21 * i for i in range(len(some))]), np.array(U)); N = np.array(N); o.data.normals_split_custom_set_from_vertices(sw(N / np.linalg.norm(N, axis=1, keepdims=True)).tolist()); o.data.materials.append(mat); o.parent = root; return o
 screens = data["screen"] if "screen" in data else None; images = {}
 for f in range(len(FV)):
     arms.data.vertices.foreach_set("co", sw(FV[f]).astype(np.float32).ravel()); arms.data.update()
@@ -90,6 +111,10 @@ for f in range(len(FV)):
             T.nodes["I"].image = images[p]; T.links.new(T.nodes["I"].outputs[0], T.nodes["E"].inputs[0])
         else:
             for l in list(T.nodes["E"].inputs[0].links): T.links.remove(l)
+    if beads is not None and glass:
+        for o in (water, flakes):
+            if o: bpy.data.objects.remove(o, do_unlink=True)
+        water, flakes = cover("water", [b for b in beads[f] if b[3] < 1], wet, False), cover("flakes", [b for b in beads[f] if b[3] > 0] + [(b[0], b[1], b[2] * (.7 * (1 - b[3]) if b[3] > 0 else 1), 1, -1, b[5]) for b in beads[f] if b[3] < 1 and b[2] * (.7 * (1 - b[3]) if b[3] > 0 else 1) > .0005], snow, True); wet.node_tree.nodes["I"].image = images.get(str(screens[f]))
     for v in views:
         o = cams[v]; at = V(sw(FD[f]))
         if v == "eye": loc, to = V((0, 0, 0)), V((0, 1, 0))

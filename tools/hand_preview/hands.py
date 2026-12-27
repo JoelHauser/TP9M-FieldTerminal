@@ -30,9 +30,21 @@ def slerp(a, b, t):
 def axis(v, deg):
     v = np.asarray(v, float) / np.linalg.norm(v); s = math.sin(math.radians(deg)/2); return q2m([*(v*s), math.cos(math.radians(deg)/2)])
 def euler(pitch, yaw, roll): return axis((0, 1, 0), yaw) @ axis((1, 0, 0), pitch) @ axis((0, 0, 1), roll)   # Unity's order
+def turn(v):
+    """One turn around v, as many degrees as it is long."""
+    a = np.linalg.norm(v); return np.eye(3) if a < 1e-9 else axis(np.asarray(v, float) / a, a)
+def on_glass(along):
+    """PdaPoses.OnGlass"""
+    a = math.radians(53.3 + 1.9 * along); x = np.array([math.sin(a), -math.cos(a), 0]); y = np.array([0, 0, -1.])
+    return np.stack([x, y, np.cross(x, y)], 1) @ axis((1, 0, 0), 17.8 + 1.5 * along) @ axis((0, 0, 1), 8.3)
 def between(a, b):
     a, b = a / np.linalg.norm(a), b / np.linalg.norm(b); return q2m([*np.cross(a, b), 1 + a @ b])
 def sided(q, side): return np.array(q) if side > 0 else np.array([-q[0], -q[1], q[2], q[3]])
+# The game shrinks the arms, and what they hold, in depth: to 0.80 at a field of view of 65 degrees, and the mod's places are 0.93
+# of what they say. Everything here is drawn unshrunk instead, which looks the same through a camera with a narrower view.
+DEEP = float(os.environ.get("PDA_SQUASH", ".8"))
+def in_game(place): return np.asarray(place, float) * (2 + DEEP) / 3 / (1, 1, DEEP)
+def in_game_fov(fov): return math.degrees(2 * math.atan(DEEP * math.tan(math.radians(fov) / 2)))
 def fingers(side): return np.array([side * math.sin(FINGER_ANGLE), math.cos(FINGER_ANGLE), 0])
 def wrist_from_device(side): return np.array([-side*PALM_SIDE, -PALM_BELOW, DEPTH/2 + PALM_GAP]) - fingers(side) * WRIST_TO_PALM
 def hand_in_device(side):
@@ -60,27 +72,30 @@ class Arms:
     def B(self, s): return "Base Human" + s
     def hold(self, side, device, rot, grip, thumb, weight=1., hint=(-.8, -1, -.1)):
         """device, rot: in eye space. thumb: (root quaternion, curl 1, curl 2) written for the left hand."""
-        s = "L" if side > 0 else "R"; up, f1, f2, f3, palm = (self.B(s + x) for x in ("Upperarm", "Forearm1", "Forearm2", "Forearm3", "Palm"))
+        R = self.eye_rot @ rot
+        return self.place(side, self.eye + self.eye_rot @ np.asarray(device, float) + R @ wrist_from_device(side), R @ hand_in_device(side), grip, thumb, weight, hint)
+    def touch(self, side, device, rot, wrist, hand, grip, thumb, weight, hint):
+        """The hand beside or on the PDA: wrist and hand in the PDA's own space (ArmPoser.Touch)."""
+        R = self.eye_rot @ rot; return self.place(side, self.eye + self.eye_rot @ np.asarray(device, float) + R @ np.asarray(wrist, float), R @ hand, grip, thumb, weight, hint)
+    def place(self, side, wrist, hand, grip, thumb, weight, hint):
+        E = self.eye_rot; s = "L" if side > 0 else "R"; up, f1, f2, f3, palm = (self.B(s + x) for x in ("Upperarm", "Forearm1", "Forearm2", "Forearm3", "Palm"))
         game = {n: self.rot[n].copy() for n in self.bones if n.startswith("Base Human" + s)}
-        E, R = self.eye_rot, self.eye_rot @ rot
-        wrist = self.eye + E @ np.asarray(device, float) + R @ wrist_from_device(side); hand = R @ hand_in_device(side)
         h = E @ (np.array(hint, float) * (side, 1, 1))
-        S = self.world(up)[1]; a = np.linalg.norm(self.pos[f1]); b = np.linalg.norm(self.world(palm)[1] - self.world(f1)[1])
-        d = wrist - S; short = np.clip(np.linalg.norm(d) - .95 * (a + b), 0, .2) * weight; self.move(up, d / np.linalg.norm(d) * short)
-        for _ in range(6):
-            S, el, H = self.world(up)[1], self.world(f1)[1], self.world(palm)[1]; a, b = np.linalg.norm(el - S), np.linalg.norm(H - el); t = wrist - S
-            reach = np.clip(np.linalg.norm(t), abs(a - b) + .001, a + b - .001); d = t / np.linalg.norm(t); bend = h - d * (h @ d); bend /= np.linalg.norm(bend)
-            along = (a*a - b*b + reach*reach) / (2*reach); new = S + d * along + bend * math.sqrt(max(0, a*a - along*along))
-            self.set_rot(up, between(el - S, new - S) @ self.world(up)[0]); self.set_rot(f1, between(self.world(palm)[1] - self.world(f1)[1], S + d * reach - self.world(f1)[1]) @ self.world(f1)[0])
-        self.rot[f2] = self.rot[f3] = np.eye(3)
-        turn = m2q(self.world(f3)[0].T @ hand @ q2m(sided((-.718, -.013, -.038, .695), side)).T)
+        S = self.world(up)[1]; a = np.linalg.norm(self.pos[f1]); b = sum(np.linalg.norm(self.pos[x]) for x in (f2, f3, palm)); t = wrist - S
+        out = t / np.linalg.norm(t) * max(0, np.linalg.norm(t) - .95 * (a + b)); self.move(up, out * weight); self.pulled = np.linalg.norm(out); S = S + out; t = wrist - S
+        reach = max(np.linalg.norm(t), abs(a - b) + .001); d = t / np.linalg.norm(t); bend = h - d * (h @ d); bend /= np.linalg.norm(bend)
+        along = (a*a - b*b + reach*reach) / (2*reach); elbow = S + d * along + bend * math.sqrt(max(0, a*a - along*along))
+        # An elbow is a hinge: both parts of the arm share its axis, so the arm folds and never bends sideways.
+        u, f = (elbow - S) / a, (wrist - elbow) / np.linalg.norm(wrist - elbow); z = np.cross(f, u); z /= np.linalg.norm(z)
+        bone = lambda way: np.stack([-way, np.cross(z, -way), z], 1)
+        self.set_rot(up, bone(u)); self.set_rot(f1, bone(f))
+        turn = m2q(bone(f).T @ hand @ q2m(sided((-.718, -.013, -.038, .695), side)).T)
         if turn[3] < 0: turn = -turn
-        self.rot[f2] = self.rot[f3] = axis((1, 0, 0), math.degrees(math.atan2(turn[0], turn[3])))
-        gap = wrist - self.world(palm)[1]; self.move(up, gap * weight); self.set_rot(palm, hand)
+        self.rot[f2] = self.rot[f3] = axis((1, 0, 0), math.degrees(math.atan2(turn[0], turn[3]))); self.set_rot(palm, hand); gap = wrist - self.world(palm)[1]
         for f in range(4):
-            for j in range(3): self.rot[self.B(f"{s}Digit{f+2}{j+1}")] = axis((0, 0, 1), OPEN[j] + (CLOSED[f][j] - OPEN[j]) * grip)
+            for j in range(3): self.rot[self.B(f"{s}Digit{f+2}{j+1}")] = axis((0, 0, 1), (OPEN[j] + (CLOSED[f][j] - OPEN[j]) * max(0, grip)) * (1 + min(0, grip)))
         self.rot[self.B(s + "Digit11")] = q2m(sided(thumb[0], side))
-        for j in (0, 1): self.rot[self.B(f"{s}Digit1{j+2}")] = axis((0, 0, 1), thumb[1 + j] * grip)
+        for j in (0, 1): self.rot[self.B(f"{s}Digit1{j+2}")] = axis((0, 0, 1), thumb[1 + j] * max(0, grip))
         if weight < 1:
             for n, g in game.items(): self.rot[n] = q2m(slerp(m2q(g), m2q(self.rot[n]), weight))
         return float(np.linalg.norm(gap))

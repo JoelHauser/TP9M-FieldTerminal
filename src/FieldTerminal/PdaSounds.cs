@@ -52,9 +52,25 @@ internal sealed class PdaSounds
     public void Inspect() => Start(
         (0.05f, () => Item(Cloth, EInventorySoundType.pickup, 0.35f)),
         (1.60f, () => Item(Plastic, EInventorySoundType.pickup, 0.30f)),
-        (3.10f, () => Item(Cloth, EInventorySoundType.drop, 0.55f)),
-        (5.60f, () => Item(Cloth, EInventorySoundType.pickup, 0.45f)),
+        (2.95f, () => Item(Cloth, EInventorySoundType.drop, 0.55f)),
+        (5.40f, () => Item(Cloth, EInventorySoundType.pickup, 0.45f)),
         (InspectMotion.TakesHold + 0.50f, () => Item(Plastic, EInventorySoundType.pickup, 0.45f)));
+
+    /// <summary>The glove goes over the glass.</summary>
+    public void Wipe() => Start(
+        (0.05f, () => Item(Cloth, EInventorySoundType.pickup, 0.45f)),
+        (WipeMotion.Lands, () => Item(Cloth, EInventorySoundType.drop, 0.8f)),
+        (WipeMotion.Length - 0.35f, () => Item(Plastic, EInventorySoundType.pickup, 0.40f)));
+
+    /// <summary>Reads our own sounds, so that the first press does not have to.</summary>
+    public void Prepare()
+    {
+        foreach (string name in (string[])["pda_on", "pda_off", "pda_pad", "pda_scroll", "pda_denied", "pda_message"])
+        {
+            try { if (!_own.ContainsKey(name)) _own[name] = Load(name); }
+            catch (Exception e) { ReportOnce("error", $"A PDA sound failed: {e.Message}"); }
+        }
+    }
 
     public void Refused() => Own("pda_denied");
 

@@ -44,6 +44,7 @@ internal sealed class ArmPoser
         OnDown = new(new Quaternion(0.8673f, 0.4737f, 0.073f, 0.1341f).normalized, 33.7f, 45.0f),
         OnLeft = new(new Quaternion(0.8457f, 0.3685f, 0.078f, 0.3781f).normalized, 16.0f, 56.4f),
         OnRight = new(new Quaternion(0.7672f, 0.4633f, 0.0176f, 0.4433f).normalized, 36.9f, 53.1f);
+    private static readonly ThumbPose Flat = new(new Quaternion(0.5809f, 0.3853f, -0.047f, 0.7155f).normalized, 0f, 0f);
     private static readonly Quaternion WristRest = new Quaternion(-0.718f, -0.013f, -0.038f, 0.695f).normalized;
 
     private readonly float _side;
@@ -51,11 +52,12 @@ internal sealed class ArmPoser
     private readonly Transform[,] _fingers = new Transform[5, 3];
     private readonly Transform[] _all;
     private readonly Quaternion[] _game, _before;
+    private readonly float _upperLength, _foreLength;
     private Vector3 _shoulderRest, _shoulderSet;
 
-    // A calm copy of the game's arm, as seen from the head: see Steady.
+    // A calm copy of the game's shoulder, as seen from the head: see Steady.
     private Vector3 _head, _calmShoulder;
-    private Quaternion _heading, _calmUpper, _calmFore;
+    private Quaternion _heading;
     private float _calm, _calmBlend;
     private bool _calmKnown;
 
@@ -77,9 +79,22 @@ internal sealed class ArmPoser
 
         _all = [_upper, _fore1, _fore2, _fore3, _palm, .. _fingers.Cast<Transform>()];
         _game = new Quaternion[_all.Length];
-        _before = _all.Select(b => b.localRotation).ToArray();
-        _shoulderRest = _shoulderSet = _upper.localPosition;
+        _before = new Quaternion[_all.Length];
+        _upperLength = _fore1.localPosition.magnitude;
+        _foreLength = _fore2.localPosition.magnitude + _fore3.localPosition.magnitude + _palm.localPosition.magnitude;
+        Begin();
     }
+
+    /// <summary>The PDA is about to be taken out: from here on the arm is ours.</summary>
+    public void Begin()
+    {
+        for (int i = 0; i < _all.Length; i++) _before[i] = _all[i].localRotation;
+        _shoulderRest = _shoulderSet = _upper.localPosition;
+        _calmKnown = false;
+    }
+
+    /// <summary>The player's body, and with it the arm, is still there.</summary>
+    public bool IsAlive => _upper != null && _palm != null;
 
     /// <summary>Every bone by its name, in one pass.</summary>
     private static void Collect(Transform t, Dictionary<string, Transform> bones)
@@ -97,17 +112,14 @@ internal sealed class ArmPoser
     public float Scale { get { Vector3 s = _palm.lossyScale; return (s.x + s.y + s.z) / 3f; } }
 
     /// <summary>
-    /// To be called before Hold. Running, the game swings the shoulders and turns the upper arms. With the hands kept
-    /// on the PDA, all of that ends up in the elbows, so they flap around. Hold then starts from a calm copy of
-    /// the arm that only follows slowly.
+    /// To be called before Hold. Running, the game swings the shoulders. With the hands kept on the PDA, all of that
+    /// ends up in the elbows, so they flap around. Hold then starts from a calm copy that only follows slowly.
     /// </summary>
-    /// <param name="amount">0: the game's own arm, 1: the calm copy.</param>
+    /// <param name="amount">0: the game's own shoulder, 1: the calm copy.</param>
     /// <param name="rate">How quickly the copy follows, per second.</param>
-    public void Steady(Transform eye, float amount, float rate, float seconds)
+    public void Steady(Vector3 head, Quaternion heading, float amount, float rate, float seconds)
     {
-        _head = eye.position;
-        _heading = Quaternion.Euler(0f, eye.eulerAngles.y, 0f);
-        _calm = amount;
+        (_head, _heading, _calm) = (head, heading, amount);
         _calmBlend = 1f - Mathf.Exp(-rate * seconds);
     }
 
@@ -116,67 +128,73 @@ internal sealed class ArmPoser
 
     private void Calm(float weight)
     {
-        Quaternion toHead = Quaternion.Inverse(_heading);
-        Vector3 shoulder = toHead * (_upper.position - _head);
-        Quaternion upper = toHead * _upper.rotation, fore = _fore1.localRotation;
-        if (!_calmKnown) { _calmKnown = true; _calmShoulder = shoulder; _calmUpper = upper; _calmFore = fore; }
+        Vector3 shoulder = Quaternion.Inverse(_heading) * (_upper.position - _head);
+        if (!_calmKnown) { _calmKnown = true; _calmShoulder = shoulder; }
         _calmShoulder = Vector3.Lerp(_calmShoulder, shoulder, _calmBlend);
-        _calmUpper = Quaternion.Slerp(_calmUpper, upper, _calmBlend);
-        _calmFore = Quaternion.Slerp(_calmFore, fore, _calmBlend);
         Swung = _calm * Vector3.Distance(shoulder, _calmShoulder);
-        if (_calm <= 0f) return;
-
-        _upper.position = _head + _heading * Vector3.Lerp(shoulder, _calmShoulder, _calm * weight);
-        _upper.rotation = _heading * Quaternion.Slerp(upper, _calmUpper, _calm);
-        _fore1.localRotation = Quaternion.Slerp(fore, _calmFore, _calm);
+        if (_calm > 0f) _upper.position = _head + _heading * Vector3.Lerp(shoulder, _calmShoulder, _calm * weight);
     }
 
-    /// <summary>
-    /// Moves the hand so that a PDA held in it is at the given place. Returns how far the arm fell short, in metres.
-    /// elbowHint is written for the left arm, in the space of frame.
-    /// </summary>
-    public float Hold(Vector3 device, Quaternion rotation, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose pose)
+    /// <summary>Moves the hand so that a PDA held in it is at the given place. elbowHint is written for the left arm, in the space of frame.</summary>
+    public void Hold(Vector3 device, Quaternion rotation, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose pose)
     {
-        for (int i = 0; i < _all.Length; i++) _game[i] = _all[i].localRotation;
+        Transform body = _upper.parent;
+        // The game shrinks the arms in depth, by a fifth at a wide field of view. What the hand holds shrinks with
+        // it, so the way from the PDA to the wrist does too. One average size for it left the right hand 12 mm inside the case.
+        Vector3 toWrist = body.TransformVector(Quaternion.Inverse(body.rotation) * (rotation * WristFromDevice()));
+        Move(device + toWrist, rotation * HandInDevice(), grip, weight, frame, elbowHint, pose);
+    }
 
-        Vector3 toWrist = rotation * WristFromDevice();
-        Vector3 wrist = device + toWrist * Scale;
-        Quaternion hand = rotation * HandInDevice();
+    /// <summary>Puts the hand somewhere beside or on the PDA, which the other hand holds. All in the PDA's own space.</summary>
+    public void Touch(Transform device, Vector3 wrist, Quaternion hand, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose pose) =>
+        Move(device.TransformPoint(wrist), device.rotation * hand, grip, weight, frame, elbowHint, pose);
+
+    /// <summary>Where the wrist is on the PDA, and how the hand lies, in the PDA's own space.</summary>
+    public (Vector3 Wrist, Quaternion Hand) OnDevice => (WristFromDevice(), HandInDevice());
+
+    /// <param name="grip">0: open, 1: around the PDA, -1: flat, with straight fingers.</param>
+    private void Move(Vector3 wrist, Quaternion hand, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose pose)
+    {
+        if (weight < 1f) for (int i = 0; i < _all.Length; i++) _game[i] = _all[i].localRotation;
+        if (_upper.localPosition == _shoulderSet) _upper.localPosition = _shoulderRest;
+        else _shoulderRest = _upper.localPosition;
+        Calm(weight);
+
+        // Solved in the space of the shoulder, where nothing is shrunk, so once is exact.
+        Transform body = _upper.parent;
+        Quaternion toBody = Quaternion.Inverse(body.rotation);
         elbowHint.x *= _side;
+        Vector3 hint = toBody * (frame * elbowHint), shoulder = _upper.localPosition, target = body.InverseTransformPoint(wrist), way = target - shoulder;
+        // With empty hands, and when sprinting, the game pulls the shoulders back so far that the arm is too short.
+        // The shoulder is out of view, so it moves forward by what is missing.
+        float length = way.magnitude, missing = Mathf.Max(0f, length - (_upperLength + _foreLength) * 0.95f);
+        Vector3 direction = way / Mathf.Max(length, 0.001f);
+        Pulled = missing * weight;
+        shoulder += direction * missing;
+        _upper.localPosition += direction * Pulled;
+        _shoulderSet = _upper.localPosition;
 
-        StretchShoulder(wrist, weight);
+        float reach = Mathf.Max(length - missing, Mathf.Abs(_upperLength - _foreLength) + 0.001f);
+        float along = (_upperLength * _upperLength - _foreLength * _foreLength + reach * reach) / (2f * reach);
+        Vector3 elbow = shoulder + direction * along + Vector3.ProjectOnPlane(hint, direction).normalized * Mathf.Sqrt(Mathf.Max(0f, _upperLength * _upperLength - along * along));
+        // An elbow is a hinge: both parts of the arm share its axis, so the arm folds there and never bends sideways.
+        Vector3 up = (elbow - shoulder).normalized, fore = (target - elbow).normalized, axis = Vector3.Cross(fore, up).normalized;
+        Quaternion upper = Quaternion.LookRotation(axis, Vector3.Cross(axis, -up)), lower = Quaternion.LookRotation(axis, Vector3.Cross(axis, -fore));
+        // The turn of the wrist is shared between the two forearm bones, so the sleeve does not wring.
+        Quaternion inFore = Quaternion.Inverse(lower) * (toBody * hand), turn = inFore * Quaternion.Inverse(Sided(WristRest));
+        if (turn.w < 0f) turn = new Quaternion(-turn.x, -turn.y, -turn.z, -turn.w);
+        Quaternion half = Quaternion.AngleAxis(Mathf.Atan2(turn.x, turn.w) * Mathf.Rad2Deg, Vector3.right);
 
-        // Bone lengths change with direction when the scale is uneven, so close in on the target.
-        float missed = 1f;
-        for (int i = 0; i < 10 && missed > 0.0005f; i++)
-        {
-            Reach(wrist, frame * elbowHint);
-            missed = Vector3.Distance(_palm.position, wrist);
-        }
-        TwistForearm(hand);
-        // While sprinting the game pulls the shoulder so far back that the arm alone cannot reach. Moving the whole
-        // arm by what is left closes the gap exactly, and only the shoulder, which is out of view, shows it.
-        Vector3 gap = (wrist - _palm.position) * weight;
-        if (gap.sqrMagnitude > 1e-10f)
-        {
-            _upper.position += gap;
-            _shoulderSet = _upper.localPosition;
-        }
-        Pulled = gap.magnitude;
-        missed = weight >= 1f ? Vector3.Distance(_palm.position, wrist) : missed;
-        _palm.rotation = hand;
-
+        void Set(int bone, Quaternion to) => _all[bone].localRotation = weight < 1f ? Quaternion.Slerp(_game[bone], to, weight) : to;
+        Set(0, upper);
+        Set(1, Quaternion.Inverse(upper) * lower);
+        Set(2, half);
+        Set(3, half);
+        Set(4, Quaternion.Inverse(half * half) * inFore);
+        for (int j = 0; j < 3; j++) Set(5 + j, j == 0 ? Sided(pose.Root) : Quaternion.AngleAxis((j == 1 ? pose.Curl1 : pose.Curl2) * Mathf.Max(0f, grip), Vector3.forward));
+        float curled = 1f + Mathf.Min(0f, grip);
         for (int f = 1; f < 5; f++)
-            for (int j = 0; j < 3; j++)
-                _fingers[f, j].localRotation = Quaternion.AngleAxis(Mathf.Lerp(Open[j], Closed[f - 1, j], grip), Vector3.forward);
-        _fingers[0, 0].localRotation = Sided(pose.Root);
-        _fingers[0, 1].localRotation = Quaternion.AngleAxis(pose.Curl1 * grip, Vector3.forward);
-        _fingers[0, 2].localRotation = Quaternion.AngleAxis(pose.Curl2 * grip, Vector3.forward);
-
-        if (weight < 1f)
-            for (int i = 0; i < _all.Length; i++)
-                _all[i].localRotation = Quaternion.Slerp(_game[i], _all[i].localRotation, weight);
-        return missed;
+            for (int j = 0; j < 3; j++) Set(5 + f * 3 + j, Quaternion.AngleAxis(Mathf.Lerp(Open[j], Closed[f - 1, j], grip) * curled, Vector3.forward));
     }
 
     /// <summary>The PDA is a child of the left palm, so it cannot drift away from the hand, whatever the game scales later.</summary>
@@ -202,6 +220,9 @@ internal sealed class ArmPoser
             ThumbPose.Blend(ThumbPose.Blend(middle, thumb.X < 0f ? left : right, Mathf.Abs(thumb.X)), thumb.Y < 0f ? down : up, Mathf.Abs(thumb.Y));
     }
 
+    /// <summary>The right thumb on its way (0) to lying beside the fingers, when the hand is flat (1).</summary>
+    public static ThumbPose FlatThumb(ThumbPose from, float flat) => ThumbPose.Blend(from, Flat, flat);
+
     private Vector3 Fingers() => new(_side * Mathf.Sin(FingerAngle), Mathf.Cos(FingerAngle), 0f);
 
     private Vector3 WristFromDevice() =>
@@ -226,50 +247,5 @@ internal sealed class ArmPoser
         if (_upper == null || _shoulderSet == _shoulderRest) return;
         if (_upper.localPosition == _shoulderSet) _upper.localPosition = _shoulderRest;
         _shoulderSet = _shoulderRest;
-    }
-
-    /// <summary>
-    /// With empty hands the game pulls the shoulders back, and the arm can end up a few centimetres short, which
-    /// leaves the hand in front of the screen. The shoulder is out of view, so it moves forward by what is missing.
-    /// </summary>
-    private void StretchShoulder(Vector3 wrist, float weight)
-    {
-        if (_upper.localPosition == _shoulderSet) _upper.localPosition = _shoulderRest;
-        else _shoulderRest = _upper.localPosition;
-        Calm(weight);
-
-        Vector3 toWrist = wrist - _upper.position;
-        float length = Vector3.Distance(_upper.position, _fore1.position) + Vector3.Distance(_fore1.position, _palm.position);
-        float missing = Mathf.Clamp(toWrist.magnitude - length * 0.95f, 0f, 0.20f);
-        _upper.position += toWrist.normalized * (missing * weight);
-        _shoulderSet = _upper.localPosition;
-    }
-
-    private void Reach(Vector3 target, Vector3 elbowHint)
-    {
-        Vector3 shoulder = _upper.position, elbow = _fore1.position;
-        float a = Vector3.Distance(shoulder, elbow), b = Vector3.Distance(elbow, _palm.position);
-        Vector3 toTarget = target - shoulder;
-        if (a < 0.001f || b < 0.001f || toTarget.sqrMagnitude < 0.000001f) return;
-
-        float reach = Mathf.Clamp(toTarget.magnitude, Mathf.Abs(a - b) + 0.001f, a + b - 0.001f);
-        Vector3 direction = toTarget.normalized, bend = Vector3.ProjectOnPlane(elbowHint, direction).normalized;
-        float along = (a * a - b * b + reach * reach) / (2f * reach);
-        float side = Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
-        Vector3 newElbow = shoulder + direction * along + bend * side;
-
-        _upper.rotation = Quaternion.FromToRotation(elbow - shoulder, newElbow - shoulder) * _upper.rotation;
-        _fore1.rotation = Quaternion.FromToRotation(_palm.position - _fore1.position,
-            shoulder + direction * reach - _fore1.position) * _fore1.rotation;
-    }
-
-    /// <summary>Shares the turn of the wrist between the two forearm bones, so the sleeve does not wring.</summary>
-    private void TwistForearm(Quaternion hand)
-    {
-        _fore2.localRotation = _fore3.localRotation = Quaternion.identity;
-        Quaternion turn = Quaternion.Inverse(_fore3.rotation) * hand * Quaternion.Inverse(Sided(WristRest));
-        if (turn.w < 0f) turn = new Quaternion(-turn.x, -turn.y, -turn.z, -turn.w);
-        float half = Mathf.Atan2(turn.x, turn.w) * Mathf.Rad2Deg;
-        _fore2.localRotation = _fore3.localRotation = Quaternion.AngleAxis(half, Vector3.right);
     }
 }
