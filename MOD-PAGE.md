@@ -38,9 +38,9 @@ Photos and videos are saved beside your game, in `PDA Photos` and `PDA Videos`. 
 
 ![Finish. Make it yours.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-6-finish.jpg)
 
-![Seven finishes, from gold with diamonds to plain grey](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/finishes.jpg)
+![The case as issued, and in olive, tan, black, gunmetal, pine and navy](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/finishes.jpg)
 
-The metals mirror what is around you. Everything is on the PDA's own settings page: theme, colours, case, stones, brightness, weather, sound, cursor and how you hold it.
+It comes in plain worn grey and stays that way until you pick something else. Everything is on the PDA's own settings page: theme, colours, case, brightness, weather, sound, cursor and how you hold it.
 
 ![Install. Before the raid.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-7-install.jpg)
 
