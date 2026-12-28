@@ -183,6 +183,7 @@ internal sealed partial class DynamicMapsBridge : IMapSource
     {
         try { Wake(); }
         catch (Exception e) { Report("waking the map", e); }
+        FreeLevel();
         _center = null;
         if (_screen == null) return;
         try { LooseCall.Invoke(_screen, "UnregisterExternalMap", Plugin.Id); }
@@ -206,7 +207,9 @@ internal sealed partial class DynamicMapsBridge : IMapSource
         try
         {
             LooseCall.Invoke(_screen, "UnregisterExternalMap", Plugin.Id);
-            return Register(_center == null ? "Mini" : "Main");
+            bool fits = Register(_center == null ? "Mini" : "Main");
+            if (fits) KeepLevel();
+            return fits;
         }
         catch (Exception e)
         {
@@ -299,7 +302,7 @@ internal sealed partial class DynamicMapsBridge : IMapSource
     private Vector2 _focus; // stays where it is on the screen while zooming
 
     /// <summary>The map has been moved away from the player.</summary>
-    public bool IsMoved => _center != null;
+    public bool IsMoved => _center != null || _level != null;
 
     /// <summary>Zooms in (positive) or out by notches of the mouse wheel. Returns false at the end of the range.</summary>
     /// <param name="right">What to zoom at, from the middle of the map. Only when it has been moved: otherwise the player stays in the middle.</param>
@@ -346,7 +349,7 @@ internal sealed partial class DynamicMapsBridge : IMapSource
             _center = after;
             _focus += after - before; // a zoom that still glides goes on at the same place on the screen
             Write(view.Port, after, null);
-            if (started) Apply(view.Port);
+            if (started) { KeepLevel(); Apply(view.Port); }
             return true;
         }
         catch (Exception e)
@@ -359,8 +362,11 @@ internal sealed partial class DynamicMapsBridge : IMapSource
     /// <summary>Back to the player. Returns false when it is there already.</summary>
     public bool Follow()
     {
-        if (_center == null || _screen == null) return false;
+        if (_center == null && _level == null || _screen == null) return false;
+        bool moved = _center != null;
+        FreeLevel();
         _center = null;
+        if (!moved) return true;
         try
         {
             Register("Mini");
@@ -375,6 +381,7 @@ internal sealed partial class DynamicMapsBridge : IMapSource
     /// <summary>Glides to the wanted zoom, and keeps it and the place when the PDA is taken out again.</summary>
     public void Update(float deltaTime)
     {
+        KeepLevel();
         if (_wanted <= 0f || View() is not { } view) return;
         _wanted = Mathf.Clamp(_wanted, view.Least, view.Most); // another map has another range
         float before = _zoom;
@@ -388,6 +395,80 @@ internal sealed partial class DynamicMapsBridge : IMapSource
             Write(view.Port, center, null); // also after the player has looked at the game's own map
         }
         catch (Exception e) { FailMove(e); }
+    }
+
+    // ---- Floors. Both views, the one that follows the player and the one that has been moved, look thirty times a second which floor the player is on.
+    // While they have picked another one the view is told that this is not due yet.
+    private const float NotDue = 1e6f;
+    private int? _level;
+    private object? _levelOf; // the map that floor belongs to
+    private bool _levelFailed;
+
+    public MapLevel? ChangeLevel(int by)
+    {
+        if (_levelFailed || View() is not { } view) return null;
+        try
+        {
+            object map = LooseCall.Get(_screen!, "_mapView")!;
+            var levels = new SortedDictionary<int, string>();
+            foreach (object? layer in (IEnumerable)LooseCall.Get(map, "_layers")!)
+                if (layer is Component alive && alive != null) levels[(int)LooseCall.Get(layer, "Level")!] = LooseCall.Get(layer, "Name") as string ?? "";
+            if (levels.Count < 2) return null;
+            int now = (int)LooseCall.Get(LooseCall.Get(view.Port, "State")!, "Level")!, at = Math.Max(0, levels.Keys.ToList().IndexOf(now)), to = Math.Clamp(at + by, 0, levels.Count - 1);
+            int level = levels.Keys.ElementAt(to);
+            string name = levels[level];
+            var shown = new MapLevel(name.Length > 0 ? name : $"{level}", to != at);
+            if (!shown.Changed) return shown;
+            (_level, _levelOf) = (level, LooseCall.Get(map, "CurrentMapDef"));
+            // Version 1.3.0 looks for the place and the floor together, so there the map stays where it is.
+            if (_center == null && !LooksForFloorsAlone && !Pan(0f, 0f)) { FreeLevel(); return null; }
+            KeepLevel();
+            return _level == null ? null : shown;
+        }
+        catch (Exception e)
+        {
+            FailLevel(e);
+            return null;
+        }
+    }
+
+    private void KeepLevel()
+    {
+        if (_level is not { } level) return;
+        try
+        {
+            if (LooseCall.Get(_screen!, "_displayedExternalMap") == null) return; // on the player's own map screen meanwhile
+            if (!ReferenceEquals(LooseCall.Get(LooseCall.Get(_screen!, "_mapView")!, "CurrentMapDef"), _levelOf)) { FreeLevel(); return; }
+            object shows = Controller();
+            if (LooksForFloorsAlone) LooseCall.Set(shows, "_levelTimer", NotDue);
+            object port = LooseCall.Get(shows, "_viewport")!, state = LooseCall.Get(port, "State")!;
+            if (LooseCall.Get(state, "Level") is int shown && shown == level) return;
+            LooseCall.Set(state, "Level", level);
+            LooseCall.Set(port, "State", state);
+        }
+        catch (Exception e) { FailLevel(e); }
+    }
+
+    /// <summary>The floor the player is on again, from the next frame on.</summary>
+    private void FreeLevel()
+    {
+        if (_level == null) return;
+        (_level, _levelOf) = (null, null);
+        try { if (_screen != null && LooseCall.Get(_screen, "_displayedExternalMap") != null && LooksForFloorsAlone) LooseCall.Set(Controller(), "_levelTimer", 0f); }
+        catch (Exception e) { FailLevel(e); }
+    }
+
+    /// <summary>What moves the view that is shown now.</summary>
+    private object Controller() => LooseCall.Get(LooseCall.Get(_screen!, "_displayedExternalMap")!, _center == null ? "MiniController" : "MainController")!;
+
+    private bool LooksForFloorsAlone => Controller().GetType().GetField("_levelTimer", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) != null;
+
+    private void FailLevel(Exception e)
+    {
+        (_level, _levelOf) = (null, null);
+        if (_levelFailed) return;
+        _levelFailed = true;
+        Report("changing the floor", e);
     }
 
     public bool IsMoving => !_zoomFailed && _wanted > 0f && Mathf.Abs(_zoom / _wanted - 1f) > 0.002f;

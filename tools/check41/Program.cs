@@ -78,6 +78,10 @@ Part("Harmony patches", () =>
             Fits(type, call.Groups[3].Value, Own(file).Methods.First(m => m.Name == call.Groups[4].Value));
         }
     }
+    MatchCollection items = Regex.Matches(File.ReadAllText(Path.Combine(source, "CarriedPda.cs")), @"\bTry\(harmony, typeof\((.+?)\), nameof\((?:\w+\.)*(\w+)\), .*?nameof\((\w+)\)\)");
+    Check(items.Count == 9, $"the PDA as an item has {items.Count} patches now: look whether this check still finds all of them, and change the number");
+    foreach (Match call in items)
+        Fits(All(eft).First(t => t.FullName == call.Groups[1].Value || t.Name == call.Groups[1].Value), call.Groups[2].Value, Own("PdaInInventory").Methods.First(m => m.Name == call.Groups[3].Value));
 });
 
 Part("Names that are only looked up at run time", () =>
@@ -137,7 +141,14 @@ Part("Files inside the plugin, read by the plugin", () =>
         using Stream stream = live.GetManifestResourceStream(name)!;
         var bytes = new byte[Math.Min(stream.Length, 16)];
         _ = stream.Read(bytes, 0, bytes.Length);
-        if (name.EndsWith(".mesh", StringComparison.Ordinal))
+        if (name.StartsWith("pda_battery", StringComparison.Ordinal))
+        {
+            object shape = model.GetMethod("ReadShape", Any)!.Invoke(null, new object[] { name })!;
+            int points = ((float[])shape.GetType().GetProperty("Points", Any)!.GetValue(shape)!).Length / 8;
+            var corners = (int[])shape.GetType().GetProperty("Corners", Any)!.GetValue(shape)!;
+            Check(points > 100 && corners.Length % 3 == 0 && corners.All(c => c < points), $"{name} has {points} points and {corners.Length} corners");
+        }
+        else if (name.EndsWith(".mesh", StringComparison.Ordinal))
         {
             var shapes = (Array)model.GetMethod("ReadShapes", Any)!.Invoke(null, new object[] { name })!;
             string[] parts = shapes.Cast<object>().Select(s => (string)s.GetType().GetProperty("Name", Any)!.GetValue(s)!).ToArray();
@@ -147,7 +158,7 @@ Part("Files inside the plugin, read by the plugin", () =>
         {
             object picture = model.GetMethod("ReadPicture", Any)!.Invoke(null, new object[] { name })!;
             T Value<T>(string of) => (T)picture.GetType().GetProperty(of, Any)!.GetValue(picture)!;
-            (int width, int height, int block, long size) = (Value<int>("Width"), Value<int>("Height"), Value<bool>("Alpha") ? 16 : 8, 0L);
+            (int width, int height, int block, long size) = (Value<int>("Width"), Value<int>("Height"), picture.GetType().GetProperty("Kind", Any)!.GetValue(picture)!.ToString() == "DXT1" ? 8 : 16, 0L);
             for (int w = width, h = height; ; w = Math.Max(1, w / 2), h = Math.Max(1, h / 2)) { size += (long)((w + 3) / 4) * ((h + 3) / 4) * block; if (w == 1 && h == 1) break; }
             Check(Value<byte[]>("Data").Length == size, $"{name}: {width} x {height} needs {size} bytes and has {Value<byte[]>("Data").Length}");
         }
@@ -199,6 +210,43 @@ else Part("Stance Overhaul: the gun is let go to its own place, but not in the p
         Away(); level();
         Check(All4(stays ? away : home), $"{stance} {(stays ? "is left alone" : "is let go")}");
     }
+});
+
+Part("The PDA can be bought with its battery inside", () =>
+{
+    // The game's real classes, only without the game around them.
+    Assembly its = Assembly.LoadFrom(Path.Combine(managed, "Assembly-CSharp.dll"));
+    Type Its(string name) => its.GetType(name, true)!;
+    object Bare(Type type) => System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type);
+    void Put(object on, string name, object value)
+    {
+        for (Type? type = on.GetType(); type != null; type = type.BaseType)
+            if ((type.GetField($"<{name}>k__BackingField", Any) ?? type.GetField(name, Any)) is { } field) { field.SetValue(on, value); return; }
+        throw new MissingFieldException(on.GetType().Name, name);
+    }
+    FieldInfo log = live.GetType("FieldTerminal.Plugin", true)!.GetField("Logger", Any)!;
+    log.SetValue(null, Activator.CreateInstance(log.FieldType, "check"));
+    MethodInfo keep = live.GetType("FieldTerminal.PdaInInventory", true)!.GetMethod("KeepPrice", Any)!;
+    object Sold(string id, string template)
+    {
+        object item = Bare(Its("EFT.InventoryLogic.CompoundItem")), kind = Bare(Its("EFT.InventoryLogic.ItemTemplate"));
+        Type ids = kind.GetType().GetProperty("_id")!.PropertyType;
+        Put(kind, "_id", Activator.CreateInstance(ids, template)); Put(item, "Id", id); Put(item, "Template", kind);
+        return item;
+    }
+    const string Offer = "6b2fa3d45e81c07b92f4d0a1", Pda = "6b2fa3d45e81c07b92f4d001", Case = "5783c43d2459774bbe137486";
+    object price = Activator.CreateInstance(Its("EFT.BarterScheme"))!, other = Activator.CreateInstance(Its("EFT.BarterScheme"))!;
+    object shop = Bare(Its("EFT.Trading.Assortment"));
+    object? Asked(object? item, object? answer) { object?[] all = { shop, item, answer }; keep.Invoke(null, all); return all[2]; }
+    Check(Asked(Sold(Offer, Pda), null) == null, "a trader without prices");
+    var prices = (System.Collections.IDictionary)Activator.CreateInstance(shop.GetType().GetField("_schemes", Any)!.FieldType)!;
+    prices.Add(Offer, price);
+    Put(shop, "_schemes", prices);
+    Check(ReferenceEquals(Asked(Sold(Offer, Pda), null), price), "the PDA has no price");
+    Check(ReferenceEquals(Asked(Sold(Offer, Pda), other), other), "a price that is there already is changed");
+    Check(Asked(Sold(Offer, Case), null) == null, "another container gets a price");
+    Check(Asked(Sold("6b2fa3d45e81c07b92f4d0ff", Pda), null) == null, "the player's own PDA gets a price");
+    Check(Asked(null, null) == null, "nothing gets a price");
 });
 
 Part("Fields found by the plugin's own code", () =>

@@ -33,8 +33,8 @@
   </Target>
   <ItemGroup>
     <EmbeddedResource Include="..\..\assets\sounds\pda_*.wav" LogicalName="%(Filename)%(Extension)" />
-    <EmbeddedResource Include="..\..\assets\screen\*.png;..\..\assets\model\build\*.mesh;..\..\assets\model\build\*.tex;..\..\assets\model\build\*.stones;..\..\assets\model\build\*.mask" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\assets\screen\*.png;..\..\assets\model\build\*.mesh;..\..\assets\model\build\*.tex;..\..\assets\model\build\*.mask" LogicalName="%(Filename)%(Extension)" />
     <!-- The rugged tablet and the handheld console are shelved: -p:AllDevices=true builds them in again, with the setting to choose. -->
-    <EmbeddedResource Condition="'$(AllDevices)' == 'true'" Include="..\..\assets\model\build_*\*.mesh;..\..\assets\model\build_*\*.tex;..\..\assets\model\build_*\*.stones;..\..\assets\model\build_*\*.mask" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Condition="'$(AllDevices)' == 'true'" Include="..\..\assets\model\build_*\*.mesh;..\..\assets\model\build_*\*.tex;..\..\assets\model\build_*\*.mask" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

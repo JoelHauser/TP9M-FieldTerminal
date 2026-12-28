@@ -77,3 +77,9 @@ def p_dot(d, e): disc(d, 9, e)
 def p_pen(d, e): poly(d, [(4, 4), (8, 19), (45, 56), (56, 45), (19, 8)], e)
 for n, f in enumerate((p_arrow, p_hand, p_cross, p_ring, p_dot, p_pen)): pointer(n, f)
 atlas.save(OUT / "pointer.png", optimize=True)
+# the battery beside the clock, 22 by 12 of the page's units (ScreenBars.cs): a thin frame, and a solid one for a number
+q = 64; B = (22 * 6, 12 * 6); new_ = lambda: Image.new("L", (22 * q, 12 * q), 0); r = lambda a, b, c, e, v, round_=0, **k_: d.rounded_rectangle((a * q, b * q, c * q - 1, e * q - 1), round_ * q, fill=v, **k_)
+m = new_(); d = ImageDraw.Draw(m); r(19, 4.2, 21.6, 7.8, 255, 1); r(0, 1, 20, 11, 255, 2.9); r(.75, 1.75, 19.25, 10.25, 0, 2.2); save("battery.png", m, B)
+m = new_(); d = ImageDraw.Draw(m); r(18, 4.1, 22, 7.9, 255, 1.4); d.rectangle((0, 0, 20.7 * q, 12 * q), fill=0); r(0, .4, 20, 11.6, 255, 3.5); save("battery_full.png", m, B)
+# the frame for the dark screen, twice as large but with a line that is not twice as thick
+m = new_(); d = ImageDraw.Draw(m); r(19, 4.2, 21.5, 7.8, 255, 1); r(0, 1, 20, 11, 255, 2.7); r(.7, 1.7, 19.3, 10.3, 0, 2.05); save("battery_large.png", m, (22 * 12, 12 * 12))

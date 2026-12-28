@@ -34,14 +34,15 @@ A worn, metal-cased PDA in the style of the Zone that you take out during a raid
 - **It has weight:** the PDA and your arms move with your steps, trail when you turn, swing when you stop, and dip when you land. Buttons give under the thumb, and the case with them. Standing still, the hands tap, shift their grip, tilt it to the light or rest for a moment.
 - **Rain and snow:** drops land on the glass and the case, bead up, swell, join and run down in streaks, the way it is tilted and shaken, and drip off the lower edge. Snow piles up, slides off in clumps when shaken and melts under a roof. When it gets hard to read, your character sweeps the glass clear with the right hand, not always in the same way.
 - **Real glass:** the sun, lamps, torches and muzzle flashes shine on the screen, and dust and finger marks show where light falls on them.
-- **Map:** centered on you, with zoom, from the map mod you like: [Satellite](https://github.com/mrfums/satellite) with photographs from above and the floors inside buildings, or [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps). Both take the colours of your theme. Drag it to look around, or use the buttons in its corner.
+- **A battery:** the PDA is an item you buy from Prapor at loyalty level 1 for 100,000 roubles, with AA batteries inside. It weighs nothing and works from anywhere in your gear, also from your backpack or secure container. The battery only goes down while the PDA is in front of you with its screen on. Press `R` and your character turns it over, slides the cover open and puts in a fresh one. AA batteries last 20 minutes, a rechargeable battery 45 and a GreenBat 180. Prapor sells AA batteries too. A battery sign on the screen shows what is left, warns you at 20% and 5%, and blinks red when it is empty or missing. Not for you? Set **PDA type** to **Original** in the F12 menu.
+- **Map:** centered on you, with zoom, from the map mod you like: [Satellite](https://github.com/mrfums/satellite) with photographs from above and the floors inside buildings, or [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps). Both take the colours of your theme. Drag it to look around, or use the buttons in its corner. `PgUp` and `PgDn` change the level.
 - **Your choice on the map:** the **Layers** button switches teammates, enemies, extracts, tasks, loot and more on and off. At first Satellite shows only what helps you find your way.
 - **Tasks:** all active tasks, those for the current map first, with trader, description and progress. Buttons above the list show or hide tasks by map.
 - **Diary:** finished objectives, finished tasks and achievements of this raid.
 - **Stats:** your character with the gear you wear, carried value, the most valuable thing you found in this raid, kills, combat, health, looting and more.
 - **Three themes:** a worn Zone PDA, an old handheld computer and a modern field display. Each has its own layout, its own colours and its own way to start. Change it and the PDA restarts, back on the page where you were.
 - **Make it yours:** a settings page on the PDA itself, with ready-made or your own colours for every theme, the case, glass, brightness, how you hold it, weather, sound and mouse. Everything is saved.
-- **Precious metals:** besides ten paints the case comes in gold, silver, rose gold, copper, black chrome and five more metals that mirror what is around you. Set diamonds, rubies, emeralds, sapphires, amethysts or black diamonds into any of them.
+- **Precious metals:** besides ten paints the case comes in gold, silver, rose gold, copper, black chrome and five more brushed metals that mirror what is around you.
 - **Two hands or one:** normally held with both hands. With a handgun you can hold it in one hand and still shoot and aim.
 - **Camera:** there is one on the back. Aim with the mouse, zoom with the wheel and take photos. They are saved in the folder `PDA Photos` in your SPT folder. There is a flash too: off, on or automatic. Or switch it to video: MP4 films with the sound of the game, up to five minutes each, in the folder `PDA Videos`. A stabilizer keeps them calm while you walk, and with the flash switched on the light on the back shines all the time in video mode.
 - **Light:** there is a light on the back too, for when you hold your pistol beside the PDA. It is fixed to the PDA and shines where your hand points it. Set its strength, range, width, edge, colour and shadows. This is still experimental.
@@ -69,17 +70,17 @@ A worn, metal-cased PDA in the style of the Zone that you take out during a raid
 | [Continuous Load Ammo](https://github.com/ozen-m/SPT-ContinuousLoadAmmo) | Load a magazine with the PDA out: it is put away first, and your weapon comes back when the magazine is done. |
 | [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul/releases) (SPT 4.1 only) | The handgun is held beside the PDA while that is out, and goes back to its stance afterwards. |
 
-This is a client mod. It changes nothing on the server or in your profile, and it replaces the original TP9M-FieldTerminal.
+The mod has a small server part that adds the PDA to Prapor. It replaces the original TP9M-FieldTerminal.
 
 ## Install
 
 1. Download the zip for your SPT from the [releases](https://github.com/JoelHauser/TP9M-FieldTerminal/releases): the one that ends in `SPT5.0` or the one that ends in `SPT4.1`. They are not interchangeable.
-2. Close the game.
-3. Unpack the zip into your SPT folder, the one with the `BepInEx` folder in it. You should then have `BepInEx/plugins/TP9M-FieldTerminal/FieldTerminal.dll`.
+2. Close the game and the server.
+3. Unpack the zip into your SPT folder, the one with the `BepInEx` folder in it. You should then have `BepInEx/plugins/TP9M-FieldTerminal` and `SPT_Runtime/user/mods/TP9M-FieldTerminal`.
 4. Install a map mod from the list above, if you want the map.
-5. Start the game and go into a raid. Press `J`.
+5. Start the game and buy the PDA from Prapor. Put it anywhere in your gear, go into a raid and press `J`.
 
-**Update:** unpack the new zip over the old files. **Coming from the original mod:** the same, it goes into the same folder. **Remove:** delete `BepInEx/plugins/TP9M-FieldTerminal`, and `BepInEx/config/com.maximozev.fieldterminal.cfg` if you also want the settings gone.
+**Update:** unpack the new zip over the old files. **From 1.0.0 or older:** the PDA is an item now, so buy one from Prapor, or set **PDA type** to **Original** under **Realism** in the F12 menu to have it as before. **Coming from the original mod:** the same, it goes into the same folder. **Remove:** first take the battery out of every PDA you have, then sell or discard them. Close the game and the server, delete `BepInEx/plugins/TP9M-FieldTerminal` and `SPT_Runtime/user/mods/TP9M-FieldTerminal`, and `BepInEx/config/com.maximozev.fieldterminal.cfg` if you also want the settings gone.
 
 ## Controls
 
@@ -90,11 +91,13 @@ This is a client mod. It changes nothing on the server or in your profile, and i
 | `Alt` + `J` | Next page |
 | `Left` / `Right` | Previous / next page |
 | `Up` / `Down` | Pick a task or a setting, or scroll. On the map: open the list of layers. |
+| `PgUp` / `PgDn` | Map one level up or down, with both hands on the PDA. `Enter` goes back to the level you are on. |
 | `Enter` | Show or hide a task's details, change the picked setting, or center the map on you again |
 | Mouse | Move the pointer. Click anything on the screen, drag the map, the sliders and the scroll bar. |
 | Mouse wheel | Bring the PDA closer to your eyes or further away. Past the furthest it is lowered, and the mouse turns your view again. |
 | `Alt` + mouse wheel | Zoom the map, or scroll |
 | `Alt` + `Up` / `Down` | On the settings page: next or previous group |
+| `R` | Change the battery, with both hands on the PDA. It takes the fullest one from your pockets, rig or backpack. The PDA's icon in your inventory shows the charge that is left. To take the battery out, right-click the PDA in your inventory: **Unload battery**. |
 | `L` | Look the PDA over, with both hands on it. Press it again, click or use the PDA to stop. |
 | `Alt` + `L` | With SMOKER: look at the cigarette in your lips |
 | `Tab` | Put it away, like `J`. You can switch this off. |
@@ -118,9 +121,11 @@ The **Map** page of the settings picks the map mod (**Map from**; Automatic take
 
 **Weather amount**, on the **Weather** page, sets how quickly rain and snow gather. **Wipe when covered** sets how much of the screen has to be covered before your character wipes it, and **Least time between wipes** how long it waits at least. **Automatically wipe screen** switches it off.
 
-**Case** and **Stones**, on the **Look** page, change what the PDA is made of. **Colours** has ready-made ones for the screen, among them Black and gold, Platinum and Neon.
+**Case**, on the **Look** page, changes what the PDA is made of. **Colours** has ready-made ones for the screen, among them Black and gold, Platinum and Neon.
 
 **Light**: everything about the light on the back, and whether it comes on by itself with the pistol. **Camera**: opens it, and sets the flash, the size of the photos (1024 x 768, 1600 x 1200 or 2048 x 1536) and videos (800 x 600, 1440 x 1080 or 1920 x 1440), the video stabilizer (off, on or strong), and the frames per second of videos: 60, 90 or 120. A video cannot have more than your game shows.
+
+**Battery percentage** and **Battery colours**, on the **Screen** page: a number on the battery sign, and whether it takes the colours of your theme, goes from green to red, or stays plain. Whether the PDA needs batteries is under **Realism** in the F12 menu, and so is **Battery life**: one slider that makes all of them last from a quarter to ten times as long. Below it each kind has its own minutes. So is **Start-up time**: how many seconds the PDA takes to start. 2 is normal, lower is quicker, and 0 is at once.
 
 **Cursor**, on the **Mouse** page, changes the pointer: six shapes, and any of them larger, smaller or in another colour.
 
@@ -147,13 +152,16 @@ The sources of the model, sounds and hand poses are here too:
 - `assets/model/build_pda.py` makes the model, its moving parts and its textures in Blender 4.5. The results are in `assets/model/build`.
 - `assets/model/build_rugged.py` and `assets/model/build_console.py` make the tablet and the console in the same way, with `kit.py`. `tools/model/pack_textures.py` packs the textures into the small files the mod loads. The tablet and the console are shelved and not in the download; `-p:AllDevices=true` builds them in.
 - `tools/screen/make_chrome.py` draws the frame around the pages, the icons and the pointer, `tools/screen/make_tabs.py` the signs of the Field theme, `tools/screen/make_glass.py` the marks on the glass.
+- `tools/model/make_batteries.py` makes the batteries, their shapes and their labels. Run `pack_textures.py` after it.
 - `tools/sounds/make_sounds.py` makes the device's own sounds, `tools/sounds/make_candidates.py` the ones to choose from (run it first, into `assets/sounds/candidates`).
 - The movements are calculated in code: `src/FieldTerminal/PdaPoses.cs`, `src/FieldTerminal/ArmPoser.cs` and `src/FieldTerminal.Core`. `tools/hand_preview` finds how the hands hold each device (`units.json`, written into the code by `write_units.py`) and draws everything in Blender. It needs the hand mesh from your own game, which is not included.
 
 ## Tests
 
-The rules that need no game are tested automatically (262 tests, all pass for 1.0.0). This still has to be seen in a raid with 1.0.0:
+The rules that need no game are tested automatically (278 tests, all pass for 1.1.0 on both SPT 5.0 and SPT 4.1). This still has to be seen in a raid with 1.1.0:
 
+- [ ] The PDA in the backpack, in the secure container and in a case: it comes out, and the battery change works
+- [ ] The charge on the PDA's icon in the inventory: as the battery drains, after a change, and without a battery
 - [ ] Taking out and putting away, with both hands and with a handgun: calm and without the hands going through the case, and the thumb is on the button when the screen changes
 - [ ] The thumbs on the right button for tabs, back, layers, the camera, clicks and arrows, and nothing jumping between them, while changing pages, picking and opening tasks, scrolling and zooming
 - [ ] The mouse: as fast as the game's own sensitivity, there as soon as the screen is on, clicks, dragging the map, walking while pointing, looking around with the right button, no shots or turning while pointing
@@ -167,7 +175,7 @@ The rules that need no game are tested automatically (262 tests, all pass for 1.
 - [ ] The Satellite map: connecting, floors, changing maps during a raid, and a map it has no picture of
 - [ ] The layers list and what each choice shows and hides, with both map mods
 - [ ] The sun in the glass is gone behind your head
-- [ ] The metal cases and the stones: how they shine in the sun, inside and at night, and changing them
+- [ ] The metal cases: how they shine in the sun, inside and at night, and changing them
 - [ ] The page stays bright with TraceSix
 - [ ] The three themes: the restart, the page and line it comes back to, the map after it, their colours, and the paints of the case
 - [ ] The map in the colours of each theme: names easy to read, changing floors, the switch for it, and your own map screen and mini map looking as they always did

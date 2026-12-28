@@ -26,7 +26,7 @@ internal sealed class Hands(Player player)
             Alive: true);
     }
 
-    /// <summary>Something is done with the gun that takes the other hand as well: reloading, looking into the magazine or the chamber, clearing a jam, turning it over.</summary>
+    /// <summary>Something is done with the gun that takes the other hand as well: reloading, looking into the magazine or the chamber, taking the round out, clearing a jam, folding the stock, turning it over.</summary>
     private static bool NeedsBoth(Player.FirearmController? gun)
     {
         if (gun == null) return false;
@@ -36,7 +36,10 @@ internal sealed class Hands(Player player)
         if (now.TryCast<Player.FirearmController.SpawnOperation>() is { } comes) return comes._ammoFromMagToChamber != null;
         if (now.TryCast<Player.FirearmController.UtilityOperation>() is { } looks) return looks._utilityOperationType != Player.FirearmController.UtilityOperation.EUtilityType.CheckFireMode;
         return now.TryCast<Player.FirearmController.RepairMalfunction>() != null || now.TryCast<Player.FirearmController.ExamineMalfunctionTypeOperation>() != null
-            || now.TryCast<Player.FirearmController.RollCylinderOperation>() != null;
+            || now.TryCast<Player.FirearmController.RollCylinderOperation>() != null
+            // The round out of the chamber, with a magazine in the gun and without, and the stock.
+            || now.TryCast<Player.FirearmController.RechamberOperation>() != null || now.TryCast<Player.FirearmController.DischargeOperation>() != null
+            || now.TryCast<Player.FirearmController.FoldStockOperation>() != null;
     }
 
     private float _loadsSince = -1f;

@@ -52,6 +52,7 @@ internal sealed class PdaScreen
         public required Image Top;
         public required TextMeshProUGUI Text;
         public RawImage? Sign;
+        public ScreenButton? Button;
         public bool Over;
     }
 
@@ -94,6 +95,10 @@ internal sealed class PdaScreen
             _slantLine = DeviceModel.ReadTexture("slant_line.png", true, false);
             _icons = DeviceModel.ReadTexture("icons.png", true, false);
             _signs = DeviceModel.ReadTexture("tabs.png", true, false);
+            // Like all the others without smaller copies of itself: with them these three were not to be seen in the game.
+            Battery = DeviceModel.ReadTexture("battery.png", true, false);
+            BatteryFull = DeviceModel.ReadTexture("battery_full.png", true, false);
+            BatteryLarge = DeviceModel.ReadTexture("battery_large.png", true, false);
             Glass.LoadPictures();
         }
         catch (Exception e) { Plugin.Logger.LogWarning($"The PDA's frame could not be loaded, the screen works without it: {e.Message}"); }
@@ -149,7 +154,7 @@ internal sealed class PdaScreen
         _pointer = Picture(canvasRect, _arrow, 0f, 0f, PagePointer.Usual, PagePointer.Usual, Color.white);
         _pointerPlace = _pointer?.rectTransform;
         if (_pointer != null) _pointer.enabled = false;
-        _power = new PowerView(canvasRect, width, height);
+        _power = new PowerView(this, canvasRect, width, height);
         _bootView = new BootView(canvasRect);
         _rows = Picture(canvasRect, _scan, 0f, 0f, width, height, Color.black);
         // Lies over everything, so the map and the trader pictures keep their details. See Palette.Dim.
@@ -193,6 +198,35 @@ internal sealed class PdaScreen
     public bool IsBooting => _boot.IsOn;
     public BootStage BootStage => _boot.Stage;
 
+    /// <summary>It was switched on after it had no power: it starts slowly.</summary>
+    /// <param name="seconds">How long that takes.</param>
+    public void StartUp(float seconds)
+    {
+        _boot.StartUp(seconds);
+        _bootView.Show(_boot, this);
+    }
+
+    /// <summary>The power is gone in the middle of it.</summary>
+    public void EndBoot()
+    {
+        if (!_boot.IsOn) return;
+        _boot.End();
+        _bootView.Show(_boot, this);
+    }
+
+    /// <summary>The PDA runs on a battery, so the page has a place for its sign.</summary>
+    public static bool NeedsBattery { get; set; }
+    private bool _hasSign;
+    /// <summary>The battery's sign: its frame, and a solid one for a number.</summary>
+    internal static Texture2D? Battery { get; private set; }
+    internal static Texture2D? BatteryFull { get; private set; }
+    /// <summary>The frame for the dark screen.</summary>
+    internal static Texture2D? BatteryLarge { get; private set; }
+    private BatterySign? _sign;
+
+    /// <summary>What is wrong with the battery, on the dark screen.</summary>
+    public bool SayWhy(string reason, string help, bool inside) => _power.Say(reason, help, inside) | _power.Blink();
+
     /// <summary>Every frame. Returns true in the one in which the page was made anew.</summary>
     public bool Restart(float dt)
     {
@@ -207,7 +241,8 @@ internal sealed class PdaScreen
     private void Build()
     {
         (RectTransform? under, RectTransform? over, TaskListView? tasks, NoticeListView? notices, StatsView? stats, SettingsView? options) = (_under, _over, Tasks, Notices, Stats, Options);
-        Skin = Skin.Of(Plugin.Settings.Interface.Value);
+        _hasSign = NeedsBattery;
+        Skin = Skin.Of(Plugin.Settings.Interface.Value, _hasSign);
         _colours = Plugin.Settings.Colours;
         Palette.Use(_colours);
         _camera.backgroundColor = Palette.Ink; // behind the see-through parts of the map
@@ -242,6 +277,7 @@ internal sealed class PdaScreen
         MakeTabs(_over);
         // Under the buttons of the map, but over its edge.
         _context = new ContextBar(this, _over, Skin.Context, _actions);
+        _sign = _hasSign ? new BatterySign(this, _over, Skin.Battery, Skin.IsHandheld) : null;
         _foot = new FootBar(this, _over, Skin.Foot);
         // Over all of it.
         Viewfinder = new CameraView(this, _over, _actions.Shoot, _actions.CameraZoom, _actions.CloseCamera, _actions.Flash, _actions.CameraKind, _actions.Steady, Viewfinder);
@@ -328,14 +364,14 @@ internal sealed class PdaScreen
     {
         const float slant = 8f;
         float[] wide = Skin.Kind switch { PdaInterface.Zone => [50f, 70f, 57f, 54f, 71f], _ => [66f, 76f, 72f, 70f, 82f] };
-        float x = Skin.Kind switch { PdaInterface.Zone => 94f, _ => 6f };
+        float x = Skin.Kind switch { PdaInterface.Zone => Skin.TabStart, _ => 6f };
         for (int i = 0; i < _tabs.Length; i++)
         {
             string name = TabNames[i];
             var page = (PdaPage)i;
             Spot at = Skin.Kind switch
             {
-                PdaInterface.Zone => new(x, 3f, wide[i], 21f), PdaInterface.Handheld => new(x, Skin.Bottom + 1f, wide[i], 18f), _ => new(0f, 3f + i * 45f, 50f, 43f),
+                PdaInterface.Zone => new(x, 3f, wide[i], 21f), PdaInterface.Handheld => new(x, Skin.Bottom + 1f, wide[i], 18f), _ => new(0f, 3f + i * Skin.TabStep, 50f, Skin.TabStep - 2f),
             };
             Graphic?[] back, edges = [];
             Image top;
@@ -368,10 +404,66 @@ internal sealed class PdaScreen
             Tab tab = _tabs[i] = new Tab { Back = back, Edges = edges, Top = top, Sign = sign, Text = Text(on, text.X, text.Y, text.Wide, text.High, size, Palette.Ash, TextAlignmentOptions.Center, name) };
             // A little wider than it looks: up to the edge of the screen, and down to it on the handheld.
             Spot hit = Skin.IsZone ? new(at.X + slant / 2f, 0f, at.Wide - slant, at.Y + at.High) : at;
-            Buttons.Add(new ScreenButton(() => $"tab {name}", hit.X, hit.Y, hit.Wide, hit.High, () => true, () => _actions.Open(page)) { Does = DeviceUnit.For(page), Hover = over => { tab.Over = over; ColourTabs(); } });
+            Buttons.Add(tab.Button = new ScreenButton(() => $"tab {name}", hit.X, hit.Y, hit.Wide, hit.High, () => true, () => _actions.Open(page)) { Does = DeviceUnit.For(page), Hover = over => { tab.Over = over; ColourTabs(); } });
             if (page == PdaPage.Notices) _unread = Skin.HasRail ? Box(on, at.X + 38f, at.Y + 5f, 5f, 5f, Palette.Rust) : Box(on, at.X + at.Wide - (Skin.IsZone ? 13f : 8f), at.Y + 4f, 4f, 4f, Palette.Rust);
         }
         _unread.enabled = false;
+        _tabsFit = ("", 0);
+    }
+
+    private (string Tasks, int Clock) _tabsFit;
+
+    /// <summary>
+    /// The number of tasks can have three digits, and the game's letters are wider than those of the preview. In the Zone the tabs share the room between
+    /// the place and the clock, each with the same space around its name. Elsewhere their size is fixed, and only the letters get a little smaller.
+    /// </summary>
+    private void FitTabs()
+    {
+        TextMeshProUGUI tasks = _tabs[(int)PdaPage.Tasks].Text;
+        string name = Tasks.Total == 0 ? "Tasks" : $"Tasks {Tasks.Total}";
+        var now = (name, _clock.text.Length);
+        if (_tabsFit == now) return;
+        _tabsFit = now;
+        if (!Skin.IsZone)
+        {
+            Fit(tasks, name, Skin.HasRail ? 10.5f : 13f, Skin.HasRail ? 40f : 64f, false);
+            return;
+        }
+        Set(tasks, name);
+        const float slant = 8f, overlap = slant - 1.5f, least = 14f, most = 22f, size = 13f;
+        float[] wide = new float[_tabs.Length];
+        for (int i = 0; i < _tabs.Length; i++)
+        {
+            _tabs[i].Text.fontSize = size;
+            wide[i] = _tabs[i].Text.GetPreferredValues(_tabs[i].Text.text).x;
+        }
+        float x = Skin.TabStart, room = Skin.Clock.X + Skin.Clock.Wide - _clock.GetPreferredValues(_clock.text).x - 4f - overlap - x, names = wide.Sum();
+        float small = Mathf.Clamp((room - least * _tabs.Length) / names, 0.75f, 1f), space = Mathf.Clamp((room - names * small) / _tabs.Length, 0f, most);
+        for (int i = 0; i < _tabs.Length; i++)
+        {
+            Tab tab = _tabs[i];
+            float all = wide[i] * small + space + overlap;
+            tab.Text.fontSize = size * small;
+            Lay(tab.Text, x, all);
+            Lay(tab.Back[0], x, slant);
+            Lay(tab.Back[1], x + slant, all - 2f * slant);
+            Lay(tab.Back[2], x + all - slant, slant);
+            Lay(tab.Edges[0], x, slant);
+            Lay(tab.Edges[1], x + all - slant, slant);
+            Lay(tab.Top, x + slant, all - slant);
+            if (tab.Button is { } button) (button.X, button.Width) = (x + slant / 2f, all - slant);
+            if (i == (int)PdaPage.Notices) Lay(_unread, x + all - 13f, 4f);
+            x += all - overlap;
+        }
+        Touched = true;
+    }
+
+    private static void Lay(Graphic? part, float x, float wide)
+    {
+        if (part == null) return;
+        RectTransform at = part.rectTransform;
+        at.anchoredPosition = new Vector2(x, at.anchoredPosition.y);
+        at.sizeDelta = new Vector2(wide, at.sizeDelta.y);
     }
 
     private readonly Image _shade;
@@ -425,11 +517,12 @@ internal sealed class PdaScreen
     /// <summary>
     /// Upscaling and anti-aliasing build a picture partly from earlier ones. They follow the PDA, but cannot see
     /// that a text scrolls on it, so old lines stayed visible. There are two identical glasses, one of them far out
-    /// of view. Changing them over makes the screen look new to the game, and it forgets the old picture.
+    /// of view. Changing them over makes the screen look new to the game, and it forgets the old picture. Not for the sign that
+    /// blinks on the dark screen: there every change was a flicker of the whole glass.
     /// </summary>
     private void PlaceGlass(Vector3 right)
     {
-        if (_refresh.IsFresh) _shownGlass = 1 - _shownGlass;
+        if (_refresh.IsFresh && !_power.IsDark) _shownGlass = 1 - _shownGlass;
         _glass[_shownGlass].localPosition = _inFront;
         Transform hidden = _glass[1 - _shownGlass];
         hidden.position = _glass[_shownGlass].position + right * 3f;
@@ -456,7 +549,7 @@ internal sealed class PdaScreen
     {
         _camera.enabled = false;
         _room.Rest();
-        if (_boot.IsOn) { _boot.End(); _bootView.Show(_boot, this); }
+        EndBoot();
         if (Skin.Kind != Plugin.Settings.Interface.Value) Build();
         Stats.Pause();
         Layers.Close("PDA away");
@@ -564,6 +657,7 @@ internal sealed class PdaScreen
             else { Build(); built = true; }
             return true;
         }
+        if (_hasSign != NeedsBattery && !_boot.IsOn) { Build(); return built = true; }
         // The old page closes in its own colours.
         if (_colours == settings.Colours || settings.Interface.Value != Skin.Kind) return changed;
         _colours = settings.Colours;
@@ -627,9 +721,11 @@ internal sealed class PdaScreen
     public void UpdateBars(in PageState now)
     {
         string page = TabNames[(int)_page];
-        Set(_placeName, Skin.Kind switch { PdaInterface.Handheld => $"{page}, {now.Place}", _ => now.Place });
-        Set(_tabs[(int)PdaPage.Tasks].Text, Tasks.Total == 0 ? "Tasks" : $"Tasks {Tasks.Total}");
+        string place = Skin.Kind switch { PdaInterface.Handheld => $"{page}, {now.Place}", _ => now.Place };
+        if (_placeName.text != place) Fit(_placeName, place, 12.5f, Skin.Place.Wide, false);
+        FitTabs();
         _context.Show(this, now);
+        _sign?.Show(now.Battery, now.Blinks);
         _foot.Show(this, now);
         if (!now.TwoHands || PdaMap.Now == null) Layers.Close(now.TwoHands ? "no map" : "not in both hands");
         Layers.Fill();
@@ -714,6 +810,8 @@ internal sealed class PdaScreen
 
     public void SetTimes(string raidLeft, bool late, string clock)
     {
+        // Beside the battery and on the rail there is less room for the half of the day.
+        if ((_hasSign || Skin.HasRail) && clock.Length > 3 && clock[^1] == 'M') clock = $"{clock[..^3]}<size=65%> {clock[^2..]}</size>";
         Set(_clock, clock);
         if (_raid.text == raidLeft) return;
         Set(_raid, raidLeft);

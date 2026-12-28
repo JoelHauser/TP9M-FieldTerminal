@@ -377,6 +377,7 @@ MapTests.Run(Test);
 UnitTests.Run(Test);
 ReachTests.Run(Test);
 CameraTests.Run(Test);
+BatteryTests.Run(Test);
 
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

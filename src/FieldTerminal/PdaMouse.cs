@@ -1,5 +1,6 @@
 using EFT;
 using EFT.InputSystem;
+using EFT.InventoryLogic;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 
@@ -59,9 +60,10 @@ internal static class PdaMouse
         }
     }
 
-    private static bool BeforeCommand(ECommand command, ref InputNode.ETranslateResult __result)
+    private static bool BeforeCommand(GamePlayerOwner __instance, ECommand command, ref InputNode.ETranslateResult __result)
     {
         if (command == ECommand.ToggleInventory) return BeforeInventory(command, ref __result);
+        if (command is ECommand.ChamberUnload or ECommand.UnloadMagazine or ECommand.FoldStock) return BeforeUnload(__instance, command, ref __result);
         try
         {
             if (!(command == ECommand.ExamineWeapon && PdaController.Instance is { UsesBothHands: true } || IsButton(command) && PdaController.Instance is { HasButtons: true } || IsWheel(command) && PdaController.Instance is { UsesWheel: true } && !MagazineLoading.HasKey)) return true;
@@ -71,6 +73,32 @@ internal static class PdaMouse
         catch (Exception e)
         {
             Plugin.Logger.LogError($"Keeping a mouse button from the game failed: {e}");
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// The round out of the chamber, the magazine out, the stock folded: these keys move items instead of asking the gun, so HandRequests does not
+    /// hear of them. The PDA goes down first, and then the key is pressed again. When there is nothing to take out or fold it stays.
+    /// </summary>
+    private static bool BeforeUnload(GamePlayerOwner owner, ECommand command, ref InputNode.ETranslateResult __result)
+    {
+        try
+        {
+            if (PdaController.Instance is not { } pda || owner.Player?.HandsController?.TryCast<Player.FirearmController>() is not { } gun || gun.Item?.TryCast<Weapon>() is not { } weapon) return true;
+            string? why = command switch
+            {
+                ECommand.ChamberUnload => weapon.ChamberAmmoCount > 0 ? "the round in the chamber" : null,
+                ECommand.UnloadMagazine => weapon.ReloadMode is Weapon.EReloadMode.ExternalMagazine or Weapon.EReloadMode.ExternalMagazineWithInternalReloadSupport && weapon.GetCurrentMagazine() != null ? "taking the magazine out" : null,
+                _ => ItemManipulator.CanFold(weapon, out _) ? "the stock" : null,
+            };
+            if (why == null || pda.MayUseBothHands(gun, why, false, () => owner.TranslateCommand(command))) return true;
+            __result = InputNode.ETranslateResult.Block;
+            return false;
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogError($"Putting the PDA down first failed, letting it through: {e}");
             return true;
         }
     }

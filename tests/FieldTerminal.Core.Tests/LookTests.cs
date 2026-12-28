@@ -49,6 +49,18 @@ internal static class LookTests
             float all = Reboot.Closing + Reboot.Dark + Reboot.Loading + Reboot.Opening, took = Restart(1f / 60f).Seconds;
             True(took >= all - 0.001f && took < all + 0.1f, $"{took} s");
         });
+        test("a start-up takes as long as the player wants, and a restart after it as long as ever", () =>
+        {
+            var boot = new Reboot();
+            float Takes() { float t = 0f; while (boot.IsOn) { boot.Update(1f / 120f); t += 1f / 120f; } return t; }
+            foreach ((float wanted, float takes) in new[] { (2f, 2f), (1f, 1f), (0.3f, 0.3f), (0.1f, 0.1f), (500f, 2f) })
+            {
+                boot.StartUp(wanted); Same(BootStage.Loading, boot.Stage); float took = Takes(); True(Math.Abs(took - takes) < 0.05f, $"{wanted}: {took} s");
+            }
+            foreach (float none in new[] { 0f, -1f }) { boot.StartUp(none); True(!boot.IsOn, "0 is at once"); }
+            boot.StartUp(0.3f); Takes();
+            boot.Start(); float again = Takes(); True(Math.Abs(again - Reboot.Closing - Reboot.Dark - Reboot.Loading - Reboot.Opening) < 0.05f, $"restart: {again} s");
+        });
         test("starting a restart again does nothing while it runs, and it can be ended", () =>
         {
             var boot = new Reboot();

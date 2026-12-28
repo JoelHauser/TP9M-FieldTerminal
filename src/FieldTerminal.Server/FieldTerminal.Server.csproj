@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>FieldTerminal.Server</AssemblyName>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- Nothing is ever copied into a game folder: the zip of tools/package.py is what gets installed. -->
+    <OutputPath>bin\$(Configuration)\TP9M-FieldTerminal\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Built against the OLDEST 4.1, never an install: a server only loads a mod that was made for its own version or an older one. -->
+    <PackageReference Include="SPTarkov.Server.Core" Version="[4.1.0]" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="SPTarkov.DI" Version="[4.1.0]" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="SPTarkov.Common" Version="[4.1.0]" ExcludeAssets="runtime" PrivateAssets="all" />
+    <None Include="bundles.json;bundles\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

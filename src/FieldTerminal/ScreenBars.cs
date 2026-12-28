@@ -9,7 +9,81 @@ namespace FieldTerminal;
 /// <param name="Note">What was just set.</param>
 /// <param name="Zoom">How close the map is, 0 to 1. Null without a map.</param>
 /// <param name="Moved">The map is not where the player is.</param>
-internal readonly record struct PageState(string Message, string Note, bool TwoHands, string Place, string Who, float? Zoom, bool Moved);
+/// <param name="Battery">Whole percent. Null: none that counts.</param>
+/// <param name="Blinks">Its sign blinks, and this is the moment without it.</param>
+internal readonly record struct PageState(string Message, string Note, bool TwoHands, string Place, string Who, float? Zoom, bool Moved, int? Battery = null, bool Blinks = false);
+
+/// <summary>How much is left in the battery, beside the clock and a little higher than its digits: a thin frame with a bar in it, or a solid one with a number.</summary>
+internal sealed class BatterySign
+{
+    // Both pictures are 22 by 12 of the page's units, see make_chrome.py. The rest of the width is the knob.
+    // Each interface has its own size for it, see Skin.Battery.
+    public const float Gap = 5f;
+    private const float Wide = 22f, High = 12f, Body = 20f, FillX = 2.1f, FillY = 3.1f, FillWide = 15.8f, FillHigh = 5.8f;
+    private readonly float _size;
+    private readonly PdaScreen _screen;
+    private readonly RectTransform _root, _bar, _solid;
+    private readonly TextMeshProUGUI _number;
+    private readonly RawImage? _frame, _usedPart, _leftPart;
+    private readonly Image _fill;
+    private readonly bool _inTitle;
+    private (int?, bool, bool, PdaBatteryColours, Color, Color)? _shown;
+
+    /// <param name="inTitle">It lies on the accent, so nothing of it can have that colour.</param>
+    public BatterySign(PdaScreen screen, Transform canvas, Spot at, bool inTitle)
+    {
+        (_inTitle, _screen, _size) = (inTitle, screen, at.Wide / Wide);
+        float k = _size, wide = at.Wide, high = High * k;
+        _root = PdaScreen.Place(canvas, at.X, at.Y + (at.High - high) / 2f, wide, high);
+        _bar = PdaScreen.Place(_root, 0f, 0f, wide, high);
+        _frame = PdaScreen.Picture(_bar, PdaScreen.Battery, 0f, 0f, wide, high, Palette.Text);
+        _fill = PdaScreen.Box(_bar, FillX * k, FillY * k, FillWide * k, FillHigh * k, Palette.Accent);
+
+        _solid = PdaScreen.Place(_root, 0f, 0f, wide, high);
+        _usedPart = PdaScreen.Picture(_solid, PdaScreen.BatteryFull, 0f, 0f, wide, high, Palette.Ash);
+        _leftPart = PdaScreen.Picture(_solid, PdaScreen.BatteryFull, 0f, 0f, wide, high, Palette.Accent);
+        // In the middle of its digits, not of a line of text.
+        _number = screen.Text(_solid, 0f, 0f, Body * k, high, 10.5f * k, Palette.Ink, TextAlignmentOptions.Capline);
+        Show(null, false);
+    }
+
+    public void Show(int? percent, bool hidden)
+    {
+        Settings set = Plugin.Settings;
+        bool number = set.BatteryNumber.Value;
+        PdaBatteryColours colours = set.BatteryColours.Value;
+        var now = (percent, hidden, number, colours, Palette.Accent, Palette.Text);
+        if (_shown == now) return;
+        _shown = now;
+        PdaScreen.Touched = true;
+        _root.gameObject.SetActive(percent != null && !hidden);
+        if (percent is not { } left) return;
+        _bar.gameObject.SetActive(!number);
+        _solid.gameObject.SetActive(number);
+        PageColours page = set.Colours;
+        if (!number)
+        {
+            // A little quieter than the clock.
+            if (_frame != null) _frame.color = (_inTitle ? Palette.Ink : Palette.Text) with { a = 0.8f };
+            _fill.color = Palette.Seen(_inTitle ? BatteryLook.OnTitle(left, colours, page) : BatteryLook.Colour(left, colours, page));
+            _fill.rectTransform.sizeDelta = new Vector2(BatteryLook.Filled(left) * FillWide * _size, FillHigh * _size);
+            return;
+        }
+        (int kept, int used, int digits) = BatteryLook.Solid(left, colours, _inTitle ? page with { Accent = page.Ink } : page);
+        if (_usedPart != null) _usedPart.color = Palette.Seen(used);
+        if (_leftPart != null)
+        {
+            // The same picture, cut off where the charge ends.
+            float part = left >= 100 ? 1f : BatteryLook.Filled(left) * Body / Wide;
+            _leftPart.color = Palette.Seen(kept);
+            _leftPart.uvRect = new Rect(0f, 0f, part, 1f);
+            _leftPart.rectTransform.sizeDelta = new Vector2(Wide * _size * part, High * _size);
+        }
+        _number.color = Palette.Seen(digits);
+        // As large in every interface: the handheld's letters are smaller elsewhere.
+        _screen.Fit(_number, $"{left}", (_inTitle ? 9.6f : 10.5f) * _size / _screen.Skin.LetterSize, (Body - 3.5f) * _size, false);
+    }
+}
 
 /// <summary>The line under the tabs: what belongs to the page that is shown.</summary>
 internal sealed class ContextBar
@@ -117,7 +191,7 @@ internal sealed class FootBar
     private readonly TextMeshProUGUI _message;
     private readonly List<Hint> _hints = [];
     private readonly float _height;
-    private string _shown = "-";
+    private (string, string, int, PdaPage, PdaUnit, int)? _shown;
 
     public FootBar(PdaScreen screen, Transform canvas, Spot at)
     {
@@ -133,7 +207,8 @@ internal sealed class FootBar
         TaskListView tasks = screen.Tasks;
         bool scrolls = page == PdaPage.Notices ? screen.Notices.CanScroll : page == PdaPage.Stats && screen.Stats.CanScroll, zooms = page == PdaPage.Map && now.Zoom != null, show = Plugin.Settings.Hints.Value;
         bool layers = page == PdaPage.Map && screen.Layers.IsOpen, grouped = page == PdaPage.Settings && screen.Options.Cursor.Groups.Count > 0, map = page == PdaPage.Map && PdaMap.Now != null;
-        string state = $"{now.Message}|{now.Note}|{now.TwoHands}|{page}|{scrolls}|{zooms}|{tasks.Count > 0}|{map}|{now.Moved}|{layers}|{grouped}|{show}|{screen.Unit.Kind}|{Plugin.Settings.KeyState}";
+        static int Bits(params bool[] all) { int bits = 0; foreach (bool on in all) bits = bits << 1 | (on ? 1 : 0); return bits; }
+        var state = (now.Message, now.Note, Bits(now.TwoHands, scrolls, zooms, tasks.Count > 0, map, now.Moved, layers, grouped, show, now.Battery <= LowBattery.Low), page, screen.Unit.Kind, Plugin.Settings.KeyState);
         if (state == _shown) return;
         _shown = state;
         PdaScreen.Touched = true;
@@ -160,9 +235,10 @@ internal sealed class FootBar
         {
             string? turned = keys.WheelModifier.Value == KeyCode.None ? null : $"{Name(keys.WheelModifier.Value)} + Wheel";
             bool closer = keys.Wheel.Value == PdaWheel.Distance, moves = page == PdaPage.Map ? zooms : page == PdaPage.Settings || (page == PdaPage.Tasks ? tasks.Count > 0 : scrolls);
+            if (now.Battery <= LowBattery.Low && keys.ChangeBattery.Value != KeyCode.None) hints.Add((Name(keys.ChangeBattery.Value), "Battery"));
             if (page == PdaPage.Map && now.Moved) hints.Add((Name(keys.Select.Value), "Centre"));
             if ((closer ? "Wheel" : turned) is { } near) hints.Add((near, "Closer"));
-            if (moves && (closer ? turned : "Wheel") is { } wheel) hints.Add((wheel, page switch { PdaPage.Map => "Zoom", PdaPage.Settings => "Pick", _ => "Scroll" }));
+            if (hints.Count < 3 && moves && (closer ? turned : "Wheel") is { } wheel) hints.Add((wheel, page switch { PdaPage.Map => "Zoom", PdaPage.Settings => "Pick", _ => "Scroll" }));
             if (hints.Count < 3 && map) hints.Add((Name(keys.Down.Value), "Layers"));
             if (hints.Count < 3 && grouped && keys.TabModifier.Value != KeyCode.None) hints.Add(($"{Name(keys.TabModifier.Value)} + {Name(keys.Down.Value)}", "Group"));
             // Three at most, or they reach the raid time.
@@ -204,6 +280,6 @@ internal sealed class FootBar
     {
         KeyCode.UpArrow => "Up", KeyCode.DownArrow => "Down", KeyCode.LeftArrow => "Left", KeyCode.RightArrow => "Right",
         KeyCode.Return => "Enter", KeyCode.LeftControl or KeyCode.RightControl => "Ctrl", KeyCode.LeftAlt or KeyCode.RightAlt => "Alt",
-        KeyCode.LeftShift or KeyCode.RightShift => "Shift", KeyCode.LeftBracket => "[", KeyCode.RightBracket => "]", KeyCode.Mouse0 => "Left mouse", KeyCode.Mouse1 => "Right mouse", KeyCode.Mouse2 => "Middle mouse", _ => key.ToString(),
+        KeyCode.LeftShift or KeyCode.RightShift => "Shift", KeyCode.PageUp => "PgUp", KeyCode.PageDown => "PgDn", KeyCode.LeftBracket => "[", KeyCode.RightBracket => "]", KeyCode.Mouse0 => "Left mouse", KeyCode.Mouse1 => "Right mouse", KeyCode.Mouse2 => "Middle mouse", _ => key.ToString(),
     };
 }

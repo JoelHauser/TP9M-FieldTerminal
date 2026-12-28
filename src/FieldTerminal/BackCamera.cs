@@ -82,6 +82,35 @@ internal sealed class BackCamera
         return true;
     }
 
+    /// <summary>
+    /// While the raid is loading, in two steps: making it, and letting it join the game's drawing and leave again. Opening it for the first time took a tenth of a
+    /// second. It draws nothing here. What does not work now is tried again when the player opens it.
+    /// </summary>
+    public string? Warm(bool wakes)
+    {
+        if (IsOpen) return null;
+        try
+        {
+            if (!wakes)
+            {
+                Ready();
+                return (_kept ??= Compat.WorldCamera.Make(DrawnWide, DrawnHigh, _without)) == null ? "camera, not there yet" : "camera";
+            }
+            if (_kept is not { IsGone: false } kept) return null;
+            kept.Wake();
+            kept.Rest();
+            return "camera, joined and left";
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogInfo($"The camera is made when it is opened: {e.Message}");
+            Compat.WorldCamera? made = _kept;
+            _kept = null;
+            made?.Destroy();
+            return null;
+        }
+    }
+
     private void Ready()
     {
         if (_copy == null)

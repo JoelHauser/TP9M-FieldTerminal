@@ -140,6 +140,19 @@ internal static class SatelliteTests
             True(y > 1f && Math.Abs(x) < 0.5f, "facing east, east is up");
         });
 
+        test("Satellite: the keys go through the floors of a building, above the highest lies the view from above", () =>
+        {
+            int[] floors = [2, 3, 4];
+            var seen = new List<string>();
+            int now = 2;
+            for (int i = 0; i < 4; i++) { now = FloorSteps.Step(floors, now, 1); seen.Add(FloorSteps.Name(floors, 3, now)); }
+            for (int i = 0; i < 4; i++) { now = FloorSteps.Step(floors, now, -1); seen.Add(FloorSteps.Name(floors, 3, now)); }
+            string all = string.Join(", ", seen);
+            True(all == "Ground floor, Floor 2, From above, From above, Floor 2, Ground floor, Basement, Basement", all);
+            True(FloorSteps.Step([5], 5, 1) == 0, "floor steps"); True(FloorSteps.Step([5], 0, -1) == 5, "floor steps"); True(FloorSteps.Step([5], 99, -1) == 5, "floor steps"); // one it does not know counts as from above
+            True(FloorSteps.Name([1, 2, 3], 3, 1) == "Basement 2", "floor steps"); True(FloorSteps.Name([4, 5], 0, 4) == "Ground floor", "floor steps");
+        });
+
         test("Satellite: at first only what helps to find the way is shown, and everything can be", () =>
         {
             foreach (SatelliteKind kind in new[] { SatelliteKind.Me, SatelliteKind.Friend, SatelliteKind.Extract, SatelliteKind.Transit, SatelliteKind.QuestPlace, SatelliteKind.Airdrop }) True(SatelliteChoice.Has(SatellitePreset.Navigation, kind), kind.ToString());
