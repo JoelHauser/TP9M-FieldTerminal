@@ -31,6 +31,13 @@ static class BatteryTests
             Eq(0f, PdaItem.Drain(1f, 100f, 1e6f, 20f)); Eq(30f, PdaItem.Drain(30f, 100f, 0f, 20f)); Eq(30f, PdaItem.Drain(30f, 100f, 1f, 0f));
             Eq(100, PdaItem.Percent(100f, 100f)); Eq(1, PdaItem.Percent(0.01f, 100f)); Eq(0, PdaItem.Percent(0f, 100f)); Eq(50, PdaItem.Percent(30f, 60f)); Eq(0, PdaItem.Percent(5f, 0f));
         });
+        test("Flogger's line in the menu of the PDA is short, and keeps what it sells for", () =>
+        {
+            Eq("Quick sell (2 items, ~136,697 ₽)", PdaItem.ShortSell("Quick sell (2 items, ~136,697 ₽, ~89,417 ₽ lost to flea locks)"));
+            Eq("Quick sell (Prapor 47,000 ₽)", PdaItem.ShortSell("Quick sell (Prapor 47,000 ₽, flea locked ~89,417 ₽)"));
+            Eq("Quick sell (can't be sold)", PdaItem.ShortSell("Quick sell (can't be sold, flea locked ~89,417 ₽)"));
+            foreach (string same in new[] { "", "Quick sell", "Quick sell (2 items)", "Quick sell (2 items, ~136,697 ₽)", "Quick sell (flea ~5 ₽)", "lost to flea locks)" }) Eq(same, PdaItem.ShortSell(same));
+        });
         test("three batteries, each with its own look and a time inside the range of the settings", () =>
         {
             Eq(3, Batteries.All.Count); Eq(3, Batteries.All.Select(b => b.Template).Distinct().Count()); Eq(3, Batteries.All.Select(b => b.Shape).Distinct().Count());

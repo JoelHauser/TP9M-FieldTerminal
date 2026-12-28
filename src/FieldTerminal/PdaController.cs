@@ -258,6 +258,8 @@ public sealed class PdaController(IntPtr pointer) : MonoBehaviour(pointer)
         Plugin.Settings.Save(true);
     }
 
+    private void LateUpdate() => PdaInInventory.KeepNames();
+
     private void Update()
     {
         _work.NextFrame(Time.unscaledDeltaTime);

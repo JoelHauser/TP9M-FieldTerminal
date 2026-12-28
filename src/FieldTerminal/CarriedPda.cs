@@ -239,7 +239,8 @@ internal static class PdaInInventory
         Try(harmony, typeof(EFT.Trading.Assortment), nameof(EFT.Trading.Assortment.GetSchemeForItem), null, new HarmonyMethod(typeof(PdaInInventory), nameof(KeepPrice)));
         Try(harmony, typeof(EFT.UI.DragAndDrop.TradingItemView), nameof(EFT.UI.DragAndDrop.TradingItemView.UpdateInfo), null, new HarmonyMethod(typeof(PdaInInventory), nameof(KeepLit)));
         Try(harmony, typeof(ItemViewStats), nameof(ItemViewStats.SetStaticInfo), null, new HarmonyMethod(typeof(PdaInInventory), nameof(MarkSpecial)));
-        Try(harmony, typeof(EFT.UI.ItemUiContext), nameof(EFT.UI.ItemUiContext.GetItemContextInteractions), null, new HarmonyMethod(typeof(PdaInInventory), nameof(OfferUnload)));
+        Try(harmony, typeof(EFT.UI.ItemUiContext), nameof(EFT.UI.ItemUiContext.GetItemContextInteractions), null, new HarmonyMethod(typeof(PdaInInventory), nameof(OfferUnload)) { priority = Priority.Last }); // Flogger has added its line by then
+        Try(harmony, typeof(EFT.UI.DragAndDrop.GridItemView), nameof(EFT.UI.DragAndDrop.GridItemView.UpdateTag), null, new HarmonyMethod(typeof(PdaInInventory), nameof(NameStays)));
     }
 
     private static void Try(Harmony harmony, Type type, string method, HarmonyMethod? before, HarmonyMethod? after)
@@ -289,6 +290,7 @@ internal static class PdaInInventory
         try
         {
             if (__result == null || itemContext?.Item is not { } pda || pda.StringTemplateId != PdaItem.Template) return;
+            ShortenSell(__result);
             if (itemContext.ViewType is not (EItemViewType.Inventory or EItemViewType.InventoryWithoutDiscard or EItemViewType.InventoryDuringMatching)) return;
             if (OwnerOf(pda) == null || !CarriedPda.Contents(pda).Any() || __result._dynamicInteractions is not { } lines || lines.ContainsKey(UnloadText)) return;
             UnityEngine.Sprite? sign = null;
@@ -297,6 +299,63 @@ internal static class PdaInInventory
             lines.Add(UnloadText, new EFT.UI.DynamicContextInteraction(UnloadText, UnloadText, (Action)(() => Unload(pda)), sign, null, null));
         }
         catch (Exception e) { Tell("The PDA's menu has no line for the battery", e); }
+    }
+
+    private static void ShortenSell(EFT.UI.ContextInteractions<EItemInfoButton> menu)
+    {
+        try
+        {
+            if (menu._dynamicInteractions is not { } lines) return;
+            EFT.UI.DynamicContextInteraction? sell = null;
+            foreach (var line in lines) if (line.Value?.Id == PdaItem.QuickSell) sell = line.Value;
+            if (sell == null) return;
+            string text = PdaItem.ShortSell(sell.Key);
+            if (text == sell.Key || lines.ContainsKey(text)) return;
+            var instead = new EFT.UI.DynamicContextInteraction(sell.Id, text, sell._callback, sell.Icon, null, null);
+            lines.Remove(sell.Key);
+            lines.Add(text, instead);
+        }
+        catch (Exception e) { Tell("Flogger's line in the PDA's menu stays long", e); }
+    }
+
+    // Icons of the PDA in the inventory whose tag was looked at just now, and until which frame to watch them.
+    private static readonly List<(EFT.UI.DragAndDrop.GridItemView View, int Until)> Named = [];
+
+    /// <summary>
+    /// UI Fixes makes room for a tag on small containers and hides their name for that, two frames after this, and also when there is no tag.
+    /// So the PDA lost its name whenever a battery went in or out. With a real tag it does as the player has chosen there.
+    /// </summary>
+    private static void NameStays(EFT.UI.DragAndDrop.GridItemView __instance)
+    {
+        try
+        {
+            if (__instance.Item is { } item && item.StringTemplateId == PdaItem.Template) Named.Add((__instance, UnityEngine.Time.frameCount + 5));
+        }
+        catch (Exception e) { Tell("The PDA's name may be missing on its icon", e); }
+    }
+
+    /// <summary>Every frame, after everything that waits for the next frame and before it is drawn.</summary>
+    internal static void KeepNames()
+    {
+        if (Named.Count == 0) return;
+        try
+        {
+            for (int i = Named.Count - 1; i >= 0; i--)
+            {
+                (EFT.UI.DragAndDrop.GridItemView view, int until) = Named[i];
+                // The game uses these again for other items.
+                if (view == null || UnityEngine.Time.frameCount > until || view.Item is not { } item || item.StringTemplateId != PdaItem.Template) { Named.RemoveAt(i); continue; }
+                if (view._tagColor is { } tag && tag != null && tag.gameObject.activeSelf || view.IsBeingExamined.Value) continue;
+                if (view.Caption is not { } name || name == null || name.gameObject.activeSelf) continue;
+                name.gameObject.SetActive(true);
+                if (Told.Add("name")) Plugin.Logger.LogInfo("The PDA keeps its name on its icon");
+            }
+        }
+        catch (Exception e)
+        {
+            Named.Clear();
+            Tell("The PDA's name may be missing on its icon", e);
+        }
     }
 
     /// <summary>The player's own things only: not those in a body, at a trader or on the flea market.</summary>
@@ -373,11 +432,12 @@ internal static class PdaInInventory
     }
 
     /// <summary>The sign SPEC on the item. The game goes by the kind of item, and to it the PDA is a container.</summary>
-    private static void MarkSpecial(ItemViewStats __instance, Item item, bool examined)
+    private static void MarkSpecial(ItemViewStats __instance, Item item, bool examined, bool __runOriginal)
     {
         try
         {
-            if (!examined || item == null || item.StringTemplateId != PdaItem.Template) return;
+            // UI Fixes leaves all signs out on some flea market offers, and skips the game's own work for that.
+            if (!__runOriginal || !examined || item == null || item.StringTemplateId != PdaItem.Template) return;
             if (__instance._specialIcon is not { } sign || sign == null) return;
             UnityEngine.Sprite picture = EFT.Utilities.ResourcesCache.Pop<UnityEngine.Sprite>("Special Icons/icon_special_item");
             if (picture == null) return;
