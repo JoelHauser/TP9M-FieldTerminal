@@ -2,7 +2,7 @@
 
 **Branch `spt-4.1`**: the SPT 4.1.x version (BepInEx 5, Mono, net472). See "SPT 4.1" below first; the rest was written for the 5.0 version on the other branch and holds for both unless it says otherwise.
 
-SPT 5.0 client mod (BepInEx 6 IL2CPP, .NET 10, Harmony) with a small server mod. Fork of Maximozev/TP9M-FieldTerminal, reworked into a Zone-style PDA. Players read `README.md`; this file is for whoever works on the code.
+SPT 5.0 client mod (BepInEx 6 IL2CPP, .NET 10, Harmony) with a small server mod. A Zone-style PDA, made by Maximozev and JoelHauser together. Players read `README.md`; this file is for whoever works on the code.
 
 ## State
 

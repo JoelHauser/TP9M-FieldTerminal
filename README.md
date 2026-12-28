@@ -6,7 +6,7 @@ A worn, metal-cased PDA for your raids in SPT. Press `J` and your character take
 
 **[Download](https://github.com/JoelHauser/TP9M-FieldTerminal/releases/latest)** for SPT 4.1 and SPT 5.0. Both have the same features.
 
-*A fork of [TP9M-FieldTerminal](https://github.com/Maximozev/TP9M-FieldTerminal) by Maximozev. It replaces the original: use one or the other.*
+*Made by [Maximozev](https://github.com/Maximozev) and [JoelHauser](https://github.com/JoelHauser).*
 
 **On this page:** [New in 1.1.0](#new-in-110) · [Install](#install) · [Keys](#keys) · [The PDA and its battery](#the-pda-and-its-battery) · [What it does](#what-it-does) · [Settings](#settings) · [Works with](#works-with) · [Problems](#if-something-does-not-work)
 
@@ -48,7 +48,7 @@ The [release](https://github.com/JoelHauser/TP9M-FieldTerminal/releases/tag/v1.1
 4. Install Dynamic Maps for your SPT.
 5. Buy the PDA from Prapor, put it anywhere in your gear, go into a raid and press `J`.
 
-**Updating from 1.0.0 or older, or from the original mod:** unpack the zip over the old files. Your settings stay. The PDA is an item now, so buy one, or [switch that off](#no-item-no-batteries).
+**Updating from 1.0.0 or older:** unpack the zip over the old files. Your settings stay. The PDA is an item now, so buy one, or [switch that off](#no-item-no-batteries).
 
 **Removing it:** do this first, while the mod is still installed: take the battery out of every PDA you have, then sell or discard them. Then close the game and the server and delete `BepInEx/plugins/TP9M-FieldTerminal` and `SPT_Runtime/user/mods/TP9M-FieldTerminal`. Delete `BepInEx/config/com.maximozev.fieldterminal.cfg` too if you want the settings gone.
 
@@ -207,7 +207,7 @@ You need none of these.
 |---|---|
 | [Satellite](https://github.com/mrfums/satellite/releases) 2.0.1 | Photographs from above, with the floors inside buildings. For SPT 5.0 take the zip with `spt5` in its name. The first time, take the full zip: `NoMaps` has no pictures in it. With Satellite alone the map page works too. |
 | [UI Fixes](https://github.com/tyfon7/UIFixes) | The PDA keeps its name on its icon. A tag you give it is shown as you set it there. |
-| Flogger | Its Quick sell line works on the PDA too, and is kept short so that the menu stays narrow |
+| [Flogger](https://sp-mod.com/mod/3227/flogger) by Fums | Its Quick sell line works on the PDA too, and is kept short so that the menu stays narrow |
 | [Continuous Load Ammo](https://github.com/ozen-m/SPT-ContinuousLoadAmmo) | The PDA makes way when you load a magazine, and your weapon comes back afterwards |
 | [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul/releases) | The pistol is held beside the PDA and goes back to its stance afterwards. SPT 4.1 only. |
 | [SMOKER](https://github.com/JoelHauser/Smoker) 2.1.1 or newer | Smoke while you use the PDA, and look at the cigarette with `Alt` + `L`. 2.1.1 is not out yet. |
@@ -225,6 +225,6 @@ See [docs/BUILDING.md](docs/BUILDING.md) for the build and the sources of the mo
 
 ## Credits and license
 
-Original mod by [Maximozev](https://github.com/Maximozev/TP9M-FieldTerminal). This fork, with the new PDA, screen, animations, mouse and sounds, by [JoelHauser](https://github.com/JoelHauser). The devices, their textures and the electronic sounds are original. Its look is a nod to the S.T.A.L.K.E.R. games; nothing from them is included, and this mod has no connection to them. The handling sounds are played from your own game installation and are not included. The maps come from separate mods, which are not included: Dynamic Maps by mpstark, CJ, acidphantasm and contributors, and Satellite by Fums, whose map scans are under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
+Made by [Maximozev](https://github.com/Maximozev) and [JoelHauser](https://github.com/JoelHauser). The devices, their textures and the electronic sounds are original. Its look is a nod to the S.T.A.L.K.E.R. games; nothing from them is included, and this mod has no connection to them. The handling sounds are played from your own game installation and are not included. The maps come from separate mods, which are not included: Dynamic Maps by mpstark, CJ, acidphantasm and contributors, and Satellite by Fums, whose map scans are under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
 
 MIT license, see [LICENSE](LICENSE).
