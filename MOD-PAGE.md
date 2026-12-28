@@ -14,6 +14,20 @@ The mouse works right on its screen, and the thumbs press the buttons for what y
 
 `Ctrl` + `J` takes your pistol out beside it. Reloading needs both hands, so the PDA is put away first and comes back afterwards. On a quick reload it just drops out of the way, still switched on.
 
+![Battery. Yours to carry and keep charged.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-battery.jpg)
+
+![The PDA is an item: 100,000 roubles from Prapor at loyalty level 1, AA batteries inside](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/item.jpg)
+
+Put it on a number key if you like. Want to try it for free? Send this to **Commando** in the in-game messages:
+
+`spt give 6b2fa3d45e81c07b92f4d001 1`
+
+![Screen time: AA batteries 20 minutes, rechargeable battery 45 minutes, GreenBat 180 minutes](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/batteries.jpg)
+
+The charge only goes down while the PDA is out, and the screen warns you when it gets low. With the PDA in both hands, press `R`: your character turns it over, opens the cover and puts in a fresh one.
+
+**No item, no batteries?** Press `F12`, open **Realism** and set **PDA type** to **Original**. Or keep the item and switch off only **Needs batteries**. You can also change how long each battery lasts and which ones fit.
+
 ![Map. The map, while you walk.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-2-map.jpg)
 
 ![The map in the three themes: Zone, Handheld and Field](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/map.jpg)
