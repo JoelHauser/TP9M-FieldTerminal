@@ -119,3 +119,5 @@ You do not need any of these.
 {.endtabset}
 
 ![Raid ends in 00:00](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/off.jpg)
+
+Like the mod? You can [support Maximozev on Ko-fi](https://ko-fi.com/maximozev).
