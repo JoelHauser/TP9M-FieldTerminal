@@ -46,7 +46,6 @@ internal sealed class SatelliteTiles
         _inside = _layers[(int)TileKind.Floor] = SatelliteMap.Part("Floor", root);
     }
 
-    public int Count => _tiles.Count;
 
     /// <summary>Hands a finished picture to the graphics card.</summary>
     public void Take(ReadyTile ready, SatelliteMapInfo map)

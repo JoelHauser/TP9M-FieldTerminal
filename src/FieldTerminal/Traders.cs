@@ -1,7 +1,6 @@
 using Comfort.Common;
 using EFT;
 using EFT.Trading;
-
 using UnityEngine;
 using PictureTask = System.Threading.Tasks.Task<UnityEngine.Sprite>;
 

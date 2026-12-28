@@ -104,7 +104,12 @@ public sealed class FilmMaker
     public void End() { lock (_lock) { _ends = true; Monitor.PulseAll(_lock); } }
 
     /// <summary>Waits for the end, but not forever: the game is being closed.</summary>
-    public void Wait(int most) { foreach (Thread thread in _threads) thread.Join(most); }
+    /// <param name="most">Milliseconds, for all of them together.</param>
+    public void Wait(int most)
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        foreach (Thread thread in _threads) thread.Join(Math.Max(0, most - (int)waited.ElapsedMilliseconds));
+    }
 
     private void Work(int wide, int high)
     {

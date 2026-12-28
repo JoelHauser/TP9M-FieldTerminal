@@ -379,7 +379,7 @@ public sealed partial class PdaController : MonoBehaviour
         StartWaiting();
 
         PdaMode mode = _rules.Mode;
-        UpdateSmoke(mode, now, Time.deltaTime);
+        UpdateSmoke(mode, now);
         if (mode != _lastMode)
         {
             string why = mode != PdaMode.Hidden ? "" : _hurried ? ", for another item" : now.LongAction ? ", for a longer action" : now.HoldingOtherItem ? ", something else is in the hands" : "";
@@ -425,7 +425,7 @@ public sealed partial class PdaController : MonoBehaviour
         if (_device == null) return;
 
         float dt = Time.deltaTime;
-        _poses.Update(dt, false);
+        _poses.Update(dt);
         if (_poses.Phase == PosePhase.Hidden) { Remove(); return; }
 
         bool atEase = BothHandsWanted && _rules.Visible && !_hands.IsVaulting && !_reach.IsOn && !now.LongAction;
@@ -498,7 +498,7 @@ public sealed partial class PdaController : MonoBehaviour
     /// A cigarette is in the lips, and the left hand goes to it: at once when the player asked for a look, else only when nobody uses the PDA. The PDA stays on, and
     /// its keys go on working.
     /// </summary>
-    private void UpdateSmoke(PdaMode mode, PlayerContext now, float dt)
+    private void UpdateSmoke(PdaMode mode, PlayerContext now)
     {
         bool can = mode == PdaMode.TwoHanded && _poses.Phase == PosePhase.Holding && _rules.Visible && _hands!.AreEmpty && !now.LongAction && !_hands.IsVaulting && !_reach.IsOn && !_player!.IsSprintEnabled
             && _device != null && !_lens.IsOpen && _waiting == null && !_swap.IsOn;
@@ -1037,7 +1037,7 @@ public sealed partial class PdaController : MonoBehaviour
     /// <summary>After the PDA has been placed: where the lamp is now, and where it shines.</summary>
     private void UpdateTorch(float dt)
     {
-        bool on = _torch && _model.Unit.Lamp != null && _rules.Mode == PdaMode.OneHanded && _poses.Phase is PosePhase.Drawing or PosePhase.Holding && _torch && _poses.DeviceVisible && _oneHand > 0.6f && _lowered < OutOfView * 0.5f;
+        bool on = _torch && _model.Unit.Lamp != null && _rules.Mode == PdaMode.OneHanded && _poses.Phase is PosePhase.Drawing or PosePhase.Holding && _poses.DeviceVisible && _oneHand > 0.6f && _lowered < OutOfView * 0.5f;
         if (_model.Unit.Lamp is { } lamp) _lamp.Update(on, _device!.transform.TransformPoint(At(lamp)), Beam(), dt);
         _body?.Flash(on);
     }
@@ -1383,7 +1383,7 @@ public sealed partial class PdaController : MonoBehaviour
     /// <summary>Another interface was picked: the PDA restarts with it, and goes on where it was.</summary>
     private void UpdateRestart(float dt)
     {
-        bool moving = _screen!.IsBooting, built = false;
+        bool moving = _screen!.IsBooting, built;
         if (moving) built = _screen.Restart(dt);
         else if (_screen.Follow(Plugin.Settings, _power.State == ScreenState.On && _poses.DeviceVisible, out built)) moving = true;
         if (moving) _contentMoves = 3;
