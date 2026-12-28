@@ -206,7 +206,7 @@ internal sealed class FootBar
         PdaPage page = screen.Page;
         TaskListView tasks = screen.Tasks;
         bool scrolls = page == PdaPage.Notices ? screen.Notices.CanScroll : page == PdaPage.Stats && screen.Stats.CanScroll, zooms = page == PdaPage.Map && now.Zoom != null, show = Plugin.Settings.Hints.Value;
-        bool layers = page == PdaPage.Map && screen.Layers.IsOpen, grouped = page == PdaPage.Settings && screen.Options.Cursor.Groups.Count > 0, map = page == PdaPage.Map && PdaMap.Now != null;
+        bool layers = page == PdaPage.Map && screen.Layers.IsOpen, grouped = page == PdaPage.Settings && screen.Options.Cursor.Groups.Count > 0, map = page == PdaPage.Map && PdaMap.Now != null && Plugin.Settings.LayersList.Value;
         static int Bits(params bool[] all) { int bits = 0; foreach (bool on in all) bits = bits << 1 | (on ? 1 : 0); return bits; }
         var state = (now.Message, now.Note, Bits(now.TwoHands, scrolls, zooms, tasks.Count > 0, map, now.Moved, layers, grouped, show, now.Battery <= LowBattery.Low), page, screen.Unit.Kind, Plugin.Settings.KeyState);
         if (state == _shown) return;
@@ -223,7 +223,7 @@ internal sealed class FootBar
         else if (!now.TwoHands)
         {
             hints.Add(($"{Name(keys.HandsModifier.Value)} + {Name(keys.Key.Value)}", "Two hands"));
-            if (screen.Unit.Lamp != null && keys.Torch.Value != KeyCode.None) hints.Add((Name(keys.Torch.Value), "Light"));
+            if (screen.Unit.Lamp != null && keys.HasTorch.Value && keys.Torch.Value != KeyCode.None) hints.Add((Name(keys.Torch.Value), "Light"));
         }
         else if (layers)
         {
@@ -242,7 +242,7 @@ internal sealed class FootBar
             if (hints.Count < 3 && map) hints.Add((Name(keys.Down.Value), "Layers"));
             if (hints.Count < 3 && grouped && keys.TabModifier.Value != KeyCode.None) hints.Add(($"{Name(keys.TabModifier.Value)} + {Name(keys.Down.Value)}", "Group"));
             // Three at most, or they reach the raid time.
-            if (hints.Count < 3 && keys.Look.Value != KeyCode.None) hints.Add((Name(keys.Look.Value), "Look"));
+            if (hints.Count < 3 && keys.UsesPointer.Value && keys.Look.Value != KeyCode.None) hints.Add((Name(keys.Look.Value), "Look"));
         }
 
         while (_hints.Count < hints.Count) _hints.Add(New());

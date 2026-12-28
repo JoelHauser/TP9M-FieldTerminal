@@ -28,9 +28,17 @@ internal static class RaidTests
     {
         test("pages go one by one and stop at the ends", () =>
         {
-            Eq(PdaPage.Tasks, PdaPages.Beside(PdaPage.Map, 1)); Eq(PdaPage.Notices, PdaPages.Beside(PdaPage.Tasks, 1));
-            Eq(PdaPage.Settings, PdaPages.Beside(PdaPage.Settings, 1)); Eq(PdaPage.Map, PdaPages.Beside(PdaPage.Map, -1));
-            Eq(PdaPage.Map, PdaPages.After(PdaPage.Settings));
+            Func<PdaPage, bool> all = _ => true;
+            Eq(PdaPage.Tasks, PdaPages.Beside(PdaPage.Map, 1, all)); Eq(PdaPage.Notices, PdaPages.Beside(PdaPage.Tasks, 1, all));
+            Eq(PdaPage.Settings, PdaPages.Beside(PdaPage.Settings, 1, all)); Eq(PdaPage.Map, PdaPages.Beside(PdaPage.Map, -1, all));
+            Eq(PdaPage.Tasks, PdaPages.Beside(PdaPage.Tasks, 0, all)); Eq(PdaPage.Map, PdaPages.After(PdaPage.Settings, all));
+        });
+        test("pages that are switched off are skipped", () =>
+        {
+            Func<PdaPage, bool> noDiary = p => p != PdaPage.Notices, two = p => p is PdaPage.Map or PdaPage.Tasks;
+            Eq(PdaPage.Stats, PdaPages.Beside(PdaPage.Tasks, 1, noDiary)); Eq(PdaPage.Tasks, PdaPages.Beside(PdaPage.Stats, -1, noDiary));
+            Eq(PdaPage.Stats, PdaPages.After(PdaPage.Tasks, noDiary));
+            Eq(PdaPage.Tasks, PdaPages.Beside(PdaPage.Tasks, 1, two)); Eq(PdaPage.Map, PdaPages.After(PdaPage.Tasks, two));
         });
         test("what was done before the raid is no news", () =>
         {
@@ -122,6 +130,18 @@ internal static class RaidTests
             try { LooseCall.Invoke(new Old(), "Gone"); } catch (MissingMethodException) { return; }
             throw new Exception("a missing function has to be an error");
         });
+        test("settings of the version before are carried over under their new names, once, and only what was changed", () =>
+        {
+            const string old = "## Made by BepInEx\n\n[Keys]\n\n# Default value: L\nLook the PDA over = K\nMap floor up = PageUp\nPDA key = J\n\n[Handling]\n\nSway = 2\nHolding distance = 0.85\n\n[Look]\n\nTheme = Standard\nCase paint = White\n\n[Mouse pointer]\n\nLook around = Mouse2\n\n[Mouse]\n\nLook around = Mouse1\n";
+            string now = OldSettings.Carry(old, out IReadOnlyList<string> told) ?? throw new Exception("nothing was carried over");
+            foreach (string part in new[] { "[Keys]\n\nInspect = K\n", "[Screen]\n\nMotion = 1.4\n", "[Screen]\n\nCloseness = 0.39\n", "Theme = Original\n", "Case paint = White\n", "Look the PDA over = K\n", "# Default value: L\n" })
+                if (!now.Contains(part)) throw new Exception($"{part} is not in {now}");
+            Eq(false, now.Contains("Map level up")); // never changed
+            Eq(1, now.Split(new[] { "Look around = Mouse1" }, StringSplitOptions.None).Length - 1); Eq(1, now.Split(new[] { "Look around" }, StringSplitOptions.None).Length - 2); // the new name was there already
+            Eq(4, told.Count); Eq(null, OldSettings.Carry(now, out _));
+            string maps = OldSettings.Carry("[Satellite map]\nShow = Loot\nLeast value of loot = From100k\nBrightness of the photographs = 1.4\nMovement = Normal\n", out told) ?? "";
+            Eq(3, told.Count); Eq(true, maps.Contains("[Satellite view]\n\nShow = Loot\n") && maps.Contains("[Satellite loot]\n\nLeast value = From100k\n") && maps.Contains("[Satellite view]\n\nBrightness = 1.4\n")); Eq(null, OldSettings.Carry("", out _)); Eq(null, OldSettings.Carry("[Look]\nTheme = Neon\nCase paint = Gold", out _));
+        });
         test("the page to open on", () => { Eq(PdaPage.Stats, PdaPages.First(PdaStart.LastPage, PdaPage.Stats)); Eq(PdaPage.Notices, PdaPages.First(PdaStart.Diary, PdaPage.Map)); });
         test("a number setting goes in whole steps and stops at its ends", () =>
         {
@@ -146,6 +166,12 @@ internal static class RaidTests
             object state = LooseCall.Get(holder, "State")!;
             LooseCall.Set(state, "Zoom", 2.5f); LooseCall.Set(state, "Level", 3); LooseCall.Set(holder, "State", state);
             Eq((2.5f, 3), (holder.State.Zoom, holder.State.Level));
+        });
+        test("a part with another name in another version is found, and one with none of the names is an error", () =>
+        {
+            Eq(7, LooseCall.GetAny(new Newer(), "_gone", "_hidden")); Eq(7, LooseCall.GetAny(new Newer(), "_hidden", "_gone"));
+            try { LooseCall.GetAny(new Newer(), "_gone", "_lost"); } catch (MissingMemberException) { return; }
+            throw new Exception("a missing part has to be an error");
         });
         test("a part of another mod is found by what it can do", () =>
         {

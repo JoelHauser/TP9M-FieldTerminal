@@ -65,7 +65,7 @@ Part("Harmony patches", () =>
     foreach (TypeDefinition type in All(plugin))
     foreach (CustomAttribute patch in type.CustomAttributes.Where(a => a.AttributeType.Name == "HarmonyPatch"))
         foreach (MethodDefinition ours in type.Methods.Where(m => m.Name is "Prefix" or "Postfix"))
-            Fits(((TypeReference)patch.ConstructorArguments[0].Value).Resolve(), (string)patch.ConstructorArguments[1].Value, ours);
+            Fits(((TypeReference)patch.ConstructorArguments[0].Value).Resolve(), (patch.ConstructorArguments.Count > 2 && (int)patch.ConstructorArguments[2].Value == 1 ? "get_" : "") + (string)patch.ConstructorArguments[1].Value, ours); // 1: a property is read
     // The ones that are patched one by one, as they are written.
     foreach (string file in new[] { "HandRequests", "PdaMouse" })
     {

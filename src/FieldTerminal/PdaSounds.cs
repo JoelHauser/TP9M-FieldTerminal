@@ -85,7 +85,7 @@ internal sealed partial class PdaSounds
     /// <summary>Reads our own sounds, so that the first press does not have to.</summary>
     public void Prepare()
     {
-        foreach (string name in (string[])["pda_on", "pda_off", "pda_pad", "pda_scroll", "pda_denied", "pda_message", "pda_shutter"])
+        foreach (string name in (string[])["pda_on", "pda_off", "pda_click1", "pda_click2", "pda_click3", "pda_scroll1", "pda_scroll2", "pda_scroll3", "pda_denied", "pda_message", "pda_shutter"])
         {
             try { if (!_own.ContainsKey(name)) _own[name] = Load(name); }
             catch (Exception e) { ReportOnce("error", $"A PDA sound failed: {e.Message}"); }
@@ -96,10 +96,15 @@ internal sealed partial class PdaSounds
     public void Refused() => Own("pda_denied");
 
     /// <summary>The pad goes down: arrows, OK and mouse clicks alike.</summary>
-    public void Pad() => Own("pda_pad");
+    public void Pad() => Own($"pda_click{Next()}");
 
     /// <summary>One step of the wheel, or of a key that is held down.</summary>
-    public void Scroll() => Own("pda_scroll");
+    public void Scroll() => Own($"pda_scroll{Next()}");
+
+    private int _turn;
+
+    /// <summary>There are three of each, or many in a row sound like a machine. Never the same twice.</summary>
+    private int Next() => 1 + (_turn = (_turn + UnityEngine.Random.Range(1, 3)) % 3);
 
     /// <summary>A photo is taken.</summary>
     public void Shutter() => Own("pda_shutter");
@@ -127,12 +132,13 @@ internal sealed partial class PdaSounds
 
     private bool _breaks; // the sounds under way belong to something that can be broken off
 
-    public void Update(float deltaTime)
+    /// <param name="speed">How fast it is taken out and put away. Looking it over and wiping keep their time.</param>
+    public void Update(float deltaTime, float speed)
     {
         try { _game.Update(); }
         catch (Exception e) { ReportOnce("game sounds", $"Reading the game's sounds failed: {e.Message}"); }
         if (_cues.Count == 0) return;
-        _time += deltaTime;
+        _time += deltaTime * (_breaks ? 1f : speed);
         while (_cues.Count > 0 && _cues[0].At <= _time)
         {
             Action play = _cues[0].Play;

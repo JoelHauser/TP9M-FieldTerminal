@@ -4,7 +4,7 @@
 
 A worn, metal-cased PDA for your raids in SPT. Press `J` and your character takes it out, switches it on with a thumb and holds it up: **map, tasks, diary, stats and a camera**, while you keep walking. It is a real item that runs on batteries.
 
-**[Download](https://github.com/JoelHauser/TP9M-FieldTerminal/releases/latest)** for SPT 4.1 and SPT 5.0. Both have the same features.
+**[Download](https://github.com/JoelHauser/TP9M-FieldTerminal/releases/latest)** for SPT 4.1. This page describes that version. For SPT 5.0, [Maximozev's 1.1.0](https://github.com/Maximozev/TP9M-FieldTerminal/releases/latest) works the same way.
 
 *Made by [Maximozev](https://github.com/Maximozev) and [JoelHauser](https://github.com/JoelHauser).*
 
@@ -19,12 +19,18 @@ In 1.0.0 the PDA was simply there and never ran out. Now you buy it, carry it an
 | Getting the PDA | You always have it | Prapor sells it at loyalty level 1 for 100,000 roubles |
 | Power | Never runs out | Batteries, or without them if you prefer |
 | Changing the map level | No keys for it | `PgUp` and `PgDn` |
+| The mouse | Always on the PDA | Turns your view as usual, unless you switch **Use the mouse on the PDA** on |
+| Mouse wheel | Moves the PDA closer or further away | Zooms the map and scrolls. With `Alt` it moves the PDA. |
+| `J` with a pistol in your hand | Puts the pistol away | Holds the PDA beside it |
 | Metal cases | Blotchy in some light | Drawn anew, with a brushed surface |
 | Stones in the case | Six kinds | Removed |
 | Parts of the mod | Game only | Game and server |
 
 - **Added:** a battery sign on the screen, warnings, the charge on the PDA's icon, **Unload battery** in its menu, and an animation for changing the battery
 - **Added:** settings for battery life, each kind of battery, the battery sign and the start-up time
+- **Added:** automatic brightness, sprinting with the PDA lowered, a setting for how fast it is taken out, names on the map that get smaller when you zoom out, and switches for the tabs, the layers list, the camera and the light
+- **New sounds** for the power button, the keys, the wheel, messages and the camera
+- **Smoother:** the PDA follows fast turns without a hard stop
 - **Smoother:** the camera is made ready while the raid loads, and the PDA does less work in single frames
 - **Fixed:** you could empty the chamber of your pistol while holding the PDA beside it
 - **Fixed:** a very long task list pushed the text at the top out of the bar
@@ -50,24 +56,28 @@ The [release](https://github.com/JoelHauser/TP9M-FieldTerminal/releases/tag/v1.1
 
 **Updating from 1.0.0 or older:** unpack the zip over the old files. Your settings stay. The PDA is an item now, so buy one, or [switch that off](#no-item-no-batteries).
 
+**Your wheel still moves the PDA after updating?** Your old setting was kept. Set **Wheel** to **Page** in the F12 menu.
+
+**Did you download 1.1.0 for SPT 4.1 before it was replaced on 28 December 2026?** Download it again, this one is different.
+
 **Removing it:** do this first, while the mod is still installed: take the battery out of every PDA you have, then sell or discard them. Then close the game and the server and delete `BepInEx/plugins/TP9M-FieldTerminal` and `SPT_Runtime/user/mods/TP9M-FieldTerminal`. Delete `BepInEx/config/com.maximozev.fieldterminal.cfg` too if you want the settings gone.
 
 ## Keys
 
 | Key | What it does |
 |---|---|
-| `J` | Take it out in both hands, or put it away. Your weapon comes back afterwards. |
+| `J` | Take it out, or put it away. With a pistol in your hand it opens in one hand, otherwise in two. Your weapon comes back afterwards. |
 | `Ctrl` + `J` | Take your pistol out beside the PDA, or put it away again |
 | `R` | Change the battery |
 | `PgUp` / `PgDn` | Map one level up or down. `Enter` goes back to your own. |
 | `Left` / `Right` | Previous or next page. `Alt` + `J` is the next page too. |
-| `Up` / `Down` | Pick a task or a setting, or scroll. On the map: open the list of layers. |
+| `Up` / `Down` | Pick a task or a setting, or scroll. On the map: open the list of layers. You can switch that off. |
 | `Enter` | Open a task, change the picked setting, or center the map on you |
-| Mouse | Point and click on the screen, drag the map and the sliders |
-| Mouse wheel | Bring the PDA closer or further away. One step past the furthest lowers it. |
-| `Alt` + mouse wheel | Zoom the map, or scroll |
+| Mouse wheel | Zoom the map, or scroll |
+| `Alt` + mouse wheel | Bring the PDA closer or further away. One step past the furthest lowers it. |
+| Mouse | Turns your view as usual. With **Use the mouse on the PDA** on: point and click on the screen, drag the map and the sliders. |
 | `Alt` + `Up` / `Down` | On the settings page: next or previous group |
-| Hold right mouse button | Turn your view as usual |
+| Hold right mouse button | Turn your view while the mouse is on the PDA |
 | Free look key | Look around while the PDA stays where it is |
 | `L` | Look the PDA over from all sides |
 | `]` | Camera. Left click or `Enter`: photo, or start and stop a video. Wheel: zoom. Hold the right mouse button for the pointer. |
@@ -117,16 +127,17 @@ Press `F12` and open **Realism**:
 
 - **Ready at once:** one press and the page you left is there.
 - **Real buttons:** your thumbs press the button that is for what you do, and the screen reacts when it is down.
-- **Mouse:** it works right on the PDA's screen, at your in-game sensitivity, while you keep walking.
+- **Mouse, if you want it:** switch on **Use the mouse on the PDA**, and it works right on the PDA's screen while you keep walking.
 - **Weight:** the PDA moves with your steps, trails when you turn and dips when you land. Standing still, the hands tap, shift their grip or rest.
-- **As close as you like:** the wheel brings it nearer, further away or out of the way, and it stays like that.
+- **Sprinting:** the PDA goes down to your chest and comes back up afterwards. You can switch that off.
+- **As close as you like:** `Alt` and the wheel bring it nearer, further away or out of the way, and it stays like that.
 - **Night vision:** the screen stays sharp with goggles on.
 
 ### Map
 
 ![The map in the three themes: Zone, Handheld and Field](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/map.jpg)
 
-- **It follows you** as you move. Drag it to look around, and zoom with `Alt` and the wheel.
+- **It follows you** as you move. Zoom with the wheel. With the mouse on the PDA you can drag it.
 - **Levels:** `PgUp` and `PgDn`.
 - **Layers:** switch teammates, enemies, extracts, tasks, loot and more on and off.
 - **Colours:** the map takes those of your theme. You can switch that off.
@@ -179,14 +190,14 @@ Almost everything is on the PDA's own **Settings** page. It works at once and is
 | On the PDA | What you can set |
 |---|---|
 | **Look** | Theme, colours, case |
-| **Screen** | Brightness, **Battery percentage**, **Battery colours**: those of your theme, green to red, or plain. The page it opens on, a 24 hour clock, key hints. |
-| **Map** | Which map mod (Automatic takes Satellite when you have it), what is shown, **Map in theme colours**. Your own map screen stays as it is. |
-| **Hold** | How high and how close you hold it, how much it moves, what the wheel does |
+| **Screen** | Brightness, **Automatic brightness**, which tabs are shown, **Battery percentage**, **Battery colours**: those of your theme, green to red, or plain. The page it opens on, a 24 hour clock, key hints. |
+| **Map** | Which map mod (Dynamic Maps to begin with; Automatic takes Satellite when you have it), what is shown, **Layers list**, **Map in theme colours**. Your own map screen stays as it is. |
+| **Hold** | How high and how close you hold it, how much it moves, how fast it is taken out, what the wheel does, and sprinting: whether you can, and whether the PDA goes down |
 | **Sound** | Volume, key sounds, the sound for a new diary entry |
 | **Weather** | Rain and snow on or off, how quickly they gather, and when your character wipes the screen |
-| **Mouse** | Six pointers with size and colour, scroll direction, the `Tab` switch |
-| **Camera** | Flash, stabilizer, size of photos (up to 2048 x 1536) and videos (up to 1920 x 1440), 60, 90 or 120 frames per second. A video cannot have more than your game shows. |
-| **Light** | Strength, range, width, edge, colour, shadows, and whether it comes on by itself with the pistol |
+| **Mouse** | **Mouse on the PDA**, six pointers with size and colour, scroll direction, the `Tab` switch |
+| **Camera** | On or off, flash, stabilizer, size of photos (up to 2048 x 1536) and videos (up to 1920 x 1440), 60, 90 or 120 frames per second. A video cannot have more than your game shows. |
+| **Light** | On or off, strength, range, width, edge, colour, shadows, and whether it comes on by itself with the pistol |
 
 **In the F12 menu:** the keys, and everything about the item and its batteries under **Realism**:
 
