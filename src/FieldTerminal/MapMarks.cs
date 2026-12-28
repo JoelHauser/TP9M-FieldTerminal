@@ -97,19 +97,19 @@ internal sealed class MapMarks
             if (kind.Kind == MapKind.Helicopter && theirs?.GetValue(null) == null) continue; // it only makes that one when the mod for it is there
             // Before 1.3.1 the two kinds of loot cannot be told apart.
             if (kind.Kind == MapKind.ContainerLoot && !types.Any(t => t.Name == "ContainerLootMarkerProvider")) continue;
-            ConfigEntry<bool> shows = _shows[(int)kind.Kind] = config.Bind(Section, kind.Name, true, $"Shows {kind.Text} on the PDA. Your own map screen and mini map are not affected.{(theirs == null ? "" : " What is switched off in the settings of Dynamic Maps, or needs a better intelligence center there, cannot be shown here.")}");
+            ConfigEntry<bool> shows = _shows[(int)kind.Kind] = config.Bind(Section, kind.Name, true, Settings.Inside($"Shows {kind.Text} on the PDA. Your own map screen and mini map are not affected.{(theirs == null ? "" : " What is switched off in the settings of Dynamic Maps, or needs a better intelligence center there, cannot be shown here.")}"));
             options.Add(PdaOption.Switch(kind.Group, kind.Name, () => shows.Value, on => shows.Value = on).Quick(kind.Quick)
                 .Noted(() => theirs?.GetValue(null) is ConfigEntry<bool> { Value: false } ? "off in Dynamic Maps" : ""));
         }
         ConfigEntry<bool> Switch(string name, string text, bool quick = false)
         {
-            ConfigEntry<bool> e = config.Bind(Section, name, true, text);
+            ConfigEntry<bool> e = config.Bind(Section, name, true, Settings.Inside(text));
             options.Add(PdaOption.Switch(Names, name, () => e.Value, on => e.Value = on).Quick(quick));
             return e;
         }
         ConfigEntry<float> Size(string name, string text)
         {
-            ConfigEntry<float> e = config.Bind(Section, name, 1f, new ConfigDescription(text, new AcceptableValueRange<float>(0.5f, 2f)));
+            ConfigEntry<float> e = config.Bind(Section, name, 1f, Settings.Inside(text, new AcceptableValueRange<float>(0.5f, 2f)));
             options.Add(PdaOption.Number(Names, name, 0.5f, 2f, 0.1f, () => e.Value, v => e.Value = v));
             return e;
         }

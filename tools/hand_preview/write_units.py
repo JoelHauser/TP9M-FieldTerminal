@@ -29,3 +29,19 @@ for n in ("Rugged", "Console"):
         out += f"        // WipeStyle.{style}\n        new({j(w['lean'], 1)}, {f(w['trails'], 2)}, {f(w['weight'], 1)}, [{j(w['turns'], 2)}],\n        [\n" + "".join(f"            [{f(p[0], 2)}, {j(p[1:], 4)}],\n" for p in w["path"]) + "        ]),\n"
     out += "    ];\n"
 write("WipeWays.cs", out)
+
+import json
+found = json.load(open(os.path.join(units.HERE, "keys.json"))); at = lambda v: f"new({turn(v[0])}, {f(v[1], 1)}, {f(v[2], 1)})"
+out = """namespace FieldTerminal.Core;
+
+// The keys beside the pad and how the thumbs reach them. Written by tools/hand_preview/write_units.py from units.json and keys.json (fit_keys.py). Do not change it by hand.
+public sealed partial record DeviceUnit
+{
+"""
+for n in ("Pda", "Console"):
+    out += ("\n" if n == "Console" else "") + f"    private static DeviceKey[] {n}Keys =>\n    [\n"
+    for k, v in units.ALL[n]["keys"].items():
+        p = [[at(found["|".join((n, k, w, up))]) for w in (("Middle", "Up", "Down", "Left", "Right") if v.get("step") else ("Middle",))] for up in ("True", "False")]
+        out += f"        new(\"{k}\", {'true' if v['side'] > 0 else 'false'}, {f(v['at'][0], 4)}, {f(v['at'][1], 4)}, {f(v['in'], 4)}, {f(v.get('tilt', 0), 1)}, {f(v.get('slide', 0), 3)},\n            [" + ",\n                ".join(p[0]) + "],\n            [" + ",\n                ".join(p[1]) + "]),\n"
+    out += "    ];\n"
+write("Units.Keys.cs", out)

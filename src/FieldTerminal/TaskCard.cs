@@ -24,7 +24,7 @@ internal sealed class TaskCard
     private readonly List<Line> _lines = [];
     private readonly float _width;
     private PdaTask? _task;
-    private Color Ground => _screen.Skin.IsDossier ? Palette.Ink : Palette.Raised;
+    private Color Ground => Palette.Raised;
 
     /// <summary>The height when it is fully unfolded.</summary>
     public float Height { get; private set; }

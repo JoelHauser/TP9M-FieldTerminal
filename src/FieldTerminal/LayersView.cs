@@ -48,9 +48,9 @@ internal sealed class LayersView
         (_screen, _skin, _changed, _settings) = (screen, screen.Skin, changed, settings);
         (_x, _y) = (_skin.Right - Wide - 2f, _skin.Top + 2f);
         _root = PdaScreen.Place(canvas, 0f, 0f, PdaScreen.PageWidth, PdaScreen.PageHeight);
-        ScreenButton Add(string name, float x, float y, float wide, float high, Action press, Action<bool>? over = null)
+        ScreenButton Add(string name, float x, float y, float wide, float high, Action press, Action<bool>? over = null, Deed does = Deed.Choose)
         {
-            var button = new ScreenButton(() => name, x, y, wide, high, () => IsOpen, press) { Hover = over };
+            var button = new ScreenButton(() => name, x, y, wide, high, () => IsOpen, press) { Does = does, Hover = over };
             screen.Buttons.Add(button);
             return button;
         }
@@ -58,18 +58,18 @@ internal sealed class LayersView
         _skin.Edge(_back);
         if (!_skin.Bare) Skin.Lines(_back.transform, Palette.Edge, Palette.Edge, 0.8f);
         // What is beside a line must not move the map below it.
-        _ground = Add("layers list", _x, _y, Wide, 10f, () => { });
+        _ground = Add("layers list", _x, _y, Wide, 10f, () => { }, null, Deed.Click);
         Image head = PdaScreen.Box(_root, _x + 1f, _y + 1f, Wide - 2f, Head - 1f, _skin.Bare ? Palette.Accent : Palette.Raised);
         screen.Text(head.transform, 6f, 0f, 100f, Head - 1f, 12f, _skin.Bare ? Palette.Ink : Palette.Text, TextAlignmentOptions.Left, "Layers");
         _close = PdaScreen.Box(_root, _x + Wide - 38f, _y + 2f, 36f, Head - 3f, _skin.Bare ? Palette.Panel : Palette.Line);
         _skin.Edge(_close);
         screen.Text(_close.transform, 0f, 0f, 36f, Head - 3f, 10.5f, Palette.Text, TextAlignmentOptions.Center, "Close");
-        Add("close the layers list", _x + Wide - 44f, _y, 44f, Head, () => Close("clicked"), over => _close.color = over ? Palette.Edge : _skin.Bare ? Palette.Panel : Palette.Line);
+        Add("close the layers list", _x + Wide - 44f, _y, 44f, Head, () => Close("clicked"), over => _close.color = over ? Palette.Edge : _skin.Bare ? Palette.Panel : Palette.Line, Deed.Back);
         for (int i = 0; i < Rows; i++) _rows.Add(New());
         _endBack = PdaScreen.Box(_root, _x + 1f, _y, Wide - 2f, Foot - 1f, Palette.Panel);
         _endText = screen.Text(_endBack.transform, 6f, 0f, Wide - 14f, Foot - 1f, Size, Palette.Text, TextAlignmentOptions.Left, "All map settings");
         if (_skin.Bare) Skin.Lines(_endBack.transform, Palette.Line, Palette.Panel, 0.8f);
-        _end = Add("all map settings", _x, _y, Wide, Foot, _settings, over => { _overEnd = over; _state = ""; Fill(); });
+        _end = Add("all map settings", _x, _y, Wide, Foot, _settings, over => { _overEnd = over; _state = ""; Fill(); }, Deed.Settings);
         _bar = new SideBar(screen, _root, _x + Wide - 7f, _y + Head, 7f, 50f, part => { if (_cursor != null) { _cursor.ScrollTo(part); Fill(); } });
         IsOpen = before is { IsOpen: true };
         _atEnd = before is { _atEnd: true };

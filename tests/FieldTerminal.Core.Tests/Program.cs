@@ -369,6 +369,7 @@ PowerTests.Run(Test);
 WeatherTests.Run(Test);
 RaidTests.Run(Test);
 LookTests.Run(Test);
+FinishTests.Run(Test);
 ShadeTests.Run(Test);
 MapChoiceTests.Run(Test);
 SatelliteTests.Run(Test);

@@ -46,7 +46,7 @@ internal sealed class SettingsView
     {
         (_screen, _options, _changed, _width, _skin, _top, _high) = (screen, options, changed, width - 2f * Side, screen.Skin, top, height);
         _cursor = before?._cursor ?? new OptionCursor(options);
-        float gap = _skin.LineGap, thick = _track = _skin.Kind switch { PdaInterface.Dossier => 4f, PdaInterface.Handheld => 4f, PdaInterface.Field => 6f, _ => 3f };
+        float gap = _skin.LineGap, thick = _track = _skin.Kind switch { PdaInterface.Handheld => 4f, PdaInterface.Field => 6f, _ => 3f };
         float right = _width - 10f;
         for (int i = 0; i < Most; i++)
         {
@@ -75,12 +75,11 @@ internal sealed class SettingsView
                 _skin.Edge(row.Grip);
                 _skin.Edge(row.Frame, true);
             }
-            if (_skin.IsDossier) _skin.Edge(row.Button);
             bool Has() => shown() && row.Option != null;
             bool Steps() => Has() && row.Option!.IsOn() == null && !row.Option.IsButton;
             void Part(float x, float wide, int over, Func<bool> here, Action press, Action<float, float, float>? hold = null)
             {
-                var button = new ScreenButton(() => $"setting {row.Option?.Name}{(over == 1 ? ", back" : over == 2 ? ", forward" : hold != null ? ", slider" : "")}", left + Side + x, top + below, wide, RowHeight + (over == 3 ? gap : 0f), here, press) { Hold = hold, Hover = on => { row.Over = on ? over : 0; _state = ""; } };
+                var button = new ScreenButton(() => $"setting {row.Option?.Name}{(over == 1 ? ", back" : over == 2 ? ", forward" : hold != null ? ", slider" : "")}", left + Side + x, top + below, wide, RowHeight + (over == 3 ? gap : 0f), here, press) { Does = hold != null ? Deed.Click : Deed.Choose, Hold = hold, Hover = on => { row.Over = on ? over : 0; _state = ""; } };
                 screen.Buttons.Add(button);
                 row.Buttons.Add((button, below));
             }
@@ -155,14 +154,14 @@ internal sealed class SettingsView
             row.Index = shown[i];
             bool picked = row.Index == _cursor.Index, button = option.IsButton, steps = !button && option.IsOn() == null;
             float? part = option.Part();
-            bool paper = _skin.IsDossier, handheld = _skin.IsHandheld;
+            bool handheld = _skin.IsHandheld;
             // On the bare pages only the name is lit up, so the bars and switches stay easy to read.
-            row.Back.color = _skin.Bare ? !picked ? Palette.Ink : paper ? Palette.Picked : Palette.Raised : picked ? Palette.Picked : Palette.Raised;
+            row.Back.color = _skin.Bare ? !picked ? Palette.Ink : Palette.Raised : picked ? Palette.Picked : Palette.Raised;
             row.Mark.enabled = picked;
             row.Name.color = picked || row.Over > 0 ? Palette.Text : Palette.Soft;
             PdaScreen.Set(row.Value, option.Value());
             Skin.Show(row.Button, button);
-            row.Button.color = handheld || paper ? row.Over > 0 ? Palette.Raised : Palette.Panel : row.Over > 0 ? Palette.Edge : Palette.Line;
+            row.Button.color = handheld ? row.Over > 0 ? Palette.Raised : Palette.Panel : row.Over > 0 ? Palette.Edge : Palette.Line;
             row.Value.color = button || picked ? Palette.Text : Palette.Soft;
 
             Skin.Show(row.Track, part != null);

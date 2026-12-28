@@ -1,0 +1,92 @@
+![Field Terminal: a PDA that switches on in your hands](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/hero.webp)
+
+**A working PDA for your raids.** Press `J` and your character takes it out, thumbs it on and holds it up. Map, tasks, diary, stats and a camera, while you keep walking.
+
+![Device. Real buttons, real weight.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-1-device.jpg)
+
+![The front of the PDA: status light, power button, raid clock, layers, pad and keys](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/device-front.jpg)
+
+The mouse works right on its screen, and the thumbs press the buttons for what you do. It moves with your steps, trails when you turn and dips when you land. The wheel brings it closer, or lowers it out of the way.
+
+![The back of the PDA: light and lens](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/device-back.jpg)
+
+![The PDA in one hand, a pistol in the other](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/pistol.jpg)
+
+`Ctrl` + `J` takes your pistol out beside it. Reloading needs both hands, so the PDA is put away first and comes back afterwards. On a quick reload it just drops out of the way, still switched on.
+
+![Map. The map, while you walk.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-2-map.jpg)
+
+![The map in the three themes: Zone, Handheld and Field](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/map.jpg)
+
+You are always in the middle of it. Drag it, zoom it, and pick what it shows: extracts, tasks, teammates, loot and more. It takes the colours of your theme. The map comes from [Satellite](https://github.com/mrfums/satellite) or [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps), whichever you have.
+
+![Pages. What did I still have to do?](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-3-pages.jpg)
+
+![Diary, tasks and stats, with example contents](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/pages.jpg)
+
+![Weather. It gets wet.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-4-weather.jpg)
+
+![Rain drops on the screen, at night and by day](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/weather.jpg)
+
+Drops bead up, run and drip off the edge. Snow gathers and melts under a roof. When it gets hard to read, your character wipes the glass clean.
+
+![Camera. It takes pictures.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-5-camera.jpg)
+
+![Looking through the PDA's camera](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/camera.jpg)
+
+Photos and videos are saved beside your game, in `PDA Photos` and `PDA Videos`. A video lasts up to five minutes. With the flash on, the light stays on while you film.
+
+![Finish. Make it yours.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-6-finish.jpg)
+
+![Seven finishes, from gold with diamonds to plain grey](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/finishes.jpg)
+
+The metals mirror what is around you. Everything is on the PDA's own settings page: theme, colours, case, stones, brightness, weather, sound, cursor and how you hold it.
+
+![Install. Before the raid.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-7-install.jpg)
+
+## Install {.tabset}
+
+### Install
+
+1. Take the zip for your SPT: `SPT4.1` or `SPT5.0`. They are not interchangeable.
+2. Close the game and unpack the zip into your SPT folder.
+3. For the map, install one of the map mods below.
+4. Go into a raid and press `J`.
+
+This replaces the original TP9M-FieldTerminal. To remove it, delete `BepInEx/plugins/TP9M-FieldTerminal`.
+
+### Keys
+
+| Key | What it does |
+|---|---|
+| `J` | Take it out or put it away |
+| `Ctrl` + `J` | Pistol beside the PDA |
+| `Alt` + `J` | Next page |
+| Mouse wheel | Closer or further away |
+| `Alt` + wheel | Zoom the map, or scroll |
+| Hold right mouse | Turn your view |
+| `L` | Look the PDA over |
+| `]` | Camera |
+| `[` | Light, with the pistol out |
+| `-` and `=` | Screen darker or brighter |
+
+All keys can be changed in the F12 menu.
+
+### Works with
+
+| Mod | What for |
+|---|---|
+| [Satellite](https://github.com/mrfums/satellite/releases) | The map, as pictures from above |
+| [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps/releases) | The map, drawn |
+| [Continuous Load Ammo](https://github.com/ozen-m/SPT-ContinuousLoadAmmo) | The PDA makes way when you load a magazine |
+| [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) | The pistol is held beside the PDA, SPT 4.1 only |
+
+You need one of the two map mods for the map page. Everything else works without them.
+
+### Credits
+
+Original mod by [Maximozev](https://github.com/Maximozev/TP9M-FieldTerminal). Map scans in the pictures by Fums ([Satellite](https://github.com/mrfums/satellite), CC BY-NC 4.0).
+
+{.endtabset}
+
+![Raid ends in 00:00](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/off.jpg)

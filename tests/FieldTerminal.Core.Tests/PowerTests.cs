@@ -23,6 +23,43 @@ internal static class PowerTests
 
     public static void Run(Action<string, Action> test)
     {
+        test("every key of every device is pressed for something", () =>
+        {
+            foreach (PdaUnit kind in Enum.GetValues(typeof(PdaUnit)))
+            {
+                DeviceUnit unit = DeviceUnit.Of(kind);
+                var used = new HashSet<int>();
+                foreach (Deed deed in Enum.GetValues(typeof(Deed))) used.Add(unit.Button(deed).Key);
+                for (int i = 0; i < unit.Keys.Count; i++) True(used.Contains(i), $"{kind}: {unit.Keys[i].Part}");
+                foreach (DeviceKey key in unit.Keys) True(key.Over.Length is 1 or 5 && key.On.Length == key.Over.Length && key.Left == key.X < 0f, $"{kind}: {key.Part}");
+            }
+            DeviceUnit console = DeviceUnit.Of(PdaUnit.HandheldConsole);
+            Same("TouchRight", console.Keys[console.Steers].Part);
+            Same("Cross", console.Keys[console.Button(Deed.Left).Key].Part); Same(ThumbSpot.Left, console.Button(Deed.Left).Spot);
+            Same("KeyMenu", DeviceUnit.Pda.Keys[DeviceUnit.Pda.Button(Deed.Settings).Key].Part);
+        });
+        test("the thumb goes to a key beside the pad and presses only that", () =>
+        {
+            var p = new PadThumb(); p.Use(3, -1); p.Start(ThumbSpot.Ok, 1);
+            float t = 0f; while (!p.Update(Dt) && t < 1f) t += Dt;
+            True(t < 0.35f, $"down after {t}"); Same(1f, p.At(1)); True(p.AtPad < 0.001f && p.At(0) == 0f && p.Depth > 0.6f, "only that one");
+            // From there to the pad and to another key: smooth, and nothing is pressed on the way.
+            p.Start(ThumbSpot.Up); float at = p.At(1), other = 0f, down = -1f;
+            for (int i = 0; i < 300; i++)
+            {
+                if (i == 60) p.Start(ThumbSpot.Ok, 2);
+                if (p.Update(Dt) && down < 0f) { down = i; True(p.AtPad > 0.94f, "on the pad"); }
+                True(MathF.Abs(p.At(1) - at) < 0.12f && MathF.Abs(p.At(2) - other) < 0.12f, $"smooth at {i}"); (at, other) = (p.At(1), p.At(2));
+                True(p.Depth < 0.05f || p.AtPad > 0.9f || p.At(1) > 0.9f || p.At(2) > 0.9f, $"up between the keys at {i}");
+            }
+            True(down is > 0f and < 45f, $"pad after {down}"); True(p.IsIdle, "at rest");
+        });
+        test("the mouse takes the thumb to what it steers on", () =>
+        {
+            var p = new PadThumb(); p.Use(3, 2); p.Steer(1f, 0f); for (int i = 0; i < 40; i++) p.Update(Dt);
+            True(p.At(2) > 0.99f && p.X > 0.3f, "over the touch pad"); p.Start(ThumbSpot.Ok, 0); p.Steer(1f, 0f); Same(0, p.Key);
+            for (int i = 0; i < 40; i++) p.Update(Dt, true); True(p.IsDown && p.At(0) > 0.99f, "a press goes first"); p.Steer(0f, 0f); p.Update(Dt); Same(0, p.Key);
+        });
         test("a press reaches, goes down once and comes back to rest", () =>
         {
             var p = new ButtonPress(); p.Start(ThumbSpot.Ok);
@@ -305,18 +342,6 @@ internal static class PowerTests
             {
                 (float push, float pitch, float yaw, float back) = Of(1f, 1f, dt); True(push is > 0.0010f and < 0.004f && pitch is > 0.4f and < 2.5f && yaw is < -0.5f and > -2.5f && back < 0f && back > -0.4f * push, $"{dt}: {push} {pitch} {yaw} {back}");
                 True(Of(-1f, 0f, dt).Item3 > 0.5f && Of(1f, -1f, dt).Item2 < -0.4f, "the other side");
-            }
-        });
-        test("grains fall on the glass and stay, and the glove brushes every one of them off over the edge", () =>
-        {
-            foreach (PdaUnit unit in Enum.GetValues<PdaUnit>()) for (int seed = 1; seed < 40; seed++)
-            {
-                Area s = DeviceUnit.Of(unit).Screen; var d = new GlassDust(s, seed); d.Fall(seed % 2 == 0); True(d.Count is >= 3 and <= GlassDust.Most && d.IsAsh == (seed % 2 == 0), "some");
-                for (int i = 0; i < 90; i++) d.Update(1f / 60f); True(d.Grains.Count(g => g.Is == GlassDust.State.Lying) == d.Count && d.Grains.Where(g => g.IsSeen).All(g => g.High < 0.0005f && MathF.Abs(g.X - s.X) < s.Width / 2f && MathF.Abs(g.Y - s.Y) < s.Height / 2f), "not on the glass");
-                d.Moved = false; for (int i = 0; i < 600; i++) d.Update(1f / 60f); True(!d.Moved, "moves by itself");
-                var w = new WipeMotion(seed); w.Use(unit); w.Start(WipeStyle.Light, 0.95f + 0.1f * (seed % 3) / 2f, 0.003f * (seed % 3 - 1)); GlassDust.Grain[] last = [.. d.Grains];
-                while (w.IsOn) { w.Update(1f / 60f); if (w.Wiped is { } glove) d.Wipe(glove); d.Update(1f / 60f); for (int k = 0; k < last.Length; k++) if (last[k].IsSeen && d.Grains[k].IsSeen) True(MathF.Abs(d.Grains[k].X - last[k].X) < 0.022f && d.Grains[k].X <= last[k].X + 0.0001f, $"{unit} jumps {last[k].X} to {d.Grains[k].X}"); last = [.. d.Grains]; }
-                for (int i = 0; i < 60; i++) d.Update(1f / 60f); True(d.Count == 0 && d.Grains.All(g => !g.IsSeen), $"{unit} {seed}: {d.Count} left");
             }
         });
         foreach (PdaUnit unit in Enum.GetValues<PdaUnit>()) foreach (WipeStyle style in Enum.GetValues<WipeStyle>())

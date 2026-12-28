@@ -31,15 +31,17 @@ internal sealed class ArmPoser
     }
 
     /// <summary>The thumbs' places on one device.</summary>
-    private sealed class ThumbSet(Thumbs t)
+    private sealed class ThumbSet(Thumbs t, IReadOnlyList<DeviceKey> keys)
     {
         public readonly ThumbPose LeftRest = Of(t.LeftRest), LeftHover = Of(t.LeftHover), OnPower = Of(t.OnPower), RightRest = Of(t.RightRest),
             OverOk = Of(t.OverOk), OverUp = Of(t.OverUp), OverDown = Of(t.OverDown), OverLeft = Of(t.OverLeft), OverRight = Of(t.OverRight),
             OnOk = Of(t.OnOk), OnUp = Of(t.OnUp), OnDown = Of(t.OnDown), OnLeft = Of(t.OnLeft), OnRight = Of(t.OnRight);
+        /// <summary>Over and on every key beside the pad.</summary>
+        public readonly ThumbPose[][] OverKeys = keys.Select(k => k.Over.Select(Of).ToArray()).ToArray(), OnKeys = keys.Select(k => k.On.Select(Of).ToArray()).ToArray();
         private static ThumbPose Of(ThumbAt at) => new(new Quaternion(at.Root.X, at.Root.Y, at.Root.Z, at.Root.W).normalized, at.Curl1, at.Curl2);
     }
 
-    private static ThumbSet _thumbs = new(DeviceUnit.Pda.Thumbs);
+    private static ThumbSet _thumbs = new(DeviceUnit.Pda.Thumbs, DeviceUnit.Pda.Keys);
     private static DeviceUnit _unit = DeviceUnit.Pda;
     private static float[,] _closed = Closed;
 
@@ -47,7 +49,7 @@ internal sealed class ArmPoser
     public static void Use(DeviceUnit unit)
     {
         if (_unit == unit) return;
-        (_unit, _thumbs, _closed) = (unit, new ThumbSet(unit.Thumbs), Closed);
+        (_unit, _thumbs, _closed) = (unit, new ThumbSet(unit.Thumbs, unit.Keys), Closed);
         if (unit.Grip is not { } grip) return;
         _closed = new float[4, 3];
         for (int f = 0; f < 4; f++) for (int j = 0; j < 3; j++) _closed[f, j] = grip.Closed[f][j];
@@ -149,12 +151,13 @@ internal sealed class ArmPoser
     }
 
     /// <summary>Moves the hand so that a PDA held in it is at the given place. elbowHint is written for the left arm, in the space of frame.</summary>
-    public void Hold(Vector3 device, Quaternion rotation, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose pose)
+    /// <param name="slide">How far up along the edge the hand is, see Slides.</param>
+    public void Hold(Vector3 device, Quaternion rotation, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose pose, float slide = 0f)
     {
         Transform body = _upper.parent;
         // The game shrinks the arms in depth, by a fifth at a wide field of view. What the hand holds shrinks with
         // it, so the way from the PDA to the wrist does too. One average size for it left the right hand 12 mm inside the case.
-        Vector3 toWrist = body.TransformVector(Quaternion.Inverse(body.rotation) * (rotation * WristFromDevice()));
+        Vector3 toWrist = body.TransformVector(Quaternion.Inverse(body.rotation) * (rotation * (WristFromDevice() + new Vector3(0f, slide, 0f))));
         Move(device + toWrist, rotation * HandInDevice(), grip, weight, frame, elbowHint, pose);
     }
 
@@ -242,18 +245,47 @@ internal sealed class ArmPoser
         device.localScale = Vector3.one;
     }
 
-    /// <summary>The left thumb, on its rest or on the power button.</summary>
-    /// <param name="taps">0 to 1: idle, it is lifted off its rest to tap there.</param>
-    public static ThumbPose LeftThumb(ButtonPress thumb, float taps = 0f) => ThumbPose.Blend(ThumbPose.Blend(_thumbs.LeftRest, _thumbs.LeftHover, Mathf.Max(thumb.Hover, 0.55f * taps)), _thumbs.OnPower, thumb.Press);
+    /// <summary>The hand that holds the PDA is so far up along its edge, and the PDA stays where it is.</summary>
+    public void Slid(Transform device, float slide) => device.localPosition = Quaternion.Inverse(HandInDevice()) * -(WristFromDevice() + new Vector3(0f, slide, 0f));
 
-    /// <summary>The right thumb, on its rest or anywhere on the pad.</summary>
+    /// <summary>How far the hand has to go up along the edge for what its thumb is at, in metres.</summary>
+    public static float Slides(PadThumb thumb)
+    {
+        float slide = 0f;
+        for (int i = 0; i < _unit.Keys.Count; i++) slide += thumb.At(i) * _unit.Keys[i].Slide;
+        return slide * thumb.Lift;
+    }
+
+    /// <summary>The left thumb, on its rest, on the power button or on the keys on its side.</summary>
+    /// <param name="taps">0 to 1: idle, it is lifted off its rest to tap there.</param>
+    public static ThumbPose LeftThumb(ButtonPress thumb, PadThumb keys, float taps = 0f) =>
+        Pressing(ThumbPose.Blend(ThumbPose.Blend(_thumbs.LeftRest, _thumbs.LeftHover, Mathf.Max(thumb.Hover, 0.55f * taps)), _thumbs.OnPower, thumb.Press), keys, _thumbs.LeftHover, _thumbs.LeftHover);
+
+    /// <summary>The right thumb, on its rest, anywhere on the pad or on the keys on its side.</summary>
     public static ThumbPose RightThumb(PadThumb thumb)
     {
-        ThumbPose over = At(_thumbs.OverOk, _thumbs.OverLeft, _thumbs.OverRight, _thumbs.OverDown, _thumbs.OverUp), on = At(_thumbs.OnOk, _thumbs.OnLeft, _thumbs.OnRight, _thumbs.OnDown, _thumbs.OnUp);
-        return ThumbPose.Blend(ThumbPose.Blend(_thumbs.RightRest, over, thumb.Lift), on, thumb.Push);
+        ThumbPose over = Between(thumb, _thumbs.OverOk, _thumbs.OverUp, _thumbs.OverDown, _thumbs.OverLeft, _thumbs.OverRight), on = Between(thumb, _thumbs.OnOk, _thumbs.OnUp, _thumbs.OnDown, _thumbs.OnLeft, _thumbs.OnRight);
+        return Pressing(_thumbs.RightRest, thumb, over, on);
+    }
 
-        ThumbPose At(ThumbPose middle, ThumbPose left, ThumbPose right, ThumbPose down, ThumbPose up) =>
-            ThumbPose.Blend(ThumbPose.Blend(middle, thumb.X < 0f ? left : right, Mathf.Abs(thumb.X)), thumb.Y < 0f ? down : up, Mathf.Abs(thumb.Y));
+    private static ThumbPose Between(PadThumb thumb, ThumbPose middle, ThumbPose up, ThumbPose down, ThumbPose left, ThumbPose right) =>
+        ThumbPose.Blend(ThumbPose.Blend(middle, thumb.X < 0f ? left : right, Mathf.Abs(thumb.X)), thumb.Y < 0f ? down : up, Mathf.Abs(thumb.Y));
+
+    /// <summary>Between the pad and the keys beside it, each as much as the thumb is there.</summary>
+    private static ThumbPose Pressing(ThumbPose rest, PadThumb thumb, ThumbPose over, ThumbPose on)
+    {
+        if (thumb.Lift <= 0f) return rest;
+        float sum = thumb.AtPad;
+        for (int i = 0; i < _thumbs.OverKeys.Length; i++)
+        {
+            float at = thumb.At(i);
+            if (at < 0.0001f) continue;
+            sum += at;
+            (ThumbPose[] above, ThumbPose[] down) = (_thumbs.OverKeys[i], _thumbs.OnKeys[i]);
+            over = ThumbPose.Blend(over, above.Length == 1 ? above[0] : Between(thumb, above[0], above[1], above[2], above[3], above[4]), at / sum);
+            on = ThumbPose.Blend(on, down.Length == 1 ? down[0] : Between(thumb, down[0], down[1], down[2], down[3], down[4]), at / sum);
+        }
+        return ThumbPose.Blend(ThumbPose.Blend(rest, over, thumb.Lift), on, thumb.Push);
     }
 
     /// <summary>The right thumb on its way (0) to lying beside the fingers, when the hand is flat (1).</summary>

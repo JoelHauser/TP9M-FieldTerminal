@@ -131,7 +131,7 @@ internal static class RaidTests
         });
         test("choices go around, switches turn over", () =>
         {
-            var a = PdaAccent.Teal; var c = PdaOption.Choice("S", "A", () => a, x => a = x); c.Step(-1); Eq(PdaAccent.Steel, a); c.Step(1); Eq(PdaAccent.Teal, a); Eq("Teal", c.Value());
+            var a = PdaAccent.Teal; var c = PdaOption.Choice("S", "A", () => a, x => a = x); c.Step(-1); Eq(PdaAccent.Lime, a); c.Step(1); Eq(PdaAccent.Teal, a); Eq("Teal", c.Value());
             bool on = false; var s = PdaOption.Switch("S", "B", () => on, x => on = x); s.Step(-1); Eq(true, on); Eq((bool?)true, s.IsOn()); Eq(false, s.To(1f));
         });
         test("the keys go through every section of the settings", () =>

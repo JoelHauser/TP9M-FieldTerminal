@@ -14,7 +14,7 @@ internal sealed class PdaActions
     public required Action<PdaPage> Open;
     public required Action<float> Zoom, ZoomTo;
     public required Action<float, float> Pan;
-    public required Action Follow, Shoot, CloseCamera, Flash, CameraKind;
+    public required Action Follow, Shoot, CloseCamera, Flash, CameraKind, Steady;
     public required Action<float> CameraZoom;
 }
 
@@ -29,6 +29,8 @@ internal sealed class ScreenButton(Func<string> name, float x, float y, float wi
     /// <summary>It stops when the mouse leaves it.</summary>
     public bool HoldsInside;
     public Action<bool>? Hover;
+    /// <summary>What it does: the thumb presses the button of the device that is for this.</summary>
+    public Deed Does = Deed.Choose;
 
     public string Name => name();
     public bool Shown => shown();
@@ -58,6 +60,7 @@ internal sealed class SideBar
         if (skin.IsHandheld) skin.Edge(_grip);
         screen.Buttons.Add(_button = new ScreenButton(() => "bar beside the window", x - 2f, _y, width + 6f, _height, () => _size < 1f, () => { })
         {
+            Does = Deed.Click,
             Hold = (_, down, _) => to(_size < 1f ? Mathf.Clamp01((down - _size / 2f) / (1f - _size)) : 0f),
             Hover = over => _grip.color = over ? skin.IsHandheld ? Palette.Edge : Palette.Accent : rest,
         });
@@ -191,29 +194,29 @@ internal sealed class MapPad
     public MapPad(PdaScreen screen, Transform canvas, float x, float y, PdaActions actions, Action layers)
     {
         _root = PdaScreen.Place(canvas, x, y, Size, Size);
-        RawImage? Key(int column, int row, Icon icon, Action press, Action<float, float, float>? hold = null)
+        RawImage? Key(int column, int row, Icon icon, Deed does, Action press, Action<float, float, float>? hold = null)
         {
             float left = column * (Cell + Gap), top = row * (Cell + Gap);
             Image back = PdaScreen.Box(_root, left, top, Cell, Cell, Faint(Palette.Case));
             screen.Skin.Edge(back);
             RawImage? sign = PdaScreen.Sign(_root, icon, left + 2.5f, top + 2.5f, Cell - 5f, Palette.Text);
-            screen.Buttons.Add(new ScreenButton(() => $"map button {icon}", x + left, y + top, Cell + Gap, Cell + Gap, () => _shown, press) { Hold = hold, HoldsInside = true, Hover = over => back.color = over ? Palette.Raised : Faint(Palette.Case) });
+            screen.Buttons.Add(new ScreenButton(() => $"map button {icon}", x + left, y + top, Cell + Gap, Cell + Gap, () => _shown, press) { Does = does, Hold = hold, HoldsInside = true, Hover = over => back.color = over ? Palette.Raised : Faint(Palette.Case) });
             return sign;
         }
         Image wide = PdaScreen.Box(_root, 0f, -Cell - Gap, Size, Cell, Faint(Palette.Case));
         screen.Skin.Edge(wide);
         screen.Fit(screen.Text(wide.transform, 0f, 0f, Size, Cell, 11f, Palette.Text, TextAlignmentOptions.Center), "Layers", 11f, Size - 5f, false);
-        screen.Buttons.Add(new ScreenButton(() => "map button Layers", x, y - Cell - Gap, Size, Cell + Gap, () => _shown, layers) { Hover = over => wide.color = over ? Palette.Raised : Faint(Palette.Case) });
-        void Way(int column, int row, Icon icon, float right, float up) => Key(column, row, icon, () => actions.Pan(right * Step, up * Step), (_, _, dt) => actions.Pan(right * Speed * dt, up * Speed * dt));
-        Key(0, 0, Icon.Whole, () => actions.ZoomTo(0f));
+        screen.Buttons.Add(new ScreenButton(() => "map button Layers", x, y - Cell - Gap, Size, Cell + Gap, () => _shown, layers) { Does = Deed.Layers, Hover = over => wide.color = over ? Palette.Raised : Faint(Palette.Case) });
+        void Way(int column, int row, Icon icon, float right, float up) => Key(column, row, icon, up > 0f ? Deed.Up : up < 0f ? Deed.Down : right > 0f ? Deed.Right : Deed.Left, () => actions.Pan(right * Step, up * Step), (_, _, dt) => actions.Pan(right * Speed * dt, up * Speed * dt));
+        Key(0, 0, Icon.Whole, Deed.ZoomOut, () => actions.ZoomTo(0f));
         Way(1, 0, Icon.Up, 0f, 1f);
-        Key(2, 0, Icon.Plus, () => actions.Zoom(1.5f));
+        Key(2, 0, Icon.Plus, Deed.ZoomIn, () => actions.Zoom(1.5f));
         Way(0, 1, Icon.Left, -1f, 0f);
-        _me = Key(1, 1, Icon.Me, () => actions.Follow());
+        _me = Key(1, 1, Icon.Me, Deed.Follow, () => actions.Follow());
         Way(2, 1, Icon.Right, 1f, 0f);
-        Key(0, 2, Icon.Near, () => actions.ZoomTo(0.75f));
+        Key(0, 2, Icon.Near, Deed.ZoomIn, () => actions.ZoomTo(0.75f));
         Way(1, 2, Icon.Down, 0f, -1f);
-        Key(2, 2, Icon.Minus, () => actions.Zoom(-1.5f));
+        Key(2, 2, Icon.Minus, Deed.ZoomOut, () => actions.Zoom(-1.5f));
     }
 
     private static Color Faint(Color c) => new(c.r, c.g, c.b, 0.85f);

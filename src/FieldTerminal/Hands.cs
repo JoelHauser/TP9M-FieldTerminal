@@ -22,7 +22,7 @@ internal sealed class Hands(Player player)
             HoldingHandgun: handgun,
             HoldingOtherItem: held != null && !handgun,
             ShortAction: NeedsBoth(player.HandsController?.TryCast<Player.FirearmController>()) || (handgun && IsVaulting),
-            LongAction: player.IsInventoryOpened || IsClimbing,
+            LongAction: player.IsInventoryOpened || IsClimbing || LoadsMagazine(),
             Alive: true);
     }
 
@@ -32,9 +32,36 @@ internal sealed class Hands(Player player)
         if (gun == null) return false;
         if (gun.IsInReloadOperation()) return true;
         if (gun.CurrentOperation is not { } now) return false;
+        // Taken out with an empty chamber, the game loads it in the same movement.
+        if (now.TryCast<Player.FirearmController.SpawnOperation>() is { } comes) return comes._ammoFromMagToChamber != null;
         if (now.TryCast<Player.FirearmController.UtilityOperation>() is { } looks) return looks._utilityOperationType != Player.FirearmController.UtilityOperation.EUtilityType.CheckFireMode;
         return now.TryCast<Player.FirearmController.RepairMalfunction>() != null || now.TryCast<Player.FirearmController.ExamineMalfunctionTypeOperation>() != null
             || now.TryCast<Player.FirearmController.RollCylinderOperation>() != null;
+    }
+
+    private float _loadsSince = -1f;
+
+    /// <summary>Before this a loaded magazine has just been put back, and more may follow. Whoever loads it takes the weapon back himself.</summary>
+    public float LoadedAt { get; private set; }
+
+    /// <summary>
+    /// A magazine is being loaded or unloaded outside the inventory, which only goes on with a mod for it. Anything that comes into the hands would end that.
+    /// The game itself stops it as soon as the inventory is closed.
+    /// </summary>
+    private bool LoadsMagazine()
+    {
+        if (player.IsInventoryOpened || player.InventoryController?.TryCast<Player.PlayerInventoryController>()?._loadProcess == null) { _loadsSince = -1f; return false; }
+        if (_loadsSince < 0f) _loadsSince = Time.time;
+        LoadedAt = Mathf.Max(LoadedAt, Time.time + (Time.time - _loadsSince > 0.4f ? 2f : 0.4f));
+        return true;
+    }
+
+    /// <summary>Of the weapon that was put away for the PDA. Null: none, or one is in the hands.</summary>
+    public string? StowedCaliber()
+    {
+        if (!AreEmpty || (_stowed ?? player.LastEquippedWeaponOrKnifeItem)?.TryCast<Weapon>() is not { } gun) return null;
+        string caliber = gun.AmmoCaliber;
+        return caliber == "9x18PMM" ? "9x18PM" : caliber; // the cartridges of both have the same name
     }
 
     public bool AreEmpty => Held() == null;
@@ -55,6 +82,14 @@ internal sealed class Hands(Player player)
 
     /// <summary>Pulling oneself up with both hands.</summary>
     public bool IsClimbing => player.CurrentStateName == EPlayerState.ClimbUp;
+
+    /// <summary>The next round has to be loaded by hand when this is taken out.</summary>
+    public static bool NeedsLoading(Item item) => item.TryCast<Weapon>() is { HasChambers: true, ChamberAmmoCount: 0 } gun && gun.GetCurrentMagazineCount() > 0;
+
+    public bool IsHeld(Item item) => Held() is { } held && held.Pointer == item.Pointer;
+
+    /// <summary>It is in the hands and has been made ready.</summary>
+    public bool IsReady(Item gun) => IsHeld(gun) && player.HandsController.TryCast<Player.FirearmController>()?.CurrentOperation is { } now && now.TryCast<Player.FirearmController.SpawnOperation>() == null;
 
     public bool IsHolding(Player.FirearmController gun) => player.HandsController is { } hands && hands.Pointer == gun.Pointer;
 

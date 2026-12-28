@@ -21,23 +21,17 @@ internal sealed class DeviceWeather
     private readonly DeviceModel _model;
     private readonly ShapeMesh _drops, _mist, _smears, _streaks, _marks, _beads, _runners, _skies, _flakes;
     private readonly LayerMesh _layer;
-    private readonly ShapeMesh _grains;
-    private readonly ShapeList _grainShapes = new(GlassDust.Most, 7, 2);
-    private readonly Material _grainMaterial;
-    private readonly Texture2D _dirt, _ash;
     private readonly Texture2D _snowTexture, _snowBumps, _markTexture;
     private readonly Material _snowMaterial;
     private readonly Shake _shake = new();
-    private float _next, _falls, _paint, _light = 1f;
+    private float _next, _falls, _paint;
+    private Texture? _colour; // of the case, seen through the drops on it
     private Vector3 _way = new(0f, -1f, 0f);
     private System.Numerics.Vector2 _tail = System.Numerics.Vector2.UnitY;
     private bool _snow, _failed, _told;
     // A thin film of water has no colour of its own, or it looks like paint. Against the glass, which is 1.
     private const float SmearShine = 2.2f, StreakShine = 1.8f;
     private int _glass = -1;
-
-    /// <summary>Dirt or ash that falls on the glass now and then, in any weather.</summary>
-    public GlassDust Dust { get; }
 
     /// <summary>0 to 1: how much of the screen is hard to read.</summary>
     public float Cover => _weather.Cover;
@@ -50,6 +44,7 @@ internal sealed class DeviceWeather
     public DeviceWeather(Transform device, UnityEngine.Vector3 middle, DeviceModel model, Texture page)
     {
         _model = model;
+        _colour = model.Colour;
         Prepare();
         _weather = new Weathering(model.Relief, WeatherLook.OnGlass);
         _look = new WeatherLook(_weather, model.Unit);
@@ -69,9 +64,6 @@ internal sealed class DeviceWeather
         _flakes = new ShapeMesh("flakes", device, _look.Flakes, _snowMaterial = Lit(_snowTexture, 0.15f));
         _snowMaterial.SetTexture("_BumpMap", _snowBumps);
         _layer = new LayerMesh(device, _weather.Snow, new SnowSkin(_weather.Snow, model.Relief), _snowMaterial);
-        Dust = new GlassDust(model.Unit.Screen);
-        (_dirt, _ash) = (Picture("dirt", WeatherPictures.Dirt(false), 32, 32), Picture("ash", WeatherPictures.Dirt(true), 32, 32));
-        _grains = new ShapeMesh("grains", device, _grainShapes, _grainMaterial = Lit(_dirt, 0.05f));
         if (Mathf.Abs(middle.z + model.Unit.Front) > 0.0005f) Plugin.Logger.LogWarning($"The glass is at {middle.z}, the weather expects it at {-model.Unit.Front}");
     }
 
@@ -109,7 +101,6 @@ internal sealed class DeviceWeather
         if (_failed) return;
         try
         {
-            DrawDust(rotation, seconds);
             bool on = Plugin.Settings.Weather.Value;
             if (Time.time >= _next) { _next = Time.time + 0.25f; Read(on); }
             if (!on) { if (!_weather.IsClear) Clear(); return; }
@@ -126,24 +117,6 @@ internal sealed class DeviceWeather
             _failed = true;
             Plugin.Logger.LogWarning($"The PDA stays dry in rain and snow: {e}");
         }
-    }
-
-    private void DrawDust(Quaternion rotation, float seconds)
-    {
-        Vector3 down = Quaternion.Inverse(rotation) * new Vector3(0f, -1f, 0f);
-        Dust.Update(seconds, down.x, down.y);
-        if (!Dust.Moved) return;
-        Dust.Moved = false;
-        Texture2D colour = Dust.IsAsh ? _ash : _dirt;
-        if (_grainMaterial.mainTexture != colour) _grainMaterial.mainTexture = colour;
-        for (int i = 0; i < GlassDust.Most; i++)
-        {
-            GlassDust.Grain g = Dust.Grains[i];
-            // Off the glass it gets smaller, and is gone before it could stop anywhere.
-            float size = !g.IsSeen ? 0f : g.Is == GlassDust.State.Off ? g.Radius * Mathf.Clamp01(1.4f - 2.8f * g.Time) : g.Radius;
-            _grainShapes.Flake(i, new System.Numerics.Vector3(g.X, g.Y, -_model.Unit.Front - 0.0001f - g.High), -System.Numerics.Vector3.UnitZ, size, g.Turn, Dust.IsAsh ? 0.35f : 0.75f);
-        }
-        _grains.Send();
     }
 
     private void Read(bool on)
@@ -164,7 +137,6 @@ internal sealed class DeviceWeather
     public void Wipe(in Glove glove)
     {
         _weather.Wipe(glove);
-        Dust.Wipe(glove);
     }
 
     /// <summary>It was put away, and dried on the way.</summary>
@@ -172,28 +144,19 @@ internal sealed class DeviceWeather
     {
         _weather.Clear();
         _shake.Reset();
-        Dust.Clear();
         Draw();
-        DrawDust(Quaternion.identity, 0f);
     }
 
     /// <summary>Draws all of them once with nothing on them, so the game has their shaders ready.</summary>
     public void Warm(bool on)
     {
-        foreach (ShapeMesh mesh in (ShapeMesh[])[_drops, _mist, _smears, _streaks, _marks, _beads, _runners, _skies, _flakes, _grains]) mesh.Warm(on);
+        foreach (ShapeMesh mesh in (ShapeMesh[])[_drops, _mist, _smears, _streaks, _marks, _beads, _runners, _skies, _flakes]) mesh.Warm(on);
         _layer.Warm(on);
     }
 
     private void Draw()
     {
         _look.Draw(_tail);
-        if (_light != RoomLight.Now)
-        {
-            // They show the page, so they are as bright as it is.
-            _light = RoomLight.Now;
-            _drops.Shine(_light);
-            _mist.Shine(_light);
-        }
         if (_glass != Glass.Changes)
         {
             _glass = Glass.Changes;
@@ -210,6 +173,7 @@ internal sealed class DeviceWeather
         _skies.Send();
         _flakes.Send();
         _layer.Send();
+        if (_colour != _model.Colour) { _colour = _model.Colour; _beads.Through(_colour); _runners.Through(_colour); }
         float wet = _weather.Case.Wet;
         if (Mathf.Abs(wet - _paint) > 0.02f || wet == 0f && _paint != 0f) _model.Wet(_paint = wet);
     }
@@ -217,13 +181,11 @@ internal sealed class DeviceWeather
     public void Destroy()
     {
         if (_paint != 0f) _model.Wet(_paint = 0f); // the model stays for the next raid
-        foreach (ShapeMesh mesh in (ShapeMesh[])[_drops, _mist, _smears, _streaks, _marks, _beads, _runners, _skies, _flakes, _grains]) mesh.Destroy();
+        foreach (ShapeMesh mesh in (ShapeMesh[])[_drops, _mist, _smears, _streaks, _marks, _beads, _runners, _skies, _flakes]) mesh.Destroy();
         _layer.Destroy();
         UnityEngine.Object.Destroy(_snowTexture);
         UnityEngine.Object.Destroy(_snowBumps);
         UnityEngine.Object.Destroy(_markTexture);
-        UnityEngine.Object.Destroy(_dirt);
-        UnityEngine.Object.Destroy(_ash);
     }
 }
 
@@ -236,6 +198,9 @@ internal abstract class WeatherMesh
     protected readonly Mesh _mesh;
     private readonly Il2CppStructArray<UnityEngine.Vector3> _at, _normals;
     private bool _seen;
+
+    /// <summary>The case under it looks different now.</summary>
+    public void Through(Texture? picture) { if (picture != null) _material.mainTexture = picture; }
 
     protected WeatherMesh(string name, Transform device, System.Numerics.Vector3[] at, System.Numerics.Vector3[] normals, System.Numerics.Vector2[] places, int[] corners, Material material)
     {
@@ -269,7 +234,6 @@ internal abstract class WeatherMesh
     public bool IsSeen => _seen;
 
     /// <summary>How bright the page in it is.</summary>
-    public void Shine(float light) => _material.SetFloat("_EmissionPower", light);
 
     /// <summary>As the glass is right now, see Glass.</summary>
     public void Match(float shine) => Glass.Match(_material, shine);

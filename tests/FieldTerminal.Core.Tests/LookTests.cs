@@ -30,23 +30,6 @@ internal static class LookTests
 
     public static void Run(Action<string, Action> test)
     {
-        test("the screen is bright in the sun and dim in the dark, and evens out eye adaptation", () =>
-        {
-            void Near(float expected, float actual, string what) => True(MathF.Abs(expected - actual) < 0.02f, $"{what}: {expected}, not {actual}");
-            Same<float?>(0.5f, ScreenLight.Exposure(0.5f, 0.5f)); Same<float?>(null, ScreenLight.Exposure(-6f, 6f)); Same<float?>(null, ScreenLight.Exposure(0f, 0f));
-            var glow = new ScreenGlow();
-            const float sun = ScreenGlow.Brightest + 1f, night = ScreenGlow.Darkest - 1f, between = (ScreenGlow.Brightest + ScreenGlow.Darkest) / 2f;
-            float Runs(bool on, float stops, float? e, float seconds) { for (float t = 0f; t < seconds; t += 1f / 60f) glow.Update(on, stops, e, 0.5f, 1.8f, 1f / 60f); return glow.Now; }
-            True(glow.Update(true, sun, null, 0.5f, 1.8f, 1f / 60f), "right at once when it is taken out"); Near(1.8f, glow.Now, "in the sun");
-            float before = glow.Now;
-            for (int i = 0; i < 480; i++) { glow.Update(true, night, null, 0.5f, 1.8f, 1f / 60f); True(glow.Now <= before && before - glow.Now < 0.04f, "softly, and only one way"); before = glow.Now; }
-            Near(0.5f, glow.Now, "in the dark"); Near(0.95f, Runs(true, between, null, 6f), "in between");
-            for (int i = 0; i < 600; i++) glow.Update(true, between, null, 0.5f, 1.8f, 1f / 60f);
-            True(!glow.Update(true, between, null, 0.5f, 1.8f, 1f / 60f), "nothing to do while nothing changes");
-            foreach (float e in new[] { 0.5f, 0.9f, 1.4f, 2f }) Near(0.95f, Runs(true, between, e, 0.1f) * e / ScreenLight.Usual, $"looks the same at exposure {e}");
-            True(Runs(true, sun, 0.011f, 5f) <= 3.61f, "never without end"); Near(1f, Runs(false, night, 2f, 0.1f), "switched off");
-            True(Runs(true, float.NaN, null, 1f) is > 0f and < 9f, "nothing measured");
-        });
         test("every pointer points with its own tip, and has its own picture", () =>
         {
             var cells = Enum.GetValues(typeof(PdaPointer)).Cast<PdaPointer>().Select(s => new PagePointer(s, 1f, PdaPointerColour.Light)).ToList();

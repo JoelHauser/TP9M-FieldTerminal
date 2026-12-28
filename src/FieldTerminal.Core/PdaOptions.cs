@@ -11,6 +11,9 @@ public enum PdaMapFrom { Automatic, DynamicMaps, Satellite }
 /// <summary>The colour of the light on the back.</summary>
 public enum PdaTorch { White, Warm, Red, Green, Blue }
 public enum PdaPhotoSize { Small, Normal, Large }
+public enum PdaVideoSize { Small, Normal, Large }
+/// <summary>The stabilizer for videos.</summary>
+public enum PdaSteady { Off, On, Strong }
 /// <summary>The flash of the camera on the back. Automatic: only where it is dark.</summary>
 public enum PdaFlash { Off, On, Automatic }
 public enum PdaStart { LastPage, Map, Tasks, Diary, Stats }

@@ -51,20 +51,21 @@ public sealed unsafe class FilmPicture
 
     // For each value: the code in the upper bits, its length in the lowest five.
     private static readonly uint[] LightDc = Codes(LightDcBits, DcValues), ColourDc = Codes(ColourDcBits, DcValues), LightAc = Codes(LightAcBits, LightAcValues), ColourAc = Codes(ColourAcBits, ColourAcValues);
-    private static readonly byte[] Tones11 = Tones(6), Tones10 = Tones(5);
     private static readonly byte[] LightTable = Table(LightSteps), ColourTable = Table(ColourSteps);
     private static readonly float[] LightScale = Scale(LightTable), ColourScale = Scale(ColourTable);
 
     private readonly int _wide, _high, _across, _down;
     private readonly byte[] _head;
+    private readonly FilmColours _colours;
     private readonly float[] _y, _cb, _cr, _block = new float[64];
     private readonly int[] _steps = new int[64];
     private byte[] _out;
     private int _at, _bits;
     private uint _held;
 
-    public FilmPicture(int wide, int high)
+    public FilmPicture(int wide, int high, PictureLook? look = null)
     {
+        _colours = new FilmColours(look);
         (_wide, _high, _across, _down) = (wide, high, (wide + 15) / 16, (high + 15) / 16);
         // A row of blocks at a time.
         _y = new float[_across * 16 * 16];
@@ -111,7 +112,8 @@ public sealed unsafe class FilmPicture
     private void Read(byte[] seen, int top)
     {
         int wide = _across * 16, half = _across * 8;
-        fixed (byte* all = seen, big = Tones11, small = Tones10)
+        float strong = _colours.Saturation;
+        fixed (byte* all = seen, big = _colours.Tones11, small = _colours.Tones10)
         fixed (float* light = _y, blue = _cb, red = _cr)
         {
             for (int i = 0; i < _cb.Length; i++) blue[i] = red[i] = 0f;
@@ -125,8 +127,8 @@ public sealed unsafe class FilmPicture
                     int r = big[point & 2047], g = big[point >> 11 & 2047], b = small[point >> 22];
                     y[x] = 0.299f * r + 0.587f * g + 0.114f * b - 128f;
                     // The colour of four points together.
-                    cb[x >> 1] += -0.0421840f * r - 0.0828160f * g + 0.125f * b;
-                    cr[x >> 1] += 0.125f * r - 0.1046720f * g - 0.0203280f * b;
+                    cb[x >> 1] += (-0.0421840f * r - 0.0828160f * g + 0.125f * b) * strong;
+                    cr[x >> 1] += (0.125f * r - 0.1046720f * g - 0.0203280f * b) * strong;
                 }
             }
         }
@@ -226,17 +228,6 @@ public sealed unsafe class FilmPicture
 
     /// <summary>What each of the card's small numbers looks like in the end.</summary>
     /// <param name="fine">Bits behind the point; five more say how large the number is.</param>
-    private static byte[] Tones(int fine)
-    {
-        var tones = new byte[32 << fine];
-        for (int i = 0; i < tones.Length; i++)
-        {
-            int size = i >> fine;
-            float part = (i & (1 << fine) - 1) / (float)(1 << fine), light = size == 0 ? part / 16384f : size == 31 ? 65024f : (1f + part) * MathF.Pow(2f, size - 15);
-            tones[i] = (byte)(255f * Darkroom.Written(Darkroom.Curve(Math.Min(light, 64f) / Lift)) + 0.5f);
-        }
-        return tones;
-    }
 
     private static byte[] Table(byte[] steps)
     {

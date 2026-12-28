@@ -104,7 +104,7 @@ public sealed partial record DeviceUnit
         Kind = PdaUnit.FieldPda, Name = "field PDA", Mesh = "pda.mesh", Pictures = "T_PDA",
         Width = 0.235f, Height = 0.146f, Depth = 0.022f, Screen = new(-0.0045f, 0.0012f, 0.168f, 0.1108f),
         Lens = new(-0.1057f, 0.04725f, 0.0124f), Lamp = new(-0.0895f, 0.04725f, 0.0131f),
-        Busy = [new(0.141f, 0.01f, 0.118f, 0.044f), new(-0.104f, 0.008f, 0.018f, 0.024f)],
+        Busy = [new(0.141f, 0.01f, 0.118f, 0.064f), new(-0.104f, 0.008f, 0.018f, 0.024f)],
         Thumbs = new(
             LeftRest: new(new(0.934f, 0.3456f, -0.089f, 0.0185f), 8.6f, 41.1f),
             LeftHover: new(new(0.7495f, 0.407f, 0.1036f, 0.5118f), 18.3f, 40.8f),
@@ -120,6 +120,7 @@ public sealed partial record DeviceUnit
             OnDown: new(new(0.8673f, 0.4737f, 0.073f, 0.1341f), 33.7f, 45.0f),
             OnLeft: new(new(0.8457f, 0.3685f, 0.078f, 0.3781f), 16.0f, 56.4f),
             OnRight: new(new(0.7672f, 0.4633f, 0.0176f, 0.4433f), 36.9f, 53.1f)),
+        Keys = PdaKeys,
     };
 
     // The hands of these two are in Units.Hands.cs, which tools/hand_preview/write_units.py writes.
@@ -137,8 +138,9 @@ public sealed partial record DeviceUnit
         Kind = PdaUnit.HandheldConsole, Name = "handheld console", Mesh = "console.mesh", Pictures = "T_Console",
         Width = 0.292f, Height = 0.114f, Depth = 0.022f, Screen = new(0f, 0.001f, 0.1455596f, 0.096f), Front = 0.0124f,
         // Sticks, touch pads, the cross, the four keys and the power button with its lights.
-        Busy = [new(-0.1f, 0.024f, 0.028f, 0.028f), new(0.1f, 0.024f, 0.028f, 0.028f), new(-0.133f, -0.003f, 0.014f, 0.034f), new(-0.1262f, 0.037f, 0.024f, 0.024f), new(0.125f, 0.037f, 0.028f, 0.028f)],
-        Pad = PadKind.Stick, PadTilt = 12f, Room = 0.034f, WipeTurn = ConsoleWipeTurn, WipeElbow = ConsoleWipeElbow, Grip = ConsoleGrip, Thumbs = ConsoleThumbs,
+        Busy = [new(-0.1f, 0.024f, 0.028f, 0.028f), new(0.1f, 0.024f, 0.028f, 0.028f), new(-0.133f, -0.003f, 0.014f, 0.034f), new(-0.1262f, 0.037f, 0.024f, 0.024f), new(0.125f, 0.037f, 0.028f, 0.028f),
+            new(-0.0985f, -0.006f, 0.032f, 0.028f), new(0.0985f, -0.006f, 0.032f, 0.028f), new(-0.0985f, -0.033f, 0.017f, 0.008f), new(0.0985f, -0.033f, 0.017f, 0.008f), new(-0.109f, 0.048f, 0.010f, 0.006f), new(0.109f, 0.048f, 0.010f, 0.006f)],
+        Pad = PadKind.Stick, PadTilt = 12f, Room = 0.034f, WipeTurn = ConsoleWipeTurn, WipeElbow = ConsoleWipeElbow, Grip = ConsoleGrip, Thumbs = ConsoleThumbs, Keys = ConsoleKeys, Steers = 8,
     };
 }
 

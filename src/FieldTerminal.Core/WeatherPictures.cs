@@ -62,18 +62,5 @@ public static class WeatherPictures
         return picture;
     }
 
-    /// <summary>Grains of dirt or of ash, 32 by 32: no two spots of it have the same colour.</summary>
-    public static byte[] Dirt(bool ash)
-    {
-        var picture = new byte[32 * 32 * 4];
-        var random = new Random(ash ? 5 : 9);
-        for (int i = 0; i < 32 * 32; i++)
-        {
-            float light = (float)random.NextDouble(), grey = ash ? 0.34f + 0.36f * light : 0.09f + 0.13f * light;
-            (picture[4 * i], picture[4 * i + 1], picture[4 * i + 2], picture[4 * i + 3]) = (Byte(grey * (ash ? 1f : 1.18f)), Byte(grey), Byte(grey * (ash ? 0.98f : 0.76f)), 8);
-        }
-        return picture;
-    }
-
     private static byte Byte(float part) => (byte)Math.Clamp(part * 255f, 0f, 255f);
 }

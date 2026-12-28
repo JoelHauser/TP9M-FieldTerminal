@@ -1,13 +1,13 @@
 namespace FieldTerminal.Core;
 
 /// <summary>The colour of what is chosen. New ones go to the end: the settings file has the names.</summary>
-public enum PdaAccent { Teal, Amber, Green, Ice, Red, Bone, Orange, Yellow, Violet, Steel }
+public enum PdaAccent { Teal, Amber, Green, Ice, Red, Bone, Orange, Yellow, Violet, Steel, Gold, Rose, Aqua, Lime }
 public enum PdaTone { Charcoal, Olive, Slate, Black, Navy, Umber, Pine }
-public enum PdaCase { Grey, Olive, Tan, Black, Pine, Navy, Oxide, Orange, White, Gunmetal }
+public enum PdaCase { Grey, Olive, Tan, Black, Pine, Navy, Oxide, Orange, White, Gunmetal, Gold, Silver, RoseGold, Copper, BlackChrome, Cobalt, Crimson, Jade, Violet, OilSlick }
 /// <summary>How the whole screen is built: where everything is, its shapes and its letters. Changing it restarts the PDA.</summary>
-public enum PdaInterface { Zone, Dossier, Handheld, Field }
+public enum PdaInterface { Zone, Handheld, Field }
 /// <summary>All colours in one go. Own: the accent and the background that the player picked. Original: those the interface was made with.</summary>
-public enum PdaTheme { Own, Zone, Phosphor, AmberTube, Hazard, Arctic, NightRed, Desert, Paper, Original }
+public enum PdaTheme { Own, Zone, Phosphor, AmberTube, Hazard, Arctic, NightRed, Desert, Paper, Original, BlackGold, Platinum, Neon }
 
 /// <summary>The colours of a page, as 0xRRGGBB, the way they should be seen.</summary>
 /// <param name="Ink">The ground of the page.</param>
@@ -32,8 +32,6 @@ public static class Themes
 {
     public static PageColours Page(PdaInterface look, PdaTheme theme, PdaAccent accent, PdaTone tone) => theme != PdaTheme.Original ? Page(theme, accent, tone) : look switch
     {
-        // Old paper in a folder of brown card, black type and red ink.
-        PdaInterface.Dossier => new(0xC4B897, 0x86714B, 0xB3A580, 0xD0C5A6, 0x8D7F5E, 0x5C4E34, 0x8A1C16, 0x1B1712, 0x383126, 0x504736, 0x2E5120, 0xA3420C, true),
         // Grey plastic, a pale page and a dark blue title, as such things looked when they were new.
         PdaInterface.Handheld => new(0xB9BAB0, 0x8D8F86, 0xA0A298, 0xACAEA4, 0x5F615A, 0xD6D7CD, 0x1B3A72, 0x121410, 0x2A2C27, 0x3F413B, 0x2A5518, 0x8A2010, true),
         PdaInterface.Field => new(0x0F1418, 0x1A2126, 0x182026, 0x232D35, 0x394852, 0x627886, 0xE8963A, 0xE4E8E7, 0xB4BEC2, 0x8B989F, 0x6DB56A, 0xE2563F),
@@ -50,6 +48,10 @@ public static class Themes
         // Red light keeps the eyes used to the dark.
         PdaTheme.NightRed => new(0x120505, 0x0B0303, 0x1E0909, 0x2B0E0E, 0x4A1A19, 0x792E2B, 0xE0483C, 0xDE8B80, 0xB0655D, 0x8C4C46, 0xC98A3E, 0xF07A2A),
         PdaTheme.Desert => new(0x1B1712, 0x12100C, 0x28221A, 0x352D22, 0x544836, 0x85745A, 0xD6B37A, 0xE2D6C0, 0xB5A78E, 0x93866F, 0x9BA765, 0xC6603C),
+        // Made for the cases of gold, of silver, and of coloured metal.
+        PdaTheme.BlackGold => new(0x0C0A07, 0x060504, 0x171309, 0x231D0F, 0x4A3C1C, 0x8A7236, 0xEBC668, 0xF0E4C4, 0xBFAF86, 0x978962, 0xA3B35A, 0xD0583A),
+        PdaTheme.Platinum => new(0x101214, 0x08090A, 0x1A1D20, 0x262A2E, 0x454B51, 0x7C858D, 0xDCE4EA, 0xEEF1F3, 0xB6BDC3, 0x8F979E, 0x8CC29A, 0xDA6A5A),
+        PdaTheme.Neon => new(0x0B0914, 0x05040B, 0x151027, 0x20183A, 0x3D2C66, 0x6E4FAE, 0xF062C8, 0xE6DDF7, 0xB3A4D2, 0x8D7FAE, 0x4FE0C0, 0xFF7A5A),
         PdaTheme.Paper => new(0xA5A393, 0x7F7D70, 0x9B998A, 0xB5B3A3, 0x827F71, 0x5A594E, 0x134B52, 0x1C1D1A, 0x33342F, 0x45463F, 0x37591F, 0x86270F, true),
         _ => Own(accent, tone),
     };
@@ -59,7 +61,8 @@ public static class Themes
         int chosen = accent switch
         {
             PdaAccent.Amber => 0xD7A24C, PdaAccent.Green => 0x8FB562, PdaAccent.Ice => 0x7DAFD4, PdaAccent.Red => 0xD0695A, PdaAccent.Bone => 0xC9BD98,
-            PdaAccent.Orange => 0xDB8142, PdaAccent.Yellow => 0xD8C64F, PdaAccent.Violet => 0xA58BCB, PdaAccent.Steel => 0xA3B1B9, _ => 0x5DB3A8,
+            PdaAccent.Orange => 0xDB8142, PdaAccent.Yellow => 0xD8C64F, PdaAccent.Violet => 0xA58BCB, PdaAccent.Steel => 0xA3B1B9,
+            PdaAccent.Gold => 0xE8C25A, PdaAccent.Rose => 0xE58FA6, PdaAccent.Aqua => 0x4FD0E0, PdaAccent.Lime => 0xB4DC4A, _ => 0x5DB3A8,
         };
         (int ink, int frame, int panel, int raised, int line, int edge) = tone switch
         {
@@ -79,8 +82,13 @@ public static class Themes
     {
         PdaCase.Olive => (0.80f, 0.86f, 0.58f), PdaCase.Tan => (1.20f, 1.00f, 0.72f), PdaCase.Black => (0.45f, 0.45f, 0.46f),
         PdaCase.Pine => (0.46f, 0.68f, 0.52f), PdaCase.Navy => (0.48f, 0.60f, 0.88f), PdaCase.Oxide => (1.02f, 0.48f, 0.40f),
-        PdaCase.Orange => (1.65f, 0.80f, 0.30f), PdaCase.White => (1.75f, 1.75f, 1.68f), PdaCase.Gunmetal => (0.68f, 0.73f, 0.80f), _ => (1f, 1f, 1f),
+        PdaCase.Orange => (1.65f, 0.80f, 0.30f), PdaCase.White => (1.75f, 1.75f, 1.68f), PdaCase.Gunmetal => (0.68f, 0.73f, 0.80f),
+        // Until its metal is made, and where the game's shader is missing.
+        _ => Finish.Of(paint) is { } metal ? (metal.Tint.X * 1.7f, metal.Tint.Y * 1.7f, metal.Tint.Z * (metal.Rainbow ? 2f : 1.7f)) : (1f, 1f, 1f),
     };
 
-    public static string Name(PdaTheme theme) => theme switch { PdaTheme.Own => "Own colours", PdaTheme.AmberTube => "Amber tube", PdaTheme.NightRed => "Night red", _ => theme.ToString() };
+    /// <summary>As it is written: a space before each capital letter.</summary>
+    public static string Words(string name) => string.Concat(name.Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
+
+    public static string Name(PdaTheme theme) => theme switch { PdaTheme.Own => "Own colours", PdaTheme.AmberTube => "Amber tube", PdaTheme.NightRed => "Night red", PdaTheme.BlackGold => "Black and gold", _ => theme.ToString() };
 }
