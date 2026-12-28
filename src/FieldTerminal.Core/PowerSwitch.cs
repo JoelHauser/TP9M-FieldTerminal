@@ -61,6 +61,9 @@ public sealed class PowerSwitch
         Enter(ScreenState.On);
     }
 
+    /// <summary>Dark at once: there is nothing left to run on.</summary>
+    public void Cut() => Enter(ScreenState.Dark);
+
     private void Enter(ScreenState state)
     {
         State = state;

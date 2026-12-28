@@ -30,7 +30,7 @@ root = bpy.data.objects.new("device", None); sc.collection.objects.link(root); p
 import struct
 glass = None
 if model:
-    MESH = next(x for x in sorted(os.listdir(model)) if x.endswith(".mesh")); LOOK = next(x for x in sorted(os.listdir(model)) if x.startswith("T_") and x.endswith("_Gloss.png"))[:-len("_Gloss.png")]
+    MESH = next(x for x in sorted(os.listdir(model), key=len) if x.endswith(".mesh")); LOOK = next(x for x in sorted(os.listdir(model), key=len) if x.startswith("T_") and x.endswith("_Gloss.png"))[:-len("_Gloss.png")]
     d, n, g = (tex(os.path.join(model, f"{LOOK}_{x}.png"), x == "DiffuseSpec") for x in ("DiffuseSpec", "Normal", "Gloss"))
     m = material("pda", d); T = m.node_tree; b = next(x for x in T.nodes if x.type == "BSDF_PRINCIPLED")
     def node(i): x = T.nodes.new("ShaderNodeTexImage"); x.image = i; return x
@@ -44,6 +44,16 @@ if model:
             if name.startswith("Led"):
                 e = bpy.data.materials.new(name); e.use_nodes = True; em = e.node_tree.nodes.new("ShaderNodeEmission"); em.name = "E"; em.inputs[0].default_value = (.02, .02, .02, 1); e.node_tree.links.new(em.outputs[0], next(x for x in e.node_tree.nodes if x.type == "OUTPUT_MATERIAL").inputs[0]); o.data.materials.append(e)
             else: o.data.materials.append(m)
+    if "extra" in data:                                         # more parts with their own mesh and pictures: "name=file=pictures", as the batteries
+        looks = {}
+        for one in data["extra"]:
+            name, file, look = str(one).split("=")
+            if look not in looks:
+                mine = m.copy(); mine.name = look; looks[look] = mine
+                for x in mine.node_tree.nodes:
+                    if x.type == "TEX_IMAGE": x.image = tex(x.image.filepath.replace(LOOK + "_", look + "_"), "DiffuseSpec" in x.image.filepath)
+            with open(os.path.join(model, file), "rb") as f: nv, ni = struct.unpack("<2i", f.read(8)); vb = np.frombuffer(f.read(nv*32), "<f4").reshape(-1, 8); ib = np.frombuffer(f.read(ni*2), "<u2").reshape(-1, 3)
+            o = mesh(name, sw(vb[:, :3]), ib, vb[:, 6:]); o.data.normals_split_custom_set_from_vertices(sw(vb[:, 3:6]).tolist()); o.parent = root; parts[name] = (o, np.zeros(3)); o.data.materials.append(looks[look])
     lay = json.load(open(os.path.join(model, "layout.json"))); s = lay["screen"]
     x, y, w, h_, z = s["x"], s["y"], s["w"]/2, s["h"]/2, s["z"]; glass = mesh("glass", sw([(x-w, y-h_, z), (x-w, y+h_, z), (x+w, y+h_, z), (x+w, y-h_, z)]), [(0, 1, 2), (0, 2, 3)], [(0, 0), (0, 1), (1, 1), (1, 0)]); glass.parent = root
     e = bpy.data.materials.new("screen"); e.use_nodes = True; T = e.node_tree; em = T.nodes.new("ShaderNodeEmission"); em.name = "E"; em.inputs[0].default_value = (.004, .005, .005, 1); T.links.new(em.outputs[0], next(x for x in T.nodes if x.type == "OUTPUT_MATERIAL").inputs[0]); it = T.nodes.new("ShaderNodeTexImage"); it.name = "I"; glass.data.materials.append(e)

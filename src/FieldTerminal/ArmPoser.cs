@@ -44,16 +44,53 @@ internal sealed class ArmPoser
     private static ThumbSet _thumbs = new(DeviceUnit.Pda.Thumbs, DeviceUnit.Pda.Keys);
     private static DeviceUnit _unit = DeviceUnit.Pda;
     private static float[,] _closed = Closed;
+    private static float[] _closedAll = [.. Closed.Cast<float>()];
 
     /// <summary>From here on both hands are made for this device.</summary>
     public static void Use(DeviceUnit unit)
     {
         if (_unit == unit) return;
         (_unit, _thumbs, _closed) = (unit, new ThumbSet(unit.Thumbs, unit.Keys), Closed);
+        _closedAll = [.. Closed.Cast<float>()];
         if (unit.Grip is not { } grip) return;
         _closed = new float[4, 3];
         for (int f = 0; f < 4; f++) for (int j = 0; j < 3; j++) _closed[f, j] = grip.Closed[f][j];
+        _closedAll = [.. _closed.Cast<float>()];
     }
+
+    /// <summary>A whole hand, written for the left one: the wrist, its turn, the bend of three joints for each finger, and the thumb.</summary>
+    private readonly record struct Shape(Vector3 Wrist, Quaternion Hand, float[] Fingers, ThumbPose Thumb)
+    {
+        /// <summary>Goes past b when t is more than 1.</summary>
+        public static Shape Blend(in Shape a, in Shape b, float t)
+        {
+            if (t == 0f) return a;
+            var fingers = new float[12];
+            for (int i = 0; i < 12; i++) fingers[i] = a.Fingers[i] + (b.Fingers[i] - a.Fingers[i]) * t;
+            static float Way(float from, float to, float t) => from + (to - from) * t;
+            return new(Vector3.LerpUnclamped(a.Wrist, b.Wrist, t), UnityEngine.Quaternion.SlerpUnclamped(a.Hand, b.Hand, t), fingers,
+                new(UnityEngine.Quaternion.SlerpUnclamped(a.Thumb.Root, b.Thumb.Root, t), Way(a.Thumb.Curl1, b.Thumb.Curl1, t), Way(a.Thumb.Curl2, b.Thumb.Curl2, t)));
+        }
+    }
+
+    // For the battery change, from Maximozev's preview on the game's glove: the fingertips around something thin, around something
+    // wide, and on the cover. The wrists are from where the fingertips meet.
+    private static readonly Shape
+        Thin = new(new(-0.0925f, -0.1124f, -0.0856f), new Quaternion(-0.3434f, 0.5101f, -0.7012f, 0.3608f).normalized,
+            [40.5f, 37.6f, 24.4f, 39.6f, 30.6f, 19.9f, 37.2f, 30.3f, 19.7f, 37.2f, 30.3f, 19.7f], new(new Quaternion(0.4859f, 0.2751f, 0.1257f, 0.8200f).normalized, 16.2f, 15.8f)),
+        Wide = new(new(-0.1051f, -0.1152f, -0.0828f), new Quaternion(-0.3360f, 0.5147f, -0.7054f, 0.3531f).normalized,
+            [37.3f, 26.3f, 17.1f, 35.4f, 25.8f, 16.8f, 35.3f, 25.8f, 16.8f, 35.3f, 25.8f, 16.8f], new(new Quaternion(0.5502f, 0.3023f, 0.0530f, 0.7766f).normalized, 15.4f, 14.5f)),
+        OnCover = new(new(-0.0970f, -0.1149f, -0.0836f), new Quaternion(-0.3602f, 0.5177f, -0.6906f, 0.3539f).normalized,
+            [39.5f, 34.0f, 22.1f, 39.3f, 27.8f, 18.0f, 36.8f, 27.7f, 18.0f, 36.8f, 27.7f, 18.0f], new(new Quaternion(0.5174f, 0.2923f, 0.1023f, 0.7977f).normalized, 17.2f, 14.3f));
+
+    /// <summary>The middle of the battery in the PDA.</summary>
+    public static readonly Vector3 Slot = new(0f, -0.030f, 0.003f);
+
+    // How the right hand lies at the battery, from .work/bat2/pose3.py: there its wrist is straight.
+    private static readonly Quaternion AtWork = Quaternion.Euler(12.8f, -7.2f, -6.6f);
+
+    /// <summary>From the case to the hands that hold it, when it lies the other way round in them, 0 to 1: its upper edge came towards the player.</summary>
+    private static Quaternion TurnedOver(float over) => Quaternion.AngleAxis(180f * over, Vector3.right);
 
     private static readonly ThumbPose Flat = new(new Quaternion(0.5809f, 0.3853f, -0.047f, 0.7155f).normalized, 0f, 0f);
     private static readonly Quaternion WristRest = new Quaternion(-0.718f, -0.013f, -0.038f, 0.695f).normalized;
@@ -161,6 +198,83 @@ internal sealed class ArmPoser
         Move(device + toWrist, rotation * HandInDevice(), grip, weight, frame, elbowHint, pose);
     }
 
+    /// <summary>
+    /// The game shrinks the arms in depth, and what they hold with them. The way from the PDA to the wrist shrinks as well.
+    /// </summary>
+    private Vector3 Sized(Vector3 way) => _upper.parent is var body ? body.TransformVector(Quaternion.Inverse(body.rotation) * way) : way;
+
+    /// <summary>The PDA in the left hand, which holds it as always, but the other way round.</summary>
+    /// <param name="over">1: its back is up, and the thumb lies on that.</param>
+    public void PutOver(Transform device, float over)
+    {
+        Quaternion toHand = Quaternion.Inverse(HandInDevice());
+        device.localPosition = toHand * -WristFromDevice();
+        device.localRotation = toHand * Quaternion.Inverse(TurnedOver(over));
+    }
+
+    /// <summary>
+    /// Where the right hand's wrist belongs at the battery and how the hand lies there, from the battery's place in a PDA with its back up,
+    /// and the hand itself: what it holds is drawn from it, see BatteryBay.
+    /// </summary>
+    /// <param name="Away">0: the hand is at that place. 1: it carries what it holds somewhere else.</param>
+    public readonly record struct Carry(Transform Palm, Vector3 Wrist, Quaternion Hand, float Away);
+
+    /// <summary>How the forearm is turned, in degrees, and how the hand lies against it. Between two of them the arm moves as a real one: its turn never goes the long way round.</summary>
+    private readonly record struct Joint(float Turn, Quaternion Wrist)
+    {
+        public Quaternion InFore => Quaternion.AngleAxis(Turn, Vector3.right) * Wrist;
+
+        public static Joint Of(Quaternion inFore, Quaternion rest)
+        {
+            Quaternion turn = inFore * Quaternion.Inverse(rest);
+            if (turn.w < 0f) turn = new Quaternion(-turn.x, -turn.y, -turn.z, -turn.w);
+            float degrees = 2f * Mathf.Atan2(turn.x, turn.w) * Mathf.Rad2Deg;
+            return new(degrees, Quaternion.Inverse(Quaternion.AngleAxis(degrees, Vector3.right)) * inFore);
+        }
+
+        public static Joint Blend(in Joint a, in Joint b, float t) => t <= 0f ? a : t >= 1f ? b : new(Mathf.Lerp(a.Turn, b.Turn, t), Quaternion.Slerp(a.Wrist, b.Wrist, t));
+    }
+
+    /// <summary>The hand's turn during a battery change, mixed in its joints once the elbow is known. All in the world but the free arm.</summary>
+    private readonly record struct Mix(Quaternion OnCase, Quaternion AtBattery, FreeArm Arm, float Free, float Work, Quaternion Next, float Near)
+    {
+        public Quaternion InFore(Quaternion toFore, Quaternion rest)
+        {
+            Joint free = new(Arm.Turn, rest * Quaternion.AngleAxis(Arm.Bend, Vector3.forward) * Quaternion.AngleAxis(Arm.Tilt, Vector3.up));
+            Joint works = Joint.Blend(Joint.Of(toFore * AtBattery, rest), free, Free);
+            Joint now = Joint.Blend(Joint.Of(toFore * OnCase, rest), works, Work);
+            return Joint.Blend(now, Joint.Of(toFore * Next, rest), Near).InFore;
+        }
+    }
+
+    /// <summary>The right hand at one moment of a battery change, while it is off its grip.</summary>
+    /// <param name="arm">The wrist of the free arm.</param>
+    /// <param name="thumb">On its rest.</param>
+    /// <param name="next">Out of view, when the hand sinks there or comes from there.</param>
+    /// <returns>What it takes to draw what the hand holds.</returns>
+    public Carry Work(Transform device, in ChangeState now, Vector3 arm, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose thumb, Place next)
+    {
+        Shape holds = new(WristFromDevice(), HandInDevice(), _closedAll, thumb), works = Shape.Blend(Shape.Blend(Thin, Wide, now.Gap), OnCover, now.Flat);
+        // The hand turns around where its fingertips meet, so what they hold or touch stays there.
+        Quaternion toHands = TurnedOver(now.Turn), lies = (Quaternion)device.rotation * toHands, space = (Quaternion)device.rotation * TurnedOver(1f), turned = Quaternion.Euler(now.Pitch, now.Yaw, now.Roll) * AtWork, hand = turned * Mirrored(works.Hand);
+        Vector3 wrist = new Vector3(now.X, now.Y, now.Z) + turned * new Vector3(-works.Wrist.x, works.Wrist.y, works.Wrist.z);
+        Vector3 from = device.TransformPoint(toHands * holds.Wrist);
+        Vector3 to = device.TransformPoint(Slot) + (UnityEngine.Vector3)Sized(space * wrist);
+        Shape shape = Shape.Blend(holds, works, now.Work);
+        if (now.Loose != 0f)
+        {
+            float bent = 1f - now.Loose;
+            shape = shape with { Fingers = shape.Fingers.Select(bend => bend * bent).ToArray() };
+        }
+        Vector3 elbow = Vector3.Lerp(elbowHint, Vector3.Lerp(PdaPoses.WorkElbow, PdaPoses.PocketElbow, now.Free), now.Work * (1f - next.Near));
+        Move(Vector3.Lerp(Vector3.Lerp(from, Vector3.Lerp(to, arm, now.Free), now.Work), next.Wrist, next.Near), Quaternion.identity, grip, weight, frame, elbow, shape.Thumb, shape.Fingers,
+            new Mix(lies * holds.Hand, space * hand, now.Arm, now.Free, now.Work, next.Hand, next.Near));
+        return new(_palm, wrist, hand, Mathf.Clamp01(100f * Mathf.Max(now.Free, Mathf.Max(1f - now.Work, Mathf.Max(next.Near, 1f - weight)))));
+    }
+
+    /// <summary>The turn of a left hand for this one: seen in a mirror, with the bone's own z the other way.</summary>
+    private Quaternion Mirrored(Quaternion q) => _side > 0f ? q : new Quaternion(q.x, -q.y, -q.z, q.w) * new Quaternion(0f, 1f, 0f, 0f);
+
     /// <summary>Somewhere else the hand is on its way to, in the world, and how far it is, 0 to 1.</summary>
     public readonly record struct Place(Vector3 Wrist, Quaternion Hand, float Near);
 
@@ -186,7 +300,9 @@ internal sealed class ArmPoser
     public (Vector3 Wrist, Quaternion Hand) OnDevice => (WristFromDevice(), HandInDevice());
 
     /// <param name="grip">0: open, 1: around the PDA, -1: flat, with straight fingers.</param>
-    private void Move(Vector3 wrist, Quaternion hand, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose pose)
+    /// <param name="fingers">Three joints of each finger when the hand is closed, else those around the case.</param>
+    /// <param name="mix">Instead of hand.</param>
+    private void Move(Vector3 wrist, Quaternion hand, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose pose, float[]? fingers = null, Mix? mix = null)
     {
         if (weight < 1f) for (int i = 0; i < _all.Length; i++) _game[i] = _all[i].localRotation;
         Vector3 there = _upper.localPosition;
@@ -215,7 +331,7 @@ internal sealed class ArmPoser
         Vector3 up = (elbow - shoulder).normalized, fore = (target - elbow).normalized, axis = Vector3.Cross(fore, up).normalized;
         Quaternion upper = Quaternion.LookRotation(axis, Vector3.Cross(axis, -up)), lower = Quaternion.LookRotation(axis, Vector3.Cross(axis, -fore));
         // The turn of the wrist is shared between the two forearm bones, so the sleeve does not wring.
-        Quaternion inFore = Quaternion.Inverse(lower) * (toBody * hand), turn = inFore * Quaternion.Inverse(Sided(WristRest));
+        Quaternion inFore = mix is { } mixed ? mixed.InFore(Quaternion.Inverse(lower) * toBody, Sided(WristRest)) : Quaternion.Inverse(lower) * (toBody * hand), turn = inFore * Quaternion.Inverse(Sided(WristRest));
         if (turn.w < 0f) turn = new Quaternion(-turn.x, -turn.y, -turn.z, -turn.w);
         Quaternion half = Quaternion.AngleAxis(Mathf.Atan2(turn.x, turn.w) * Mathf.Rad2Deg, Vector3.right);
 
@@ -230,7 +346,7 @@ internal sealed class ArmPoser
         for (int f = 1; f < 5; f++)
             for (int j = 0; j < 3; j++)
             {
-                Quaternion curl = Quaternion.AngleAxis(Mathf.Lerp(Open[j], _closed[f - 1, j], grip) * curled, Vector3.forward);
+                Quaternion curl = Quaternion.AngleAxis(Mathf.Lerp(Open[j], fingers != null ? fingers[(f - 1) * 3 + j] : _closed[f - 1, j], grip) * curled, Vector3.forward);
                 Set(5 + f * 3 + j, f == 1 && j == 0 && _unit.Grip is { } held ? Quaternion.AngleAxis(_side * held.Aside * Mathf.Max(0f, grip), Vector3.up) * curl : curl);
             }
     }

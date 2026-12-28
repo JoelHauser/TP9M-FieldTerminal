@@ -62,6 +62,26 @@ internal sealed class PdaSounds
         (wipe.Lands, () => Item(Cloth, EInventorySoundType.drop, wipe.Style == WipeStyle.Light ? 0.5f : 0.8f)),
         (wipe.Length - 0.35f, () => Item(Plastic, EInventorySoundType.pickup, 0.40f)));
 
+    /// <summary>One moment of a battery change. These come from the movement itself, so one that is broken off stays silent.</summary>
+    public void Change(ChangeCue cue)
+    {
+        try
+        {
+            switch (cue)
+            {
+                case ChangeCue.Turn or ChangeCue.TurnBack: Item(Plastic, EInventorySoundType.pickup, 0.6f); break;
+                case ChangeCue.Cover: Item(Plastic, EInventorySoundType.drop, 0.7f); break;
+                case ChangeCue.Out: Item(Plastic, EInventorySoundType.pickup, 0.8f); break;
+                case ChangeCue.Stow: Item(Cloth, EInventorySoundType.drop, 0.8f); break;
+                case ChangeCue.Take: Item(Cloth, EInventorySoundType.pickup, 0.8f); break;
+                case ChangeCue.Push: Item(Plastic, EInventorySoundType.drop, 0.6f); break;
+                case ChangeCue.Swap: Item(Plastic, EInventorySoundType.drop, 1f); break;
+                case ChangeCue.Close: Item(Plastic, EInventorySoundType.drop, 0.8f); break;
+            }
+        }
+        catch (Exception e) { ReportOnce("change", $"A battery sound failed: {e.Message}"); }
+    }
+
     /// <summary>Reads our own sounds, so that the first press does not have to.</summary>
     public void Prepare()
     {
@@ -149,6 +169,12 @@ internal sealed class PdaSounds
     private void Own(string name)
     {
         if (!(name == "pda_message" ? Plugin.Settings.DiarySound : Plugin.Settings.KeySounds).Value) return;
+        Ours(name);
+    }
+
+    /// <summary>Without asking the settings for the PDA's beeps: a battery is heard like anything else in the hands.</summary>
+    private void Ours(string name)
+    {
         try
         {
             if (!_own.TryGetValue(name, out AudioClip? clip) || clip == null || clip.length < 0.01f) _own[name] = clip = Load(name);

@@ -18,7 +18,7 @@ The mouse works right on its screen, and the thumbs press the buttons for what y
 
 ![The PDA in the game: Field PDA-7M, special equipment](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/item-card.png)
 
-Prapor sells it at loyalty level 1 for 100,000 roubles, with AA batteries already inside. No quest needed. Put it on a number key if you like. Want to try it for free? Send this to **Commando** in the in-game messages:
+Prapor sells it at loyalty level 1 for 100,000 roubles, with AA batteries already inside. No quest needed. Carry it anywhere in your gear, even in your backpack. Put it on a number key if you like. Want to try it for free? Send this to **Commando** in the in-game messages:
 
 `spt give 6b2fa3d45e81c07b92f4d001 1`
 
@@ -26,7 +26,7 @@ Prapor sells it at loyalty level 1 for 100,000 roubles, with AA batteries alread
 
 ![Changing the battery, and the PDA starting up again](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/battery.webp)
 
-The charge only goes down while the PDA is out, and the screen warns you when it gets low. With the PDA in both hands, press `R`: your character turns it over, opens the cover and puts in a fresh one. Like numbers? Switch on **Battery percentage** on the PDA's settings page.
+The charge only goes down while the PDA is out, and the screen warns you when it gets low. The PDA's icon in your inventory shows what is left. With the PDA in both hands, press `R`: your character turns it over, opens the cover and puts in a fresh one. Like numbers? Switch on **Battery percentage** on the PDA's settings page.
 
 **No item, no batteries?** Press `F12`, open **Realism** and set **PDA type** to **Original**. Or keep the item and switch off only **Needs batteries**. You can also change how long each battery lasts and which ones fit.
 
@@ -34,7 +34,7 @@ The charge only goes down while the PDA is out, and the screen warns you when it
 
 ![The map in the three themes: Zone, Handheld and Field](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/map.jpg)
 
-You are always in the middle of it. Drag it, zoom it, and pick what it shows: extracts, tasks, teammates, loot and more. It takes the colours of your theme. The map needs [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps/releases).
+The map follows you as you move. Drag it with the mouse to look around, and hold `Alt` and use the wheel to zoom. **Layers** lets you choose what is shown on it: extracts, tasks, teammates, loot and more. The map also changes colour with the theme you pick for the PDA.
 
 ![Pages. What did I still have to do?](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-3-pages.jpg)
 
@@ -75,7 +75,7 @@ It comes in plain worn grey and stays that way until you pick something else. Ev
 1. Take the zip for your SPT: `SPT4.1` or `SPT5.0`. They are not interchangeable.
 2. Close the game and unpack the zip into your SPT folder.
 3. Install [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps/releases) for your SPT.
-4. Buy the PDA from Prapor, put it in a special slot, a pocket or your rig, go into a raid and press `J`.
+4. Buy the PDA from Prapor, put it anywhere in your gear, go into a raid and press `J`.
 
 This replaces older versions of TP9M-FieldTerminal.
 
@@ -97,6 +97,7 @@ This replaces older versions of TP9M-FieldTerminal.
 | Mouse wheel | Closer or further away |
 | `Alt` + wheel | Zoom the map, or scroll |
 | Hold right mouse | Turn your view |
+| `PgUp` and `PgDn` | Map one level up or down |
 | `R` | Change the battery, with the PDA in both hands |
 | `L` | Look the PDA over |
 | `]` | Camera |

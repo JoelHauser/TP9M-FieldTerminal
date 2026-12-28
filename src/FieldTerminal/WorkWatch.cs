@@ -11,7 +11,8 @@ internal sealed class WorkWatch
     private int _open;
     private long _since, _mark;
     private readonly (string Name, long Spent)[] _parts = new (string, long)[24];
-    private int _count;
+    private int _count, _tidied;
+    private bool _tidies;
 
     /// <summary>What the longest of them went into.</summary>
     public string Where { get; private set; } = "";
@@ -27,7 +28,7 @@ internal sealed class WorkWatch
 
     public Part Measure()
     {
-        if (_open++ == 0) _since = _mark = Stopwatch.GetTimestamp();
+        if (_open++ == 0) (_since, _tidied) = (_mark = Stopwatch.GetTimestamp(), GC.CollectionCount(0));
         return new Part(this);
     }
 
@@ -40,7 +41,13 @@ internal sealed class WorkWatch
         if (_count < _parts.Length) _parts[_count++] = (name, spent);
     }
 
-    private void Stop() { if (--_open == 0) _spent += Stopwatch.GetTimestamp() - _since; }
+    private void Stop()
+    {
+        if (--_open != 0) return;
+        _spent += Stopwatch.GetTimestamp() - _since;
+        // Everything waits while memory is tidied up, and it hits whoever asks for some at that moment.
+        _tidies |= GC.CollectionCount(0) != _tidied;
+    }
 
     /// <param name="last">How long the frame before took, in seconds.</param>
     public void NextFrame(float last)
@@ -49,10 +56,10 @@ internal sealed class WorkWatch
         if (spent > Most)
         {
             Most = spent;
-            if (spent > 3.0) Where = Largest();
+            if (spent > 3.0) Where = Largest() + (_tidies ? " while memory was tidied up" : "");
         }
         LongestFrame = Math.Max(LongestFrame, last * 1000f);
-        (_spent, _count) = (0, 0);
+        (_spent, _count, _tidies) = (0, 0, false);
     }
 
     private string Largest()
@@ -61,7 +68,7 @@ internal sealed class WorkWatch
         return all.Length > 0 ? $" ({all})" : "";
     }
 
-    public void Reset() => (_spent, _count, Most, LongestFrame, Where) = (0, 0, 0, 0f, "");
+    public void Reset() => (_spent, _count, _tidies, Most, LongestFrame, Where) = (0, 0, false, 0, 0f, "");
 }
 
 /// <summary>

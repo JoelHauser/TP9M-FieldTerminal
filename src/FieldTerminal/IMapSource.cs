@@ -3,6 +3,10 @@ using UnityEngine;
 
 namespace FieldTerminal;
 
+/// <summary>The floor that the map shows now.</summary>
+/// <param name="Changed">False: it was the last one in that direction.</param>
+internal readonly record struct MapLevel(string Name, bool Changed);
+
 /// <summary>
 /// A mod that lends the PDA its map: Dynamic Maps or Satellite. The PDA only talks to the one that is chosen, see PdaMap.
 /// Nothing in here may throw; what goes wrong is logged once and ends in Failed.
@@ -39,6 +43,9 @@ internal interface IMapSource
     bool ZoomTo(float level);
     /// <summary>0 to 1. Null: nothing to zoom.</summary>
     float? ZoomLevel { get; }
+
+    /// <summary>One floor up (1) or down (-1). It stays with that one until it follows the player again. Null: there is only one here.</summary>
+    MapLevel? ChangeLevel(int by);
 
     /// <summary>Every frame, also while it is not shown. Null: its own colours. True when it looks different now.</summary>
     bool Paint(PageColours? page);

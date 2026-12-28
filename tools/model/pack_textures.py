@@ -43,4 +43,4 @@ def check(data, w, h, rgba, want):
 if __name__ == "__main__":
     for folder in sys.argv[1:]:
         for f in sorted(glob.glob(os.path.join(folder, "T_*.png"))):
-            if not f.endswith("_Normal.png"): print(*pack(f))
+            if not f.endswith(("_Normal.png", "_Finish.png")): print(*pack(f))

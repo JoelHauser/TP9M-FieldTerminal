@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace FieldTerminal;
 
-[BepInPlugin(Id, "Maximozev-FieldTerminal", "1.0.0")]
+[BepInPlugin(Id, "Maximozev-FieldTerminal", "1.1.0")]
 [BepInDependency(DynamicMapsId, BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency(SatelliteId, BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency(MagazineLoading.Id, BepInDependency.DependencyFlags.SoftDependency)]
@@ -36,6 +36,7 @@ public sealed class Plugin : BasePlugin
         HandRequests.Patch(harmony);
         PdaMouse.Patch(harmony);
         MagazineLoading.Patch(harmony);
+        PdaInInventory.Patch(harmony);
         Logger.LogInfo($"Loaded. Dynamic Maps found: {IL2CPPChainloader.Instance.Plugins.ContainsKey(DynamicMapsId)}, Satellite found: {IL2CPPChainloader.Instance.Plugins.ContainsKey(SatelliteId)}");
     }
 }

@@ -55,7 +55,7 @@ internal sealed class Settings(ConfigFile c)
     public ConfigEntry<PdaTheme> Theme => Interface.Value switch { PdaInterface.Handheld => HandheldColours, PdaInterface.Field => FieldColours, _ => ZoneColours };
 
     /// <summary>Changes when a key that the screen names is changed.</summary>
-    public int KeyState => HashCode.Combine(HandsModifier.Value, Key.Value, Select.Value, Look.Value, HashCode.Combine(Up.Value, Down.Value, Left.Value, Right.Value, Wheel.Value, WheelModifier.Value, Torch.Value));
+    public int KeyState => HashCode.Combine(HandsModifier.Value, Key.Value, Select.Value, Look.Value, HashCode.Combine(Up.Value, Down.Value, Left.Value, Right.Value, Wheel.Value, WheelModifier.Value, Torch.Value, ChangeBattery.Value));
 
     public readonly ConfigEntry<KeyCode> Inspect = c.Bind("Keys", "Inspect", KeyCode.L, "Look the PDA over from all sides. Again, or any other key of the PDA, stops it. Needs both hands on the PDA. With the left Alt key and SMOKER installed: a look at the cigarette in the lips instead.");
     public readonly ConfigEntry<float> High = c.Bind("Screen", "Height", 0.25f,
@@ -103,6 +103,8 @@ internal sealed class Settings(ConfigFile c)
     public readonly ConfigEntry<KeyCode> Down = c.Bind("Keys", "Next task", KeyCode.DownArrow, Tuning("Needs both hands on the PDA."));
     public readonly ConfigEntry<KeyCode> Left = c.Bind("Keys", "Show map", KeyCode.LeftArrow, Tuning("Needs both hands on the PDA."));
     public readonly ConfigEntry<KeyCode> Right = c.Bind("Keys", "Show tasks", KeyCode.RightArrow, Tuning("Needs both hands on the PDA."));
+    public readonly ConfigEntry<KeyCode> LevelUp = c.Bind("Keys", "Map level up", KeyCode.PageUp, "Shows the next higher floor on the map. The key that picks things, Enter, goes back to the one you are on. Needs both hands on the PDA.");
+    public readonly ConfigEntry<KeyCode> LevelDown = c.Bind("Keys", "Map level down", KeyCode.PageDown, "Shows the next lower floor on the map. Needs both hands on the PDA.");
     public readonly ConfigEntry<KeyCode> Select = c.Bind("Keys", "Unfold task", KeyCode.Return, Tuning("Shows or hides the description and progress of the picked task. On the map: back to where you are, after it has been moved."));
     public readonly ConfigEntry<KeyCode> Dimmer = c.Bind("Keys", "Screen darker", KeyCode.Minus, Tuning("Works while the PDA is out, with one or two hands. Hold it to go on."));
     public readonly ConfigEntry<KeyCode> Brighter = c.Bind("Keys", "Screen brighter", KeyCode.Equals, Tuning("Works while the PDA is out, with one or two hands. Hold it to go on."));
@@ -132,7 +134,6 @@ internal sealed class Settings(ConfigFile c)
     public readonly ConfigEntry<PdaMapFrom> MapFrom = c.Bind("Map", "Map from", PdaMapFrom.Automatic, "Which mod the map on the PDA comes from. Automatic: Satellite when it is installed, else Dynamic Maps. You can change it during a raid. When the chosen one is missing or does not work, the other one is used.");
     public readonly ConfigEntry<bool> MapColours = c.Bind("Look", "Map in theme colours", true, Inside("Draws the map on the PDA in the colours of the theme. Off: the map's own colours. Your own map screen always keeps those."));
     public readonly ConfigEntry<PdaCase> Case = c.Bind("Look", "Case paint", PdaCase.Grey, "What the case of the device looks like. Gold, Silver, RoseGold, Copper, BlackChrome, Cobalt, Crimson, Jade, Violet and OilSlick are metal and mirror the light around you, the others are paint.");
-    public readonly ConfigEntry<PdaStones> Stones = c.Bind("Look", "Stones", PdaStones.None, "Cut stones set into the case around the screen. They go with every case.");
     public readonly ConfigEntry<bool> Lines = c.Bind("Look", "Screen lines", true, Tuning("The faint rows of an older display."));
     public readonly ConfigEntry<float> Wear = c.Bind("Look", "Glass wear", 1f,
         Tuning("Dust and finger marks that show where light falls on the glass. 1 is normal, 0 is clean.", new AcceptableValueRange<float>(0f, 2f)));
@@ -157,6 +158,30 @@ internal sealed class Settings(ConfigFile c)
     public readonly ConfigEntry<PdaSteady> Steady = c.Bind("Camera", "Video stabilizer", PdaSteady.Off, "Keeps videos calm while you walk or your hands shake. The picture follows your view a little later. Strong: even calmer, and later. The viewfinder shows what the video will look like.");
     public readonly ConfigEntry<int> VideoRate = c.Bind("Camera", "Video frames per second", 60, new ConfigDescription("How smooth videos are. The game has to run at least this fast for it. More is slower while a video is taken. They are saved with the sound of the game as MP4 files in the folder PDA Videos beside the game, and end by themselves after five minutes.", new AcceptableValueList<int>(60, 90, 120)));
 
+    // The PDA as an item with a battery, as Maximozev made it. The names are the same as in that version, so its settings go on counting.
+    public const string Original = "Original", RealItem = "Real item";
+    private const string Realism = "Realism";
+    public readonly ConfigEntry<KeyCode> ChangeBattery = c.Bind("Keys", "Change battery", KeyCode.R, "Puts the fullest battery from your pockets, rig or backpack into the PDA. The old one goes where the new one was. Needs both hands on the PDA.");
+    public readonly ConfigEntry<string> PdaType = c.Bind(Realism, "PDA type", RealItem, new ConfigDescription("Real item: you buy the PDA from Prapor and carry it anywhere in your gear. That needs the server part of this mod. Original: no item and no batteries, you always have the PDA.",
+        new AcceptableValueList<string>(Original, RealItem), At(100)));
+    public readonly ConfigEntry<string> ServerPart = c.Bind(Realism, "Server part", Unknown, new ConfigDescription("Whether the server part of this mod was found. Without it the PDA works as Original.", null, At(99, true)));
+    public readonly ConfigEntry<bool> NeedsBatteries = c.Bind(Realism, "Needs batteries", true, new ConfigDescription("Only for the real item. On: the PDA runs on one battery, which you put inside it. It is used up only while the PDA is in front of you with its screen on.", null, At(98)));
+    public readonly ConfigEntry<float> BatteryLife = c.Bind(Realism, "Battery life", 1f, new ConfigDescription("How long all batteries last. 1 is normal, 2 is twice as long, 0.5 is half as long. How long each kind lasts is set below.", new AcceptableValueRange<float>(Batteries.LeastLife, Batteries.MostLife), At(97)));
+    /// <summary>How many minutes a full one of this kind keeps the screen on, with everything the player has chosen.</summary>
+    public float Lasts(string template) => Battery[template].Minutes.Value * BatteryLife.Value;
+    /// <summary>For each battery whether the PDA runs on it, and how long. Use Lasts for the latter.</summary>
+    public readonly IReadOnlyDictionary<string, (ConfigEntry<bool> Accepted, ConfigEntry<float> Minutes)> Battery = Batteries.All.Select((b, i) => (b.Template,
+        Accepted: c.Bind(Realism, $"{b.Name} - accepted", true, new ConfigDescription("Off: the PDA does not run on this battery. One that is already inside stays there with its charge.", null, At(90 - 2 * i))),
+        Minutes: c.Bind(Realism, $"{b.Name} - minutes", (float)b.Minutes, new ConfigDescription("How many minutes a full one keeps the screen on, with Battery life at 1. A change keeps the percentage.", new AcceptableValueRange<float>(Batteries.LeastMinutes, Batteries.MostMinutes), At(89 - 2 * i, false, $"{b.Name} - lasts, in minutes")))))
+        .ToDictionary(b => b.Template, b => (b.Accepted, b.Minutes));
+    public readonly ConfigEntry<bool> BatteryNumber = c.Bind(Realism, "Battery percentage", false, new ConfigDescription("Shows inside the battery on the screen how much is left, as a number.", null, At(60)));
+    public readonly ConfigEntry<PdaBatteryColours> BatteryColours = c.Bind(Realism, "Battery colours", PdaBatteryColours.Theme, new ConfigDescription("How the battery on the screen changes while it is used up. Theme: from the colour of your theme to amber and red. GreenToRed: like a phone. Plain: the colour of the text, red when it is nearly empty.", null, At(59)));
+    public readonly ConfigEntry<bool> StartScreen = c.Bind(Realism, "Start-up screen", true, new ConfigDescription("Only with batteries. On: the PDA starts slowly the first time in a raid and after a battery change.", null, At(50)));
+    public readonly ConfigEntry<float> StartSeconds = c.Bind(Realism, "Start-up time", Reboot.MostStart, new ConfigDescription("How many seconds the start-up screen takes. Lower is quicker, 0 is at once. Only with the start-up screen on.", new AcceptableValueRange<float>(Reboot.LeastStart, Reboot.MostStart), At(49)));
+    public bool IsRealItem => PdaType.Value == RealItem;
+    public const string Unknown = "Checked once you are in the menu", Found = "Installed", Missing = "Not installed: the PDA works as Original";
+    private static ConfigurationManagerAttributes At(int order, bool readOnly = false, string? name = null) => new() { Order = order, ReadOnly = readOnly, DispName = name };
+
     /// <summary>The section of the settings page for the map.</summary>
     public const string Map = "Map";
     /// <summary>And for what only some devices have.</summary>
@@ -175,9 +200,10 @@ internal sealed class Settings(ConfigFile c)
 #if ALL_DEVICES
             Choice(look, "Device", Device, d => d switch { PdaUnit.RuggedTablet => "Rugged tablet", PdaUnit.HandheldConsole => "Handheld console", _ => "Field PDA" }),
 #endif
-            Choice(look, "Theme", Interface), PdaOption.Choice(look, "Colours", () => Theme.Value, v => Theme.Value = v, Themes.Name), Choice(look, "Accent", Accent), Choice(look, "Background", Tone), Choice(look, "Case", Case, p => Themes.Words(p.ToString())), Choice(look, "Stones", Stones, s => Themes.Words(s.ToString())), Switch(look, "Screen lines", Lines),
+            Choice(look, "Theme", Interface), PdaOption.Choice(look, "Colours", () => Theme.Value, v => Theme.Value = v, Themes.Name), Choice(look, "Accent", Accent), Choice(look, "Background", Tone), Choice(look, "Case", Case, p => Themes.Words(p.ToString())), Switch(look, "Screen lines", Lines),
             Number(screen, "Brightness", Brightness, ScreenLight.Least, ScreenLight.Most, 0.1f), Number(screen, "Reflections", Reflections, 0f, 2f, 0.1f), Number(screen, "Glass wear", Wear, 0f, 2f, 0.1f),
             Choice(screen, "Open on", OpenOn, p => p == PdaStart.LastPage ? "Last page" : p.ToString()), Switch(screen, "24 hour clock", LongClock), Switch(screen, "Key hints", Hints),
+            Switch(screen, "Battery percentage", BatteryNumber), Choice(screen, "Battery colours", BatteryColours, b => Themes.Words(b.ToString())),
             Number(hold, "Height", High, 0f, 1f, 0.05f), Number(hold, "Closeness", Distance, 0f, 1f, 0.05f), Number(hold, "Motion", Motion, 0f, 2f, 0.1f), Switch(hold, "Idle movement", Idle),
             Choice(hold, "Wheel moves", Wheel, w => w == PdaWheel.Distance ? "The PDA" : "The page"), Number(hold, "Wheel step", WheelStep, 0.05f, 1f, 0.05f),
             Number(sound, "Volume", Volume, 0f, 1f, 0.05f), Switch(sound, "Key sounds", KeySounds), Switch(sound, "Diary sound", DiarySound),
@@ -202,7 +228,7 @@ internal sealed class Settings(ConfigFile c)
 #if ALL_DEVICES
             Device,
 #endif
-            Accent, Tone, Interface, ZoneColours, HandheldColours, FieldColours, MapColours, Case, Stones, Lines, Wear, Brightness, Reflections, OpenOn, LongClock, Hints, Volume, KeySounds, DiarySound, Wheel, WheelStep, InvertDistance, Distance, High, Motion, Idle, Weather, WeatherAmount, WipeAlone, WipeAt, WipePause, TabCloses, InvertScroll, MapButtons, PointerShape, PointerSize, PointerColour,
+            Accent, Tone, Interface, ZoneColours, HandheldColours, FieldColours, MapColours, Case, Lines, Wear, Brightness, Reflections, OpenOn, LongClock, Hints, BatteryNumber, BatteryColours, Volume, KeySounds, DiarySound, Wheel, WheelStep, InvertDistance, Distance, High, Motion, Idle, Weather, WeatherAmount, WipeAlone, WipeAt, WipePause, TabCloses, InvertScroll, MapButtons, PointerShape, PointerSize, PointerColour,
             TorchAlways, TorchPower, TorchRange, TorchAngle, TorchSoft, TorchColour, TorchShadows, PhotoSize, Flash, VideoSize, VideoRate, Steady,
             TasksHere, TasksAny, TasksOther, DiaryObjectives, DiaryAchievements,
         }) e.BoxedValue = e.DefaultValue;
@@ -216,4 +242,7 @@ internal sealed class ConfigurationManagerAttributes
 {
     public bool? IsAdvanced;
     public bool? Browsable;
+    public bool? ReadOnly;
+    public int? Order;
+    public string? DispName; // null: as it is called in the file
 }

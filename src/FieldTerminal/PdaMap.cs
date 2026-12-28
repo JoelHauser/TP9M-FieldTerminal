@@ -102,6 +102,7 @@ internal static class PdaMap
     public static bool Pan(float right, float up) => Ask(static (m, way) => m.Pan(way.right, way.up), (right, up), false);
     public static bool Zoom(float notches, float right = 0f, float up = 0f) => Ask(static (m, at) => m.Zoom(at.notches, at.right, at.up), (notches, right, up), false);
     public static bool ZoomTo(float level) => Ask(static (m, to) => m.ZoomTo(to), level, false);
+    public static MapLevel? ChangeLevel(int by) => Ask(static (m, way) => m.ChangeLevel(way), by, null);
     public static float? ZoomLevel => Ask(static (m, _) => m.ZoomLevel, 0, null);
     public static IReadOnlyList<PdaOption> Options => Ask(static (m, _) => m.Options, 0, []);
 

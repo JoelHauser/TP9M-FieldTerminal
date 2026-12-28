@@ -50,6 +50,7 @@ internal sealed class SatelliteMap : IMapSource, IDisposable
     private bool _paintedOnce, _isVisible, _isMoving, _again = true, _isDirty, _byHand;
     private float _clock, _lastUpdate, _floorFor;
     private int _building = -1, _floor, _nextBuilding = -1, _nextFloor;
+    private (int Building, int Floor)? _picked; // with the keys. Until the player or the view has left that building
     private string _mapsMark = "", _place = "", _said = "";
     private string _broken = "", _lacking = "";
     private int _lackingIn, _raidOf; // the raid in which that was found, and the one the scene tells of
@@ -62,7 +63,7 @@ internal sealed class SatelliteMap : IMapSource, IDisposable
     public bool IsInstalled { get; } = IL2CPPChainloader.Instance.Plugins.ContainsKey(SatelliteId);
     public IReadOnlyList<PdaOption> Options => _options.All;
     public bool IsVisible => _isVisible && _root != null;
-    public bool IsMoved => _view.IsMoved;
+    public bool IsMoved => _view.IsMoved || _picked != null;
     public float? ZoomLevel => IsVisible && _scene.Map != null ? _view.Level : null;
 
     /// <summary>For good only when this version cannot do it. A map or server part that is missing can be there in the next raid, but not
@@ -239,7 +240,7 @@ internal sealed class SatelliteMap : IMapSource, IDisposable
             Close();
             _scene.Forget();
             _tiles?.Clear();
-            (_place, _building, _floor) = ("", -1, 0);
+            (_place, _building, _floor, _picked) = ("", -1, 0, null);
         }
         if (_link is { IsStopped: false }) return true;
         (string host, string session) = Server();
@@ -293,7 +294,7 @@ internal sealed class SatelliteMap : IMapSource, IDisposable
                 _scene.Map = _worker.Map;
                 _tiles!.Clear();
                 _worker.Out.Clear();
-                (_building, _floor, _again) = (-1, 0, true);
+                (_building, _floor, _again, _picked) = (-1, 0, true, null);
                 if (_scene.Map is { } map) _view.Open(map.West, map.South, map.East, map.North);
             }
             if (_worker.Spots is { } spots && spots != _scene.Spots) (_scene.Spots, _isDirty) = (spots, true);
@@ -327,7 +328,7 @@ internal sealed class SatelliteMap : IMapSource, IDisposable
         _tiles?.Clear();
         _worker?.Out.Clear();
         _view.Follow();
-        (_building, _floor, _again) = (-1, 0, true);
+        (_building, _floor, _again, _picked) = (-1, 0, true, null);
     }
 
     /// <summary>Passes on what the player has changed in the settings.</summary>
@@ -364,12 +365,31 @@ internal sealed class SatelliteMap : IMapSource, IDisposable
             }
             if (floor > 0) building = Array.IndexOf(map.Buildings, inside);
         }
+        if (_picked is { } hand)
+        {
+            if (_scene.Map is { } here && (IsIn(here, hand.Building, _view.East, _view.North) || _scene.Me is { } own && IsIn(here, hand.Building, own.East, own.North)))
+                (building, floor) = hand.Floor > 0 ? hand : (-1, 0);
+            else _picked = null;
+        }
         if ((building, floor) != (_nextBuilding, _nextFloor)) (_nextBuilding, _nextFloor, _floorFor) = (building, floor, 0f);
         _floorFor += deltaTime;
         // Not for every step over a threshold.
-        if ((building, floor) == (_building, _floor) || _floorFor < 0.35f) return;
+        if ((building, floor) == (_building, _floor) || _floorFor < 0.35f && _picked == null) return;
         (_building, _floor, _again) = (building, floor, true);
+        if (_picked != null) return; // looking through the floors does not zoom
         _view.Enter(building >= 0 && chosen == SatelliteFloor.MyFloor, _options.ZoomIndoors.Value);
+    }
+
+    private static bool IsIn(SatelliteMapInfo map, int building, float east, float north) => map.BuildingAt(east, north) is { } there && Array.IndexOf(map.Buildings, there) == building;
+
+    public MapLevel? ChangeLevel(int by)
+    {
+        if (!IsVisible || _scene.Map is not { } map) return null;
+        SatelliteBuilding? there = map.BuildingAt(_view.East, _view.North) ?? (_scene.Me is { } me ? map.BuildingAt(me.East, me.North) : null);
+        if (there == null || there.Floors.Length == 0) return null;
+        int building = Array.IndexOf(map.Buildings, there), now = _picked is { } hand && hand.Building == building ? hand.Floor : _building == building ? _floor : 0, floor = FloorSteps.Step(there.Floors, now, by);
+        if (floor != now) (_picked, _byHand) = ((building, floor), true);
+        return new(FloorSteps.Name(there.Floors, there.Ground, floor), floor != now);
     }
 
     private void Draw()
@@ -394,8 +414,7 @@ internal sealed class SatelliteMap : IMapSource, IDisposable
         if (_scene.Map == null) return _worker!.Why.Length > 0 ? _worker.Why : "Fetching the map";
         if (_link!.Trouble.Length > 0) return _link.Trouble;
         if (inside == null || inside.Floors.Length < 2) return "";
-        int ground = Math.Max(0, Array.IndexOf(inside.Floors, inside.Ground)), at = Array.IndexOf(inside.Floors, _floor) - ground;
-        return at < 0 ? at == -1 && ground == 1 ? "Basement" : $"Basement {-at}" : at == 0 ? "Ground floor" : $"Floor {at + 1}";
+        return FloorSteps.Name(inside.Floors, inside.Ground, _floor);
     }
 
     private void Say(string text)
@@ -411,7 +430,9 @@ internal sealed class SatelliteMap : IMapSource, IDisposable
 
     public bool Follow()
     {
-        if (!_view.Follow()) return false;
+        bool picked = _picked != null;
+        _picked = null;
+        if (!_view.Follow() && !picked) return false;
         _byHand = true;
         return true;
     }
