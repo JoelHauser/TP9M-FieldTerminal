@@ -34,7 +34,7 @@ The charge only goes down while the PDA is out, and the screen warns you when it
 
 ![The map in the three themes: Zone, Handheld and Field](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/map.jpg)
 
-You are always in the middle of it. Drag it, zoom it, and pick what it shows: extracts, tasks, teammates, loot and more. It takes the colours of your theme. It needs one of the map mods listed under **Works with**.
+You are always in the middle of it. Drag it, zoom it, and pick what it shows: extracts, tasks, teammates, loot and more. It takes the colours of your theme. The map needs [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps/releases).
 
 ![Pages. What did I still have to do?](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-3-pages.jpg)
 
@@ -64,13 +64,19 @@ It comes in plain worn grey and stays that way until you pick something else. Ev
 
 ![Install. Before the raid.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-7-install.jpg)
 
+## Requirements
+
+| Mod | SPT 4.1 | SPT 5.0 |
+|---|---|---|
+| [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps/releases) | 1.3.0 or 1.3.1 | 1.4.0 or 1.4.1 |
+
 ## Install {.tabset}
 
 ### Install
 
 1. Take the zip for your SPT: `SPT4.1` or `SPT5.0`. They are not interchangeable.
 2. Close the game and unpack the zip into your SPT folder.
-3. For the map, install one of the map mods below.
+3. Install [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps/releases) for your SPT.
 4. Buy the PDA from Prapor, put it in a special slot, a pocket or your rig, go into a raid and press `J`.
 
 This replaces the original TP9M-FieldTerminal.
@@ -105,12 +111,11 @@ With the PDA in one hand, `R` reloads your pistol as usual. All keys can be chan
 
 | Mod | What for |
 |---|---|
-| [Satellite](https://github.com/mrfums/satellite/releases) | The map, as pictures from above |
-| [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps/releases) | The map, drawn |
+| [Satellite](https://github.com/mrfums/satellite/releases) | Pictures from above, instead of the drawn map |
 | [Continuous Load Ammo](https://github.com/ozen-m/SPT-ContinuousLoadAmmo) | The PDA makes way when you load a magazine |
 | [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) | The pistol is held beside the PDA, SPT 4.1 only |
 
-You need one of the two map mods for the map page. Everything else works without them.
+You do not need any of these.
 
 ### Credits
 
