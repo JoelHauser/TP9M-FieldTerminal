@@ -12,17 +12,13 @@ The mouse works right on its screen, and the thumbs press the buttons for what y
 
 ![The light on the back of the PDA in the dark, and the PDA beside a pistol](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/pistol.jpg)
 
-`Ctrl` + `J` takes your pistol out beside it. Reloading needs both hands, so the PDA is put away first and comes back afterwards. On a quick reload it just drops out of the way, still switched on.
+`Ctrl` + `J` takes your pistol out beside it. Press `[` to turn on the light on its back. Reloading needs both hands, so the PDA is put away first and comes back afterwards. On a quick reload it just drops out of the way, still switched on.
 
 ![Battery. Yours to carry and keep charged.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-battery.jpg)
 
-![The PDA is an item: 100,000 roubles from Prapor at loyalty level 1, AA batteries inside](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/item.jpg)
-
 ![The PDA in the game: Field PDA-7M, special equipment](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/item-card.png)
 
-*Only in the SPT 5.0 version.*
-
-Put it on a number key if you like. Want to try it for free? Send this to **Commando** in the in-game messages:
+Prapor sells it at loyalty level 1 for 100,000 roubles, with AA batteries already inside. No quest needed. Put it on a number key if you like. Want to try it for free? Send this to **Commando** in the in-game messages:
 
 `spt give 6b2fa3d45e81c07b92f4d001 1`
 
@@ -30,7 +26,7 @@ Put it on a number key if you like. Want to try it for free? Send this to **Comm
 
 ![Changing the battery, and the PDA starting up again](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/battery.webp)
 
-The charge only goes down while the PDA is out, and the screen warns you when it gets low. With the PDA in both hands, press `R`: your character turns it over, opens the cover and puts in a fresh one.
+The charge only goes down while the PDA is out, and the screen warns you when it gets low. With the PDA in both hands, press `R`: your character turns it over, opens the cover and puts in a fresh one. Like numbers? Switch on **Battery percentage** on the PDA's settings page.
 
 **No item, no batteries?** Press `F12`, open **Realism** and set **PDA type** to **Original**. Or keep the item and switch off only **Needs batteries**. You can also change how long each battery lasts and which ones fit.
 
@@ -75,7 +71,7 @@ It comes in plain worn grey and stays that way until you pick something else. Ev
 1. Take the zip for your SPT: `SPT4.1` or `SPT5.0`. They are not interchangeable.
 2. Close the game and unpack the zip into your SPT folder.
 3. For the map, install one of the map mods below.
-4. Go into a raid and press `J`.
+4. Buy the PDA from Prapor, put it in a special slot, a pocket or your rig, go into a raid and press `J`.
 
 This replaces the original TP9M-FieldTerminal.
 
@@ -83,11 +79,9 @@ This replaces the original TP9M-FieldTerminal.
 
 **Get rid of the PDA first, while the mod is still installed.**
 
-1. On SPT 5.0, take the battery out of your PDA, then sell or discard the PDA. If you have more than one, do this for each.
+1. Take the battery out of your PDA, then sell or discard the PDA. If you have more than one, do this for each.
 2. Close the game, the launcher and the server.
-3. Delete the mod's folders, among them `BepInEx/plugins/TP9M-FieldTerminal`.
-
-On SPT 4.1 there is no PDA item, so start with step 2.
+3. Delete `BepInEx/plugins/TP9M-FieldTerminal` and `SPT_Runtime/user/mods/TP9M-FieldTerminal`.
 
 ### Keys
 
@@ -99,7 +93,7 @@ On SPT 4.1 there is no PDA item, so start with step 2.
 | Mouse wheel | Closer or further away |
 | `Alt` + wheel | Zoom the map, or scroll |
 | Hold right mouse | Turn your view |
-| `R` | Change the battery, with the PDA in both hands (SPT 5.0) |
+| `R` | Change the battery, with the PDA in both hands |
 | `L` | Look the PDA over |
 | `]` | Camera |
 | `[` | Light, with the pistol out |
