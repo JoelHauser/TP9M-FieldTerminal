@@ -226,7 +226,8 @@ public sealed class PosePlayer
     }
 
     /// <param name="speed">1 is calm. Asking again while it is on its way can only make it faster.</param>
-    public void PutAway(float speed = 1f)
+    /// <param name="after">So many seconds it stays where it is first, at this speed: held close to the eyes it has to go back before it goes down.</param>
+    public void PutAway(float speed = 1f, float after = 0f)
     {
         if (Phase == PosePhase.PuttingAway && speed > _speed) _speed = speed;
         if (Phase == PosePhase.Hidden || Phase == PosePhase.PuttingAway) return;
@@ -236,6 +237,7 @@ public sealed class PosePlayer
         {
             // Turning back on the way up goes on from the same height, not from in front of the eyes.
             _time = Phase == PosePhase.Drawing ? Nearest() : 0f;
+            if (_time < DeviceTimes.Lower) _time -= after;
             Phase = PosePhase.PuttingAway;
             Glide();
         }

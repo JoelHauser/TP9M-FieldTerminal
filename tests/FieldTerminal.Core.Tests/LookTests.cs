@@ -30,6 +30,30 @@ internal static class LookTests
 
     public static void Run(Action<string, Action> test)
     {
+        test("the screen is bright in the sun and dim in the dark, and evens out eye adaptation", () =>
+        {
+            void Near(float expected, float actual, string what) => True(MathF.Abs(expected - actual) < 0.02f, $"{what}: {expected}, not {actual}");
+            Same<float?>(0.5f, ScreenLight.Exposure(0.5f, 0.5f)); Same<float?>(null, ScreenLight.Exposure(-6f, 6f)); Same<float?>(null, ScreenLight.Exposure(0f, 0f));
+            var glow = new ScreenGlow();
+            const float sun = ScreenGlow.Brightest + 1f, night = ScreenGlow.Darkest - 1f, between = (ScreenGlow.Brightest + ScreenGlow.Darkest) / 2f;
+            float Runs(bool on, float stops, float? e, float seconds) { for (float t = 0f; t < seconds; t += 1f / 60f) glow.Update(on, stops, e, 0.5f, 1.8f, 1f / 60f); return glow.Now; }
+            True(glow.Update(true, sun, null, 0.5f, 1.8f, 1f / 60f), "right at once when it is taken out"); Near(1.8f, glow.Now, "in the sun");
+            float before = glow.Now;
+            for (int i = 0; i < 480; i++) { glow.Update(true, night, null, 0.5f, 1.8f, 1f / 60f); True(glow.Now <= before && before - glow.Now < 0.04f, "softly, and only one way"); before = glow.Now; }
+            Near(0.5f, glow.Now, "in the dark"); Near(0.95f, Runs(true, between, null, 6f), "in between");
+            for (int i = 0; i < 600; i++) glow.Update(true, between, null, 0.5f, 1.8f, 1f / 60f);
+            True(!glow.Update(true, between, null, 0.5f, 1.8f, 1f / 60f), "nothing to do while nothing changes");
+            foreach (float e in new[] { 0.5f, 0.9f, 1.4f, 2f }) Near(0.95f, Runs(true, between, e, 0.1f) * e / ScreenLight.Usual, $"looks the same at exposure {e}");
+            True(Runs(true, sun, 0.011f, 5f) <= 3.61f, "never without end"); Near(1f, Runs(false, night, 2f, 0.1f), "switched off");
+            True(Runs(true, float.NaN, null, 1f) is > 0f and < 9f, "nothing measured");
+        });
+        test("every pointer points with its own tip, and has its own picture", () =>
+        {
+            var cells = Enum.GetValues(typeof(PdaPointer)).Cast<PdaPointer>().Select(s => new PagePointer(s, 1f, PdaPointerColour.Light)).ToList();
+            Same(cells.Count, cells.Select(c => c.Cell).Distinct().Count()); Same(PagePointer.Columns * PagePointer.Rows, cells.Count);
+            foreach (PagePointer c in cells) True(c.TipX > 0f && c.TipX <= c.Side / 2f && c.TipY > 0f && c.TipY <= c.Side / 2f && c.Cell is { U: >= 0f and < 1f, V: >= 0f and < 1f }, $"{c}");
+            PagePointer big = new(PdaPointer.Hand, 2f, PdaPointerColour.Theme); Same(2f * (big with { Size = 1f }).TipX, big.TipX); True(big.Colour == null, "the theme's own");
+        });
         test("a restart goes through every stage in order, and the page is changed once", () =>
         {
             // The last one is a frame of two seconds, as when the new page takes long to build.
@@ -86,11 +110,12 @@ internal static class LookTests
                 Least(4f, p.Soft, p.Panel, $"{look}: soft");
                 Least(3f, p.Accent, p.Ink, $"{look}: accent");
                 Least(3f, p.Ash, p.Ink, $"{look}: ash");
-                if (look is PdaInterface.Terminal or PdaInterface.Handheld) Least(4.5f, p.Ink, p.Accent, $"{look}: picked line");
+                if (look is PdaInterface.Handheld) Least(4.5f, p.Ink, p.Accent, $"{look}: picked line");
                 foreach (var theme in Enum.GetValues<PdaTheme>().Where(t => t != PdaTheme.Original))
                     Same(Themes.Page(theme, PdaAccent.Red, PdaTone.Navy), Themes.Page(look, theme, PdaAccent.Red, PdaTone.Navy));
             }
             True(wrong.Count == 0, string.Join("; ", wrong));
+            foreach (var look in Enum.GetValues<PdaInterface>()) { int page = Themes.Page(look, PdaTheme.Original, default, default).Accent; True((page >> 8 & 255) <= Math.Max(page >> 16 & 255, page & 255) + 16, $"{look} is green"); }
             Same(Enum.GetValues<PdaInterface>().Length, Enum.GetValues<PdaInterface>().Select(l => Themes.Page(l, PdaTheme.Original, default, default)).Distinct().Count());
         });
     }

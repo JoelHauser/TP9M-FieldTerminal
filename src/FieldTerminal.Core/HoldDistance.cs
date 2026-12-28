@@ -8,9 +8,15 @@ public sealed class HoldDistance(float rate = 11f)
 {
     private float _speed;
 
+    /// <summary>So much later it goes down when it is put away from right before the eyes, in seconds: by then it is almost back at the usual hold.</summary>
+    public const float Back = 0.20f;
+
+    /// <summary>Taken out it comes closer only from here on, in seconds: by then it is up in front of the player.</summary>
+    public const float Comes = 1.10f;
+
     public float Now { get; private set; }
 
-    /// <summary>For taking the PDA out: it comes straight to where it was held last.</summary>
+    /// <summary>At once, for taking the PDA out.</summary>
     public void Set(float wanted) => (Now, _speed) = (Math.Clamp(wanted, 0f, 1f), 0f);
 
     public void Update(float wanted, float seconds)

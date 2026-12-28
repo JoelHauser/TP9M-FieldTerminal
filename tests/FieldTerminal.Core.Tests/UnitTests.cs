@@ -125,6 +125,11 @@ internal static class UnitTests
                 True(u.Busy.Any(b => b.Covers((float)layout.GetProperty("pad")[0].GetDouble(), (float)layout.GetProperty("pad")[1].GetDouble())) && u.Busy.Any(b => b.Covers((float)layout.GetProperty("power")[0].GetDouble(), (float)layout.GetProperty("power")[1].GetDouble())), "drops stay off the buttons");
                 Near(u.Width, t.GetProperty("size")[0].GetDouble(), "size"); if (u.Grip is { } g) { Near(t.GetProperty("grip").GetProperty("wrist")[0].GetDouble(), g.X, "wrist"); Near(t.GetProperty("grip").GetProperty("closed")[0][3].GetDouble(), g.Aside, "forefinger", 0.06); }
                 (List<string> parts, float wide, float high) = Mesh(u); Near(u.Width, wide, $"{u.Name} is wide", 0.012); if (u.Grip != null) Near(u.Height, high, $"{u.Name} is high", 0.013); // the PDA has an aerial
+                foreach ((string there, System.Numerics.Vector3? place, string part) in new[] { ("lens", u.Lens, "Camera"), ("lamp", u.Lamp, "Flash") })
+                {
+                    Same(u.Kind != PdaUnit.HandheldConsole, place != null); Same(place != null, layout.TryGetProperty(there, out JsonElement q)); Same(place != null, parts.Contains(part));
+                    if (place is { } at) { Near(q[0].GetDouble(), at.X, there); Near(q[1].GetDouble(), at.Y, there); Near(q[2].GetDouble(), at.Z, there); True(at.Z > u.Depth / 2f, $"{there} is on the back"); }
+                }
                 foreach (string part in new[] { "Body", "Power", "Pad", "Ok", "LedRed", "LedGreen" }) True(parts.Contains(part), $"{u.Name} has no {part}"); Same(u.Pad == PadKind.Keys, parts.Contains("KeyLeft"));
                 foreach (string picture in new[] { "DiffuseSpec", "NormalPacked", "Gloss" }) { using var r = new BinaryReader(File.OpenRead(Repo($"assets/model/{Folder(u)}/{u.Pictures}_{picture}.tex"))); int w = r.ReadInt32(), h = r.ReadInt32(), alpha = r.ReadInt32(); Same(w, h); Same(picture == "Gloss" ? 0 : 1, alpha); int size = 0; for (int e = w; e > 0; e /= 2) size += Math.Max(1, e / 4) * Math.Max(1, e / 4) * (alpha == 1 ? 16 : 8); Same(size, r.ReadInt32()); }
             }

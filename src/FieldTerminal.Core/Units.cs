@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Numerics;
 
 namespace FieldTerminal.Core;
 
@@ -64,6 +65,13 @@ public sealed partial record DeviceUnit
     /// <summary>Where no drop lies on the case: what the thumbs touch, and what moves.</summary>
     public required IReadOnlyList<Area> Busy { get; init; }
 
+    /// <summary>The camera on the back, and the lamp beside it: the middle of the glass and of the lamp's window, in metres from the middle of the case
+    /// (x right, y up, z away from the player). Both look straight out of the back, along <see cref="Behind"/>. Null: it has none.</summary>
+    public Vector3? Lens { get; init; }
+    public Vector3? Lamp { get; init; }
+    /// <summary>Which way the lens and the lamp look, in the case's own space.</summary>
+    public static readonly Vector3 Behind = Vector3.UnitZ;
+
     public PadKind Pad { get; init; }
     /// <summary>How far the buttons go in, in metres, and how far the pad tilts, in degrees. The thumbs are fitted to these.</summary>
     public float PowerTravel { get; init; } = 0.0014f;
@@ -95,6 +103,7 @@ public sealed partial record DeviceUnit
     {
         Kind = PdaUnit.FieldPda, Name = "field PDA", Mesh = "pda.mesh", Pictures = "T_PDA",
         Width = 0.235f, Height = 0.146f, Depth = 0.022f, Screen = new(-0.0045f, 0.0012f, 0.168f, 0.1108f),
+        Lens = new(-0.1057f, 0.04725f, 0.0124f), Lamp = new(-0.0895f, 0.04725f, 0.0131f),
         Busy = [new(0.141f, 0.01f, 0.118f, 0.044f), new(-0.104f, 0.008f, 0.018f, 0.024f)],
         Thumbs = new(
             LeftRest: new(new(0.934f, 0.3456f, -0.089f, 0.0185f), 8.6f, 41.1f),
@@ -118,6 +127,7 @@ public sealed partial record DeviceUnit
     {
         Kind = PdaUnit.RuggedTablet, Name = "rugged tablet", Mesh = "rugged.mesh", Pictures = "T_Rugged",
         Width = 0.246f, Height = 0.146f, Depth = 0.022f, Screen = new(-0.0225f, 0f, 0.1575f, 0.1038750f), Front = 0.0130f,
+        Lens = new(-0.0075f, 0.0565f, 0.0124f), Lamp = new(0.0087f, 0.0565f, 0.0131f),
         Busy = [new(0.101f, -0.012f, 0.036f, 0.036f), new(-0.1158f, -0.004f, 0.014f, 0.020f), new(-0.1158f, 0.0358f, 0.012f, 0.016f)],
         Pad = PadKind.Keys, OkTravel = 0.0009f, PadSink = 0.0009f, PadTilt = 0f, Aside = 0.018f, JoinsFrom = (0.085f, -0.030f, 0.030f), LowElbow = (1.25f, -3.71f, -11.34f), RightElbow = (-0.8f, -1.35f, -0.3f), Room = 0.008f, WipeTurn = RuggedWipeTurn, WipeElbow = RuggedWipeElbow, Grip = RuggedGrip, Thumbs = RuggedThumbs,
     };

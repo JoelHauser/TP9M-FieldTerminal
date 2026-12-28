@@ -2,10 +2,12 @@
 on the right. Run: blender -b --factory-startup -P build_rugged.py -- <output folder> [texture size] [shape]"""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit; from kit import *
+from camera import rear_camera
 W, H, D = .246, .146, .022; X0, Z0 = W/2, H/2
 SW = .1575; SH = SW * .1108 / .168; SX, SZ = -.0225, .0          # the same shape as the PDA's display, so the page is not stretched
 POWER, PAD, STEP = (-.1158, -.0040), (.1010, -.0120), .0103      # under the left and the right thumb; the keys are so far from the middle of the four
 READER = (.1000, .0365, .0310, .0420)
+LENS, TORCH = (-.0075, .0565), (.0087, .0565)                    # the camera and the lamp on the back: between the hands
 LAMPS = ((-.1158, .0390), (-.1158, .0325))
 BOLTS = [(sx*(X0 - .0044), sz*(Z0 - .0044), a) for sx, sz, a in ((-1, 1, .3), (1, 1, 1.0), (-1, -1, .7), (1, -1, .1))]
 BACK = [(-.088, .050, .2), (.088, .050, .9), (-.088, -.050, .5), (.088, -.050, 1.3)]
@@ -32,7 +34,7 @@ start("Rugged", (W, H, D), (SX, SZ, SW, SH), [(X0, Z0 - .014), (X0 - .014, Z0), 
     HELD=dict(front=[(-.1180, .020, .008, .020, .8), (*POWER, .010, .8), (.1190, -.010, .008, .030, .8), (*PAD, .020, .7), (-.1200, -.040, .008, .030, .9), (.1200, -.040, .008, .030, .9)], back=[(-.060, .000, .030, .040, .6), (.060, .000, .030, .040, .6), (-.118, -.02, .010, .040, .9), (.118, -.02, .010, .040, .9)]),
     TOUCHED=dict(front=[(*POWER, 1.)] + [(x, z, p) for (x, z), p in zip(keys, (.30, .25, .20, .30))] + [(*PAD, .9)], back=[]),
     GREASY=dict(front=[(*POWER, .0110, .0130, 1.), (*PAD, .019, .019, .9), (READER[0], READER[1] - .010, .012, .016, .5)], back=[(-.055, .000, .030, .030, .5), (.055, .000, .030, .030, .5)]),
-    SEAMS=dict(front=[(READER[0], READER[1], READER[2] + .001, READER[3] + .001, .004, .0008, .9)] + [(x, z, .0120, .0120, .003, .0008, .9) for x, z in keys] + [(*POWER, .0092, .0150, .0046, .0008, 1.)] + [(x, z, .0080, .0040, .0014, .0007, .8) for x, z in LAMPS], back=[(0, -.0270, .150, .060, .006, .0011, 1.), (-.0720, .0480, .016, .016, .008, .0008, .9)]),
+    SEAMS=dict(front=[(READER[0], READER[1], READER[2] + .001, READER[3] + .001, .004, .0008, .9)] + [(x, z, .0120, .0120, .003, .0008, .9) for x, z in keys] + [(*POWER, .0092, .0150, .0046, .0008, 1.)] + [(x, z, .0080, .0040, .0014, .0007, .8) for x, z in LAMPS], back=[(0, -.0270, .150, .060, .006, .0011, 1.), (0, .0565, .0310, .0155, .0040, .0011, 1.)]),
     SCREWS=dict(front=[], back=BACK), LABELS=dict(front=[(.0976, -.060, .020, .004), (POWER[0], POWER[1] - .012, .009, .005), *[(x, z, .0065, .0065) for x, z in keys], (READER[0], READER[1], .011, .014)], back=[(0, .026, .050, .014), (0, -.040, .030, .005)]))
 SHELL = material("Shell", (.040, .042, .043), (.052, .053, .053), edge=(.185, .182, .170), chips=.93, rough=.64, spec=.22, edge_spec=.45, grain=.8, dirt=1., scratches=.9, decal=True, rubbed=(.080, .081, .078), polish=.85, dust=1., primer=(.026, .026, .025))
 PANEL = material("Panel", (.0065, .0068, .0072), (.010, .010, .010), chips=0, rough=.24, spec=.42, grain=0, dirt=.55, scratches=.8, decal=True, rubbed=(.012, .012, .012), polish=.5, dust=.55, dents=0)
@@ -68,10 +70,9 @@ for i, (x, z, a) in enumerate(BACK): screw(10 + i, x, z, a, -1)
 # along the top: two keys, a cover over a socket; on the right side a grip
 for i, x in enumerate((-.052, -.036)): block(f"Top{i}", x, Z0 + .0004, .0110, .0030, .0010, .0035, -.0035, .0010, RUBBER, 4)
 block("Cover", .030, Z0 + .0002, .0300, .0022, .0008, .0060, -.0050, .0009, RUBBER, 4)
-# back: the battery's cover with its two latches, a camera, posts for a strap
+# back: the battery's cover with its two latches, posts for a strap
 block("Battery", 0, -.0270, .150, .060, .0060, D/2 + .0006, D/2 - .002, .0005, SHELL, 5)
 for s in (-1, 1): block(f"Latch{s}", s*.045, .0052, .0160, .0052, .0016, D/2 + .0011, D/2 - .001, .0005, STEEL, 4)
-round_("CameraRing", -.0720, .0480, .0078, D/2 + .0012, D/2 - .001, .0006, FRAME, 8); round_("Camera", -.0720, .0480, .0050, D/2 + .00125, D/2, .0002, PANEL, 8)
 for k in range(5): block(f"Vent{k}", .060 + .0042*k, .0480, .0018, .0130, .0009, D/2 + .00012, D/2 - .001, .0001, DARK, 3)
 part("Power"); block("Power", *POWER, .0070, .0128, .0035, F + .001, F - .0028, .0010, RED, 7)
 part("Pad"); block("PadFloor", *PAD, .0020, .0020, .0009, F + .0010, F + .0005, .0001, DARK, 2)
@@ -79,4 +80,5 @@ for n, (x, z) in KEYS.items(): part("Key" + n); block(f"Key{n}", x, z, .0098, .0
 part("Ok"); block("Ok", *PAD, .0086, .0086, .0043, F + .001, F - .0023, .0009, BUTTON, 8)
 part("LedRed"); block("LedRed", *LAMPS[0], .0064, .0022, .0008, F + .0005, F - .0009, .0003, LAMP, 4)
 part("LedGreen"); block("LedGreen", *LAMPS[1], .0064, .0022, .0008, F + .0005, F - .0009, .0003, LAMP, 4)
-close(dict(Power=(*POWER, F), Pad=(*PAD, F), Ok=(*PAD, F), LedRed=(*LAMPS[0], F), LedGreen=(*LAMPS[1], F), **{"Key" + n: (x, z, F) for n, (x, z) in KEYS.items()}), dict(power=[*POWER, F - .0028], pad=[*PAD, F - .0019], ok=[*PAD, F - .0023]), glass=-.0130)
+more, told = rear_camera(kit.__dict__, LENS, TORCH, D/2)
+close(dict(**more, Power=(*POWER, F), Pad=(*PAD, F), Ok=(*PAD, F), LedRed=(*LAMPS[0], F), LedGreen=(*LAMPS[1], F), **{"Key" + n: (x, z, F) for n, (x, z) in KEYS.items()}), dict(power=[*POWER, F - .0028], pad=[*PAD, F - .0019], ok=[*PAD, F - .0023], **told), glass=-.0130)

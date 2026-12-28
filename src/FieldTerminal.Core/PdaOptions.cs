@@ -8,6 +8,11 @@ namespace FieldTerminal.Core;
 public enum PdaWheel { Distance, Page }
 /// <summary>Which mod the map comes from.</summary>
 public enum PdaMapFrom { Automatic, DynamicMaps, Satellite }
+/// <summary>The colour of the light on the back.</summary>
+public enum PdaTorch { White, Warm, Red, Green, Blue }
+public enum PdaPhotoSize { Small, Normal, Large }
+/// <summary>The flash of the camera on the back. Automatic: only where it is dark.</summary>
+public enum PdaFlash { Off, On, Automatic }
 public enum PdaStart { LastPage, Map, Tasks, Diary, Stats }
 
 /// <summary>One line of the settings page. It reads and changes a setting, and knows how to show it.</summary>
@@ -70,7 +75,7 @@ public sealed class PdaOption
         }, null);
     }
 
-    public static PdaOption Number(string section, string name, float least, float most, float step, Func<float> get, Action<float> set)
+    public static PdaOption Number(string section, string name, float least, float most, float step, Func<float> get, Action<float> set, Func<float, string>? text = null)
     {
         int steps = (int)MathF.Round((most - least) / step);
         bool Set(int n)
@@ -80,7 +85,7 @@ public sealed class PdaOption
             set(MathF.Round(next * 100f) / 100f);
             return true;
         }
-        return new(section, name, () => $"{MathF.Round(get() * 100f):0}%", () => Math.Clamp((get() - least) / (most - least), 0f, 1f), () => null, (direction, around) =>
+        return new(section, name, () => text != null ? text(get()) : $"{MathF.Round(get() * 100f):0}%", () => Math.Clamp((get() - least) / (most - least), 0f, 1f), () => null, (direction, around) =>
         {
             // A value typed into the file, such as 1.23, first goes to the next whole step.
             float now = (get() - least) / step;

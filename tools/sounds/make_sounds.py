@@ -100,3 +100,6 @@ for name, event, sound in (("pda_on", "power", heard("power-made-rubber")), ("pd
 for old in ("tab", "scroll1", "scroll2", "scroll3"): os.remove(os.path.join(out, f"pda_{old}.wav"))
 gap = silence(.7)
 C.save(os.path.join(out, "preview_all.wav"), np.concatenate([np.concatenate((final["pda_" + k], silence(.09) if k == "scroll" else gap)) for k in ("on", "pad", "scroll", "scroll", "scroll", "pad", "message", "denied", "off")]))
+# the camera's shutter: the curtain opens and closes, a spring in a small metal box. Last, so that it changes no random number of the others
+shut = place(.26, (0, .9 * button(.05, .55)), (.012, .30 * fade(static(.05), .001, .035)), (.085, .8 * button(.07, .8)), (.095, .22 * fade(static(.07), .002, .05)))
+final["pda_shutter"], _, short = C.finish(shut, "pad"); C.save(os.path.join(out, "pda_shutter.wav"), final["pda_shutter"]); print(f"pda_shutter  {C.loudness(final['pda_shutter']):6.1f} dB, {short:.1f} under its level")

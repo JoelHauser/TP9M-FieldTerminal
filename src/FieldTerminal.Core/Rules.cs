@@ -128,8 +128,9 @@ public sealed class PdaStateMachine
         graceTime = 0f;
     }
 
-    /// <summary>Out or away. With a handgun in hand it stays there, and the PDA goes in the other hand.</summary>
-    public void ToggleDraw(PlayerContext c)
+    /// <summary>Out or away. It always comes out in both hands: whatever is held is put away, a handgun too, until the player asks for both.</summary>
+    /// <param name="keepHandgun">He had it out beside the handgun already, and only the device is changed.</param>
+    public void ToggleDraw(PlayerContext c, bool keepHandgun = false)
     {
         if (Mode != PdaMode.Hidden)
         {
@@ -139,7 +140,7 @@ public sealed class PdaStateMachine
 
         if (!c.Alive || c.LongAction) return;
 
-        Mode = c.HoldingHandgun ? PdaMode.OneHanded : PdaMode.TwoHanded;
+        Mode = keepHandgun && c.HoldingHandgun ? PdaMode.OneHanded : PdaMode.TwoHanded;
         Visible = true;
         Message = string.Empty;
         messageTime = 0f;
@@ -149,6 +150,8 @@ public sealed class PdaStateMachine
     public void ToggleHands(PlayerContext c)
     {
         if (Mode == PdaMode.Hidden) return;
+        Message = string.Empty; // of something else that was refused before
+        messageTime = 0f;
 
         if (Mode == PdaMode.OneHanded)
         {

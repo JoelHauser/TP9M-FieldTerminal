@@ -32,9 +32,11 @@ internal sealed class Skin
     public float Wide => Right - Left;
     public float High => Bottom - Top;
     public bool IsZone => Kind == PdaInterface.Zone;
-    public bool IsTerminal => Kind == PdaInterface.Terminal;
+    public bool IsDossier => Kind == PdaInterface.Dossier;
     public bool IsHandheld => Kind == PdaInterface.Handheld;
     public bool IsField => Kind == PdaInterface.Field;
+    /// <summary>The pages, the clock and the time that is left are beside the window, not above it.</summary>
+    public bool HasRail => IsField || IsDossier;
 
     public Color Ground => Bare ? Palette.Ink : Palette.Raised;
     public Color PickedGround => Inverse ? Palette.Accent : Palette.Picked;
@@ -42,11 +44,12 @@ internal sealed class Skin
 
     public static Skin Of(PdaInterface kind) => kind switch
     {
-        PdaInterface.Terminal => new Skin
+        PdaInterface.Dossier => new Skin
         {
-            Kind = kind, Left = 8f, Top = 41f, Right = 417f, Bottom = 249f, BarLeft = 419.5f, BarRight = 427.3f,
-            Place = new(9f, 4f, 250f, 14f), Clock = new(366f, 4f, 60f, 14f), Raid = new(300f, 4f, 50f, 14f), Context = new(5f, 254.5f, 425.3f, 14f), Foot = new(5f, 270.5f, 425.3f, 13.5f),
-            RowHeight = 19f, RowGap = 1f, GroupHeight = 20f, Face = 0f, TitleSize = 13f, LineHeight = 27f, LineGap = 3f, Inverse = true, Bare = true, LetterSize = 0.92f,
+            Kind = kind, Left = 11f, Top = 47.5f, Right = 361f, Bottom = 265f, BarLeft = 363.5f, BarRight = 369.5f,
+            Place = new(13f, 5f, 300f, 18f), Clock = new(376f, 230f, 52f, 16f), ClockAlign = TextAlignmentOptions.Center, Raid = new(376f, 262f, 52f, 16f),
+            Context = new(11f, 29.5f, 358.5f, 15f), Foot = new(11f, 267.5f, 358.5f, 15f),
+            RowHeight = 27f, RowGap = 1f, GroupHeight = 21f, Face = 23f, TitleSize = 14.5f, LineHeight = 30f, LineGap = 3f, Bare = true, LetterSize = 0.95f,
         },
         PdaInterface.Handheld => new Skin
         {
@@ -69,11 +72,11 @@ internal sealed class Skin
         },
     };
 
-    /// <summary>Thin edges around a part, which keep to its size: raised or pressed in on the handheld, a line on the terminal, nothing elsewhere.</summary>
+    /// <summary>Thin edges around a part, which keep to its size: raised or pressed in on the handheld, a line on paper, nothing elsewhere.</summary>
     public void Edge(Image on, bool pressed = false)
     {
         if (IsHandheld) Lines(on.transform, pressed ? Palette.Line : Palette.Edge, pressed ? Palette.Edge : Palette.Line, 1f);
-        else if (IsTerminal) Lines(on.transform, Palette.Line, Palette.Line, 0.8f);
+        else if (IsDossier) Lines(on.transform, Palette.Line, Palette.Line, 0.8f);
     }
 
     /// <param name="first">Above and on the left.</param>

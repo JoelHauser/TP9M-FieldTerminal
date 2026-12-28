@@ -62,7 +62,7 @@ internal sealed class ArmPoser
     private readonly Transform[] _all;
     private readonly Quaternion[] _game, _before;
     private readonly float _upperLength, _foreLength;
-    private Vector3 _shoulderRest, _shoulderSet;
+    private Vector3 _shoulderRest, _shoulderSet, _shift;
 
     // A calm copy of the game's shoulder, as seen from the head: see Steady.
     private Vector3 _head, _calmShoulder;
@@ -114,6 +114,9 @@ internal sealed class ArmPoser
 
     public Transform Palm => _palm;
     public Vector3 PalmAt => _palm.position;
+    public Vector3 ElbowAt => _fore1.position;
+    public Vector3 ShoulderAt => _upper.position;
+    public (float Upper, float Fore) Lengths => (_upperLength, _foreLength);
 
     /// <summary>How far the whole arm had to be moved for the hand to reach the PDA, in metres.</summary>
     public float Pulled { get; private set; }
@@ -155,11 +158,25 @@ internal sealed class ArmPoser
         Move(device + toWrist, rotation * HandInDevice(), grip, weight, frame, elbowHint, pose);
     }
 
+    /// <summary>Somewhere else the hand is on its way to, in the world, and how far it is, 0 to 1.</summary>
+    public readonly record struct Place(Vector3 Wrist, Quaternion Hand, float Near);
+
     /// <summary>Puts the hand somewhere beside or on the PDA, which the other hand holds. All in the PDA's own space.</summary>
-    public void Touch(Transform device, Vector3 wrist, Quaternion hand, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose pose)
+    public void Touch(Transform device, Vector3 wrist, Quaternion hand, float grip, float weight, Quaternion frame, Vector3 elbowHint, ThumbPose pose, Place next)
     {
         Quaternion lies = device.rotation;
-        Move(device.TransformPoint(wrist), lies * hand, grip, weight, frame, elbowHint, pose);
+        Move(Vector3.Lerp(device.TransformPoint(wrist), next.Wrist, next.Near), Quaternion.Slerp(lies * hand, next.Hand, next.Near), grip, weight, frame, elbowHint, pose);
+    }
+
+    /// <summary>The hand somewhere without the PDA, on top of what Hold or the game made of the arm. All in the world, the fingers open.</summary>
+    /// <param name="near">0: the arm as it was, 1: all of it is there.</param>
+    /// <param name="elbow">Which way the elbow goes.</param>
+    /// <param name="shift">What the shoulder moves by, out of the view.</param>
+    public void Lay(Vector3 wrist, Quaternion hand, float near, Vector3 elbow, Vector3 shift)
+    {
+        (_calm, _calmBlend, _shift) = (0f, 0f, Quaternion.Inverse(_upper.parent.rotation) * shift);
+        Move(wrist, hand, 0f, near, Quaternion.identity, elbow, Flat);
+        _shift = Vector3.zero;
     }
 
     /// <summary>Where the wrist is on the PDA, and how the hand lies, in the PDA's own space.</summary>
@@ -173,6 +190,7 @@ internal sealed class ArmPoser
         if (there == _shoulderSet) _upper.localPosition = _shoulderRest;
         else _shoulderRest = there;
         Calm(weight);
+        if (_shift != Vector3.zero) _upper.localPosition = (Vector3)_upper.localPosition + _shift;
 
         // Solved in the space of the shoulder, where nothing is shrunk, so once is exact.
         Transform body = _upper.parent;
@@ -225,7 +243,8 @@ internal sealed class ArmPoser
     }
 
     /// <summary>The left thumb, on its rest or on the power button.</summary>
-    public static ThumbPose LeftThumb(ButtonPress thumb) => ThumbPose.Blend(ThumbPose.Blend(_thumbs.LeftRest, _thumbs.LeftHover, thumb.Hover), _thumbs.OnPower, thumb.Press);
+    /// <param name="taps">0 to 1: idle, it is lifted off its rest to tap there.</param>
+    public static ThumbPose LeftThumb(ButtonPress thumb, float taps = 0f) => ThumbPose.Blend(ThumbPose.Blend(_thumbs.LeftRest, _thumbs.LeftHover, Mathf.Max(thumb.Hover, 0.55f * taps)), _thumbs.OnPower, thumb.Press);
 
     /// <summary>The right thumb, on its rest or anywhere on the pad.</summary>
     public static ThumbPose RightThumb(PadThumb thumb)

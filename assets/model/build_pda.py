@@ -7,6 +7,7 @@ Parts that move (power button, pad, its middle) and the two lights are meshes of
 import bpy, json, math, os, sys, struct
 import numpy as np
 from mathutils import Vector as V, Matrix
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from camera import rear_camera
 out = sys.argv[sys.argv.index("--") + 1]; SIZE = int((sys.argv[sys.argv.index("--") + 2:] or [2048])[0])
 os.makedirs(out, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -16,6 +17,7 @@ F = -D / 2
 SX, SZ, SW, SH = -.0045, .0012, .1680, .1108          # the glass: middle and size
 GLASS = F - .0008                                    # the display stands a little higher than the case
 POWER, PAD = (-.1040, .0080), (.0995, .0100)         # under the left and the right thumb
+LENS, TORCH = (-.1057, .04725), (-.0895, .04725)        # the camera and the lamp on the back: where no finger lies, beside the sticker
 
 # ---------------------------------------------------------------- where the case was used: pictures of the front and the back in case coordinates
 KEYS = [(.0928, .0330), (.1053, .0310), (.0928, -.0130), (.1053, -.0110)]
@@ -56,7 +58,7 @@ def wear_maps():
             hugs += [(rect(x, z, .0128, .0150, .003), .0007, .8) for x, z in KEYS] + [(rect(-.1035, -.0400 - .0040*i, .0100, .0015, .0007), .0008, .9) for i in range(4)]
         else:
             rub = np.maximum.reduce([spot(-.050, .010, .030, .040) * .55, spot(.050, .010, .030, .040) * .55, spot(-.118, -.01, .010, .045) * .9, spot(.118, -.01, .010, .045) * .9, corner * .9]); press = spot(0, -.0170, .0075, .0018)
-            grease = np.maximum(spot(-.045, .005, .030, .030), spot(.045, .005, .030, .030)) * (.15 + .5*mid); hugs = [(rect(0, -.0360, .118, .042, .004), .0012, 1.), (rect(0, -.0170, .018, .005, .0015), .0008, .9)]
+            grease = np.maximum(spot(-.045, .005, .030, .030), spot(.045, .005, .030, .030)) * (.15 + .5*mid); hugs = [(rect(0, -.0360, .118, .042, .004), .0012, 1.), (rect(0, -.0170, .018, .005, .0015), .0008, .9), (rect(-.0982, .04725, .0310, .0155, .0040), .0011, 1.)]
         screws = SCREWS if front else SCREWS_BACK; hugs += [(np.hypot(X - x, Z - z) - .0033, .0008, 1.) for x, z, _ in screws]
         hugs.append((np.maximum(H/2 - .0040 - np.abs(Z), (np.abs(X) - .0700)), .0013, .9))                                                     # along the rubber
         grime = zero()
@@ -342,7 +344,8 @@ now = "Pad"; solid("Pad", [(qx + .0122, qz + .0147), (qx - .0122, qz + .0147), (
 now = "Ok"; block("Ok", qx, qz, .0090, .0130, .0027, F + .0005, F - .0026, .0007, KEY, 5)
 now = "LedRed"; block("LedRed", -.1055, .0560, .0084, .0024, .0008, F + .0005, F - .0009, .0003, LAMP, 4)
 now = "LedGreen"; block("LedGreen", -.1055, .0495, .0084, .0024, .0008, F + .0005, F - .0009, .0003, LAMP, 4)
-PIVOT = dict(Power=(px, pz, F), Pad=(qx, qz, F), Ok=(qx, qz, F), LedRed=(-.1055, .0560, F), LedGreen=(-.1055, .0495, F), Body=(0, 0, 0))
+more, told = rear_camera(globals(), LENS, TORCH, D/2)
+PIVOT = dict(**more, Power=(px, pz, F), Pad=(qx, qz, F), Ok=(qx, qz, F), LedRed=(-.1055, .0560, F), LedGreen=(-.1055, .0495, F), Body=(0, 0, 0))
 
 # ---------------------------------------------------------------- one mesh, normals, UVs
 for o in parts: o.select_set(True)
@@ -426,6 +429,6 @@ with open(os.path.join(out, "pda.mesh"), "wb") as fh:
         assert 0 < len(vb) < 65536
         raw = name.encode(); fh.write(struct.pack("<i", len(raw))); fh.write(raw); fh.write(struct.pack("<3f", ox, oz, oy)); fh.write(struct.pack("<ii", len(vb), len(ib))); fh.write(np.array(vb, "<f4").tobytes()); fh.write(np.array(ib, "<u2").tobytes())
         print(name, "verts", len(vb), "tris", len(ib) // 3)
-json.dump(dict(screen=dict(x=SX, y=SZ, w=SW, h=SH, z=GLASS), power=[*POWER, F - .0030], pad=[*PAD, F - .0018], ok=[*PAD, F - .0026]), open(os.path.join(out, "layout.json"), "w"), indent=1)
+json.dump(dict(screen=dict(x=SX, y=SZ, w=SW, h=SH, z=GLASS), power=[*POWER, F - .0030], pad=[*PAD, F - .0018], ok=[*PAD, F - .0026], **told), open(os.path.join(out, "layout.json"), "w"), indent=1)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "PDA.blend"), compress=True)
 bpy.ops.export_scene.fbx(filepath=os.path.join(out, "SM_PDA.fbx"), use_selection=True, apply_unit_scale=True, bake_space_transform=True)

@@ -10,7 +10,7 @@ namespace FieldTerminal.Core;
 public sealed class PadThumb
 {
     // How eagerly it follows. A spring like this is nine tenths there after 3.9 divided by the number, in seconds.
-    private const float LiftRate = 15f, SettleRate = 9f, MoveRate = 17f, DownRate = 30f, UpRate = 20f;
+    private const float LiftRate = 19f, SettleRate = 9f, MoveRate = 20f, DownRate = 34f, UpRate = 25f, StrollRate = 6f;
     private const float Arrived = 0.94f, Near = 0.16f, HoldFor = 0.05f, Linger = 1.1f;
 
     /// <summary>The last part of the way down, where the pad moves with the thumb.</summary>
@@ -20,6 +20,7 @@ public sealed class PadThumb
     private float _toX, _toY, _idle = Linger, _held;
     private float _mouseX, _mouseY, _slideX, _slideY;
     private bool _pressing, _down;
+    private (float X, float Y)? _strolls;
 
     /// <summary>Where it is on the pad: 0, 0 is OK, 1 the right or upper arrow.</summary>
     public float X => _x;
@@ -65,6 +66,9 @@ public sealed class PadThumb
         if (x != 0f || y != 0f) _idle = 0f;
     }
 
+    /// <summary>With nothing to do it goes here on the pad, slowly and without pressing. Null: it rests on the case.</summary>
+    public void Stroll((float X, float Y)? to) => _strolls = to;
+
     /// <summary>Back to its rest. A press that has not arrived is not made.</summary>
     public void Cancel()
     {
@@ -76,6 +80,7 @@ public sealed class PadThumb
     public void Reset()
     {
         _x = _y = _lift = _push = _xs = _ys = _ls = _ps = _slideX = _slideY = 0f;
+        _strolls = null;
         Cancel();
     }
 
@@ -99,11 +104,11 @@ public sealed class PadThumb
         bool steered = !_pressing && _slideX * _slideX + _slideY * _slideY > 0.0004f;
 
         float toX = _pressing ? _toX : _slideX, toY = _pressing ? _toY : _slideY;
-        bool over = _pressing || _idle < Linger;
-        if (!over) (toX, toY) = (0f, 0f);
-        Follow(ref _lift, ref _ls, over ? 1f : 0f, over ? LiftRate : SettleRate, dt);
-        Follow(ref _x, ref _xs, toX, MoveRate, dt);
-        Follow(ref _y, ref _ys, toY, MoveRate, dt);
+        bool over = _pressing || _idle < Linger, strolls = !over && _strolls != null;
+        if (!over) (toX, toY) = _strolls ?? (0f, 0f);
+        Follow(ref _lift, ref _ls, over || strolls ? 1f : 0f, over ? LiftRate : SettleRate, dt);
+        Follow(ref _x, ref _xs, toX, strolls ? StrollRate : MoveRate, dt);
+        Follow(ref _y, ref _ys, toY, strolls ? StrollRate : MoveRate, dt);
 
         bool there = _lift > 0.86f && (_x - toX) * (_x - toX) + (_y - toY) * (_y - toY) < Near * Near;
         // Steering, it lies on the pad without pressing it in.

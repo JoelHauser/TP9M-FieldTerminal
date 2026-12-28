@@ -20,6 +20,8 @@ internal interface IMapSource
     bool TryShow(RectTransform host);
     bool IsVisible { get; }
     void Hide();
+    /// <summary>The PDA is put away. What takes long to open again may stay ready, as long as the player's own map does not need it.</summary>
+    void Rest();
     /// <summary>The place has another size now. False: it has to be shown again.</summary>
     bool Refit();
     /// <summary>Every frame while the map page is open.</summary>

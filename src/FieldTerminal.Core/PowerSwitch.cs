@@ -54,6 +54,13 @@ public sealed class PowerSwitch
         Enter(ScreenState.Dark);
     }
 
+    /// <summary>It was never switched off, and is on when it comes out again.</summary>
+    public void StayOn()
+    {
+        _thumb.Reset();
+        Enter(ScreenState.On);
+    }
+
     private void Enter(ScreenState state)
     {
         State = state;

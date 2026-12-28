@@ -220,22 +220,25 @@ internal sealed class MapPaint
         // A name that is not shown yet has no material.
         if (part.Text is { } text && part.Outlined != _wanted && text.isActiveAndEnabled && text.fontSharedMaterial is { } material && material != null)
         {
-            if (part.Outlined == 0) (part.OwnEdge, part.OwnWidth, part.OwnGrow) = (text.outlineColor, text.outlineWidth, material.HasProperty("_FaceDilate") ? material.GetFloat("_FaceDilate") : 0f);
+            if (part.Outlined == 0) (part.OwnEdge, part.OwnWidth, part.OwnGrow) = EdgeOf(text);
             part.Outlined = _wanted;
-            Outline(text, Palette.Outline, 0.22f, 0.2f);
+            Outline(text, Palette.Outline, Palette.NameEdge, Palette.NameGrow);
             changed = true;
         }
         return changed;
     }
 
-    /// <param name="grow">Half of the edge lies on the letters. Letters that are as much bolder stay readable.</param>
-    private static void Outline(TMP_Text text, Color32 color, float width, float grow)
+    /// <param name="grow">How much bolder the letters are.</param>
+    internal static void Outline(TMP_Text text, Color32 color, float width, float grow)
     {
         text.outlineColor = color;
         text.outlineWidth = width;
         text.fontMaterial.SetFloat("_FaceDilate", grow);
         text.UpdateMeshPadding();
     }
+
+    internal static (Color32 Color, float Width, float Grow) EdgeOf(TMP_Text text) =>
+        (text.outlineColor, text.outlineWidth, text.fontSharedMaterial.HasProperty("_FaceDilate") ? text.fontSharedMaterial.GetFloat("_FaceDilate") : 0f);
 
     private bool GiveBack()
     {

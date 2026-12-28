@@ -16,7 +16,6 @@ internal sealed class SettingsView
     {
         public required RectTransform Root;
         public required Image Back, Mark, Track, Fill, Grip, Frame, Knob, Button;
-        public required GameObject Blocks;
         public required RawImage? Less, More;
         public required TextMeshProUGUI Name, Value, Note;
         public readonly List<(ScreenButton Button, float Below)> Buttons = [];
@@ -47,7 +46,7 @@ internal sealed class SettingsView
     {
         (_screen, _options, _changed, _width, _skin, _top, _high) = (screen, options, changed, width - 2f * Side, screen.Skin, top, height);
         _cursor = before?._cursor ?? new OptionCursor(options);
-        float gap = _skin.LineGap, thick = _track = _skin.Kind switch { PdaInterface.Terminal => 9f, PdaInterface.Handheld => 4f, PdaInterface.Field => 6f, _ => 3f };
+        float gap = _skin.LineGap, thick = _track = _skin.Kind switch { PdaInterface.Dossier => 4f, PdaInterface.Handheld => 4f, PdaInterface.Field => 6f, _ => 3f };
         float right = _width - 10f;
         for (int i = 0; i < Most; i++)
         {
@@ -60,7 +59,7 @@ internal sealed class SettingsView
                 Name = screen.Text(root, NameLeft, 0f, 200f, RowHeight, NameSize, Palette.Text, TextAlignmentOptions.Left), Note = screen.Text(root, NameLeft, 0f, 10f, RowHeight, 11f, Palette.Ash, TextAlignmentOptions.Left),
                 Button = PdaScreen.Box(root, right - ChoiceWidth, 5f, ChoiceWidth, RowHeight - 10f, Palette.Line),
                 Track = PdaScreen.Box(root, right - Arrow - BarWidth, middle - thick / 2f, BarWidth, thick, _skin.IsHandheld ? Palette.Panel : _skin.IsZone ? Palette.Edge : Palette.Line),
-                Fill = PdaScreen.Box(root, right - Arrow - BarWidth, middle - thick / 2f, 0f, thick, Palette.Accent), Blocks = Blocks(root, right - Arrow - BarWidth, middle - thick / 2f, thick),
+                Fill = PdaScreen.Box(root, right - Arrow - BarWidth, middle - thick / 2f, 0f, thick, Palette.Accent),
                 Grip = _skin.IsHandheld ? PdaScreen.Box(root, 0f, middle - 8f, 8f, 16f, Palette.Raised) : PdaScreen.Box(root, 0f, middle - 6f, 4f, 12f, Palette.Text),
                 Frame = _skin.IsHandheld ? PdaScreen.Box(root, right - 14f, middle - 7f, 14f, 14f, Palette.Ink) : PdaScreen.Box(root, right - SwitchWidth, middle - 6.5f, SwitchWidth, 13f, Palette.Line),
                 Knob = _skin.IsHandheld ? PdaScreen.Box(root, 0f, middle - 4f, 8f, 8f, Palette.Accent) : PdaScreen.Box(root, 0f, middle - 4.5f, 10f, 9f, Palette.Text),
@@ -76,7 +75,7 @@ internal sealed class SettingsView
                 _skin.Edge(row.Grip);
                 _skin.Edge(row.Frame, true);
             }
-            if (_skin.IsTerminal) _skin.Edge(row.Button);
+            if (_skin.IsDossier) _skin.Edge(row.Button);
             bool Has() => shown() && row.Option != null;
             bool Steps() => Has() && row.Option!.IsOn() == null && !row.Option.IsButton;
             void Part(float x, float wide, int over, Func<bool> here, Action press, Action<float, float, float>? hold = null)
@@ -104,15 +103,6 @@ internal sealed class SettingsView
         _cursor.Use(options);
         _state = "";
         Fill();
-    }
-
-    /// <summary>On the terminal a bar is a row of blocks: thin gaps lie over it.</summary>
-    private GameObject Blocks(Transform root, float x, float y, float high)
-    {
-        RectTransform gaps = PdaScreen.Place(root, x, y, BarWidth, high);
-        const int blocks = 20;
-        if (_skin.IsTerminal) for (int i = 1; i < blocks; i++) PdaScreen.Box(gaps, i * BarWidth / blocks - 0.6f, 0f, 1.2f, high, Palette.Ink);
-        return gaps.gameObject;
     }
 
     /// <summary>Changes the picked setting by one step.</summary>
@@ -165,27 +155,26 @@ internal sealed class SettingsView
             row.Index = shown[i];
             bool picked = row.Index == _cursor.Index, button = option.IsButton, steps = !button && option.IsOn() == null;
             float? part = option.Part();
-            bool terminal = _skin.IsTerminal, handheld = _skin.IsHandheld;
+            bool paper = _skin.IsDossier, handheld = _skin.IsHandheld;
             // On the bare pages only the name is lit up, so the bars and switches stay easy to read.
-            row.Back.color = _skin.Bare ? picked && handheld ? Palette.Raised : Palette.Ink : picked ? Palette.Picked : Palette.Raised;
+            row.Back.color = _skin.Bare ? !picked ? Palette.Ink : paper ? Palette.Picked : Palette.Raised : picked ? Palette.Picked : Palette.Raised;
             row.Mark.enabled = picked;
-            row.Name.color = terminal && picked ? Palette.Bright : picked || row.Over > 0 ? Palette.Text : Palette.Soft;
-            PdaScreen.Set(row.Value, terminal && option.IsOn() is { } set ? set ? "[X]" : "[ ]" : option.Value());
+            row.Name.color = picked || row.Over > 0 ? Palette.Text : Palette.Soft;
+            PdaScreen.Set(row.Value, option.Value());
             Skin.Show(row.Button, button);
-            row.Button.color = handheld || terminal ? row.Over > 0 ? Palette.Raised : Palette.Panel : row.Over > 0 ? Palette.Edge : Palette.Line;
+            row.Button.color = handheld || paper ? row.Over > 0 ? Palette.Raised : Palette.Panel : row.Over > 0 ? Palette.Edge : Palette.Line;
             row.Value.color = button || picked ? Palette.Text : Palette.Soft;
 
             Skin.Show(row.Track, part != null);
             Skin.Show(row.Fill, part != null);
-            Skin.Show(row.Grip, part != null && !terminal);
-            if (row.Blocks.activeSelf != (part != null)) row.Blocks.SetActive(part != null);
+            Skin.Show(row.Grip, part != null);
             if (part is { } at)
             {
                 row.Fill.rectTransform.sizeDelta = new Vector2(BarWidth * at, _track);
                 row.Grip.rectTransform.anchoredPosition = new Vector2(right - Arrow - BarWidth + BarWidth * at - (handheld ? 4f : 2f), row.Grip.rectTransform.anchoredPosition.y);
             }
-            Skin.Show(row.Frame, option.IsOn() != null && !terminal);
-            Skin.Show(row.Knob, option.IsOn() is { } knob && !terminal && (knob || !handheld));
+            Skin.Show(row.Frame, option.IsOn() != null);
+            Skin.Show(row.Knob, option.IsOn() is { } knob && (knob || !handheld));
             if (option.IsOn() is { } on && handheld) row.Knob.rectTransform.anchoredPosition = new Vector2(right - 11f, row.Knob.rectTransform.anchoredPosition.y);
             else if (option.IsOn() != null)
             {
@@ -210,7 +199,7 @@ internal sealed class SettingsView
                 _screen.Fit(row.Note, note, 11f, room * 0.5f);
                 aside = Math.Min(room * 0.5f, row.Note.GetPreferredValues(note).x) + 8f;
             }
-            _screen.Fit(row.Name, terminal && picked ? $"> {option.Name}" : option.Name, NameSize, room - aside);
+            _screen.Fit(row.Name, option.Name, NameSize, room - aside);
             if (note.Length > 0) row.Note.rectTransform.anchoredPosition = new Vector2(NameLeft + Math.Min(room - aside, row.Name.GetPreferredValues(row.Name.text).x) + 8f, 0f);
         }
     }

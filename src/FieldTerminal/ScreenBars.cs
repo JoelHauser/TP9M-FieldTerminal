@@ -133,7 +133,7 @@ internal sealed class FootBar
         TaskListView tasks = screen.Tasks;
         bool scrolls = page == PdaPage.Notices ? screen.Notices.CanScroll : page == PdaPage.Stats && screen.Stats.CanScroll, zooms = page == PdaPage.Map && now.Zoom != null, show = Plugin.Settings.Hints.Value;
         bool layers = page == PdaPage.Map && screen.Layers.IsOpen, grouped = page == PdaPage.Settings && screen.Options.Cursor.Groups.Count > 0, map = page == PdaPage.Map && PdaMap.Now != null;
-        string state = $"{now.Message}|{now.Note}|{now.TwoHands}|{page}|{scrolls}|{zooms}|{tasks.Count > 0}|{map}|{now.Moved}|{layers}|{grouped}|{show}|{Plugin.Settings.KeyState}";
+        string state = $"{now.Message}|{now.Note}|{now.TwoHands}|{page}|{scrolls}|{zooms}|{tasks.Count > 0}|{map}|{now.Moved}|{layers}|{grouped}|{show}|{screen.Unit.Kind}|{Plugin.Settings.KeyState}";
         if (state == _shown) return;
         _shown = state;
         PdaScreen.Touched = true;
@@ -145,7 +145,11 @@ internal sealed class FootBar
         Settings keys = Plugin.Settings;
         var hints = new List<(string, string)>();
         if (alone || !show) { }
-        else if (!now.TwoHands) hints.Add(($"{Name(keys.HandsModifier.Value)} + {Name(keys.Key.Value)}", "Two hands"));
+        else if (!now.TwoHands)
+        {
+            hints.Add(($"{Name(keys.HandsModifier.Value)} + {Name(keys.Key.Value)}", "Two hands"));
+            if (screen.Unit.Lamp != null && keys.Torch.Value != KeyCode.None) hints.Add((Name(keys.Torch.Value), "Light"));
+        }
         else if (layers)
         {
             hints.Add((Name(keys.Down.Value), "Next"));
@@ -189,17 +193,17 @@ internal sealed class FootBar
     private Hint New()
     {
         RectTransform root = PdaScreen.Place(_root, 0f, 0f, 100f, _height);
-        // On the terminal the keys are lit blocks.
-        Image edge = PdaScreen.Box(root, 0f, 1.5f, 10f, _height - 3f, Palette.Line), face = PdaScreen.Box(root, 0.7f, 2.2f, 10f, _height - 4.4f, _skin.IsTerminal ? Palette.Soft : _skin.IsHandheld ? Palette.Raised : Palette.Panel);
+        Image edge = PdaScreen.Box(root, 0f, 1.5f, 10f, _height - 3f, Palette.Line), face = PdaScreen.Box(root, 0.7f, 2.2f, 10f, _height - 4.4f, _skin.IsHandheld ? Palette.Raised : Palette.Panel);
         if (_skin.IsHandheld) _skin.Edge(face);
-        return new Hint(root, edge, face, _screen.Text(root, 4.5f, 0f, 90f, _height, Size, _skin.IsTerminal ? Palette.Ink : Palette.Text, TextAlignmentOptions.Left),
+        return new Hint(root, edge, face, _screen.Text(root, 4.5f, 0f, 90f, _height, Size, Palette.Text, TextAlignmentOptions.Left),
             _screen.Text(root, 0f, 0f, 90f, _height, Size, Palette.Ash, TextAlignmentOptions.Left));
     }
 
-    private static string Name(KeyCode key) => key switch
+    /// <summary>The name of a key as it is printed on it.</summary>
+    internal static string Name(KeyCode key) => key switch
     {
         KeyCode.UpArrow => "Up", KeyCode.DownArrow => "Down", KeyCode.LeftArrow => "Left", KeyCode.RightArrow => "Right",
         KeyCode.Return => "Enter", KeyCode.LeftControl or KeyCode.RightControl => "Ctrl", KeyCode.LeftAlt or KeyCode.RightAlt => "Alt",
-        KeyCode.LeftShift or KeyCode.RightShift => "Shift", KeyCode.Mouse1 => "Right mouse", KeyCode.Mouse2 => "Middle mouse", _ => key.ToString(),
+        KeyCode.LeftShift or KeyCode.RightShift => "Shift", KeyCode.LeftBracket => "[", KeyCode.RightBracket => "]", KeyCode.Mouse0 => "Left mouse", KeyCode.Mouse1 => "Right mouse", KeyCode.Mouse2 => "Middle mouse", _ => key.ToString(),
     };
 }

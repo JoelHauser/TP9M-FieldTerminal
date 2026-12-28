@@ -65,11 +65,12 @@ internal sealed class PdaSounds
     /// <summary>Reads our own sounds, so that the first press does not have to.</summary>
     public void Prepare()
     {
-        foreach (string name in (string[])["pda_on", "pda_off", "pda_pad", "pda_scroll", "pda_denied", "pda_message"])
+        foreach (string name in (string[])["pda_on", "pda_off", "pda_pad", "pda_scroll", "pda_denied", "pda_message", "pda_shutter"])
         {
             try { if (!_own.ContainsKey(name)) _own[name] = Load(name); }
             catch (Exception e) { ReportOnce("error", $"A PDA sound failed: {e.Message}"); }
         }
+        foreach (string name in (string[])[GameClips.HeavyDraw, GameClips.Draw, GameClips.PutAway, GameClips.Stow, GameClips.Sleeve]) _game.Get(name);
     }
 
     public void Refused() => Own("pda_denied");
@@ -79,6 +80,9 @@ internal sealed class PdaSounds
 
     /// <summary>One step of the wheel, or of a key that is held down.</summary>
     public void Scroll() => Own("pda_scroll");
+
+    /// <summary>A photo is taken.</summary>
+    public void Shutter() => Own("pda_shutter");
 
     /// <summary>Something new in the diary.</summary>
     public void Entry() => Own("pda_message");

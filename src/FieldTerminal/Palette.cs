@@ -34,6 +34,8 @@ internal static class Palette
 
     /// <summary>The ground of the page, for the edge around letters. The game converts that one itself.</summary>
     public static Color Outline { get; private set; }
+    /// <summary>The edge of the names on a map. Half of it lies on the letters, so they are made bolder by more than that: only a hairline around them is left.</summary>
+    public const float NameEdge = 0.08f, NameGrow = 0.16f;
 
     private static float Tame(float seen)
     {

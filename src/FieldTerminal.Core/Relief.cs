@@ -34,6 +34,9 @@ public sealed class Relief
     public Vector3[] At { get; }
     public Vector3[] Low { get; }
     public Vector3[] Normal { get; }
+    /// <summary>Its place in the picture of the case. Nothing on the glass.</summary>
+    public Vector2[] Place { get; }
+    public float GlassAt { get; }
     public Ground[] Kind { get; }
     /// <summary>0 to 1, changes from one centimetre to the next: where snow holds better. And from point to point.</summary>
     public float[] Rough { get; }
@@ -58,6 +61,7 @@ public sealed class Relief
             (bottom, top) = (MathF.Min(bottom, points[i + 1] + pivot.Y), MathF.Max(top, points[i + 1] + pivot.Y));
         }
         (Left, Bottom, Columns, Front) = (left, bottom, (int)MathF.Ceiling((right - left) / Cell) + 1, (int)MathF.Ceiling((top - bottom) / Cell) + 1);
+        (Place, GlassAt) = (new Vector2[Count], -unit.Front);
         (At, Low, Normal, Kind, Rough, Grain, Used) = (new Vector3[Count], new Vector3[Count], new Vector3[Count], new Ground[Count], new float[Count], new float[Count], new float[Count]);
 
         var random = new Random(11);
@@ -71,7 +75,7 @@ public sealed class Relief
         {
             float x = Left + i % Columns * Cell, y = Bottom + i / Columns * Cell;
             // The edge of the glass counts to the case, so that snow can lie in the corner between them.
-            if (Screen.Covers(x, y, -0.0004f)) (Kind[i], At[i], Normal[i]) = (Ground.Glass, new Vector3(x, y, -unit.Front), -Vector3.UnitZ);
+            if (Screen.Covers(x, y, -0.0004f)) (Kind[i], At[i], Normal[i]) = (Ground.Glass, new Vector3(x, y, GlassAt), -Vector3.UnitZ);
             else foreach (Area busy in unit.Busy)
             {
                 float beside = MathF.Max(0f, MathF.Max(MathF.Abs(x - busy.X) - busy.Width / 2f, MathF.Abs(y - busy.Y) - busy.Height / 2f));
@@ -89,18 +93,18 @@ public sealed class Relief
         for (int i = Front * Columns; i < Count; i++) At[i] = new Vector3(Left + i % Columns * Cell, float.MinValue, -0.0108f + (i / Columns - Front) * 0.0021f);
         for (int c = 0; c + 2 < corners.Length; c += 3)
         {
-            (Vector3 a, Vector3 na) = Point(corners[c]);
-            (Vector3 b, Vector3 nb) = Point(corners[c + 1]);
-            (Vector3 d, Vector3 nd) = Point(corners[c + 2]);
+            (Vector3 a, Vector3 na, Vector2 pa) = Point(corners[c]);
+            (Vector3 b, Vector3 nb, Vector2 pb) = Point(corners[c + 1]);
+            (Vector3 d, Vector3 nd, Vector2 pd) = Point(corners[c + 2]);
             Vector3 way = na + nb + nd;
-            if (way.Z < -0.15f) Fill(a, b, d, na, nb, nd, false);
-            if (way.Y > 0.9f) Fill(a, b, d, na, nb, nd, true);
+            if (way.Z < -0.15f) Fill(a, b, d, na, nb, nd, pa, pb, pd, false);
+            if (way.Y > 0.9f) Fill(a, b, d, na, nb, nd, pa, pb, pd, true);
         }
 
-        (Vector3, Vector3) Point(int i) { int k = i * 8; return (new Vector3(points[k], points[k + 1], points[k + 2]) + pivot, new Vector3(points[k + 3], points[k + 4], points[k + 5])); }
+        (Vector3, Vector3, Vector2) Point(int i) { int k = i * 8; return (new Vector3(points[k], points[k + 1], points[k + 2]) + pivot, new Vector3(points[k + 3], points[k + 4], points[k + 5]), new Vector2(points[k + 6], points[k + 7])); }
     }
 
-    private void Fill(Vector3 a, Vector3 b, Vector3 c, Vector3 na, Vector3 nb, Vector3 nc, bool above)
+    private void Fill(Vector3 a, Vector3 b, Vector3 c, Vector3 na, Vector3 nb, Vector3 nc, Vector2 pa, Vector2 pb, Vector2 pc, bool above)
     {
         // Seen from the front it is x and y, seen from above x and z.
         float V(Vector3 p) => above ? p.Z : p.Y;
@@ -118,6 +122,7 @@ public sealed class Relief
             Vector3 at = a * u + b * v + c * w;
             if (above ? at.Y <= At[i].Y : at.Z >= At[i].Z) continue;
             (At[i], Normal[i], Kind[i]) = (at, Vector3.Normalize(na * u + nb * v + nc * w), Ground.Case);
+            Place[i] = pa * u + pb * v + pc * w;
         }
     }
 

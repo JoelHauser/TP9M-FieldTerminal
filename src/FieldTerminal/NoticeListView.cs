@@ -119,7 +119,7 @@ internal sealed class NoticeListView
     private Row NewRow()
     {
         RectTransform root = PdaScreen.Place(_content, 0f, 0f, _width, 10f);
-        Image back = PdaScreen.Box(root, 0f, 0f, _width, 10f, _screen.Skin.IsTerminal ? Palette.Ink : Palette.Raised), picture = PdaScreen.Box(root, 4f, 4f, Face, Face, Palette.Ink);
+        Image back = PdaScreen.Box(root, 0f, 0f, _width, 10f, _screen.Skin.IsDossier ? Palette.Ink : Palette.Raised), picture = PdaScreen.Box(root, 4f, 4f, Face, Face, Palette.Ink);
         _screen.Skin.Edge(back);
         TextMeshProUGUI title = _screen.Text(root, Left, 20f, _width - Left - 8f, 20f, 15.5f, Palette.Text, TextAlignmentOptions.Left);
         title.overflowMode = TextOverflowModes.Ellipsis;

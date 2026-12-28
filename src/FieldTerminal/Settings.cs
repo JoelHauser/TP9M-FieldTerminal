@@ -46,12 +46,12 @@ internal sealed class Settings(ConfigFile c)
     public PageColours Colours => Themes.Page(Interface.Value, Theme.Value, Accent.Value, Tone.Value);
 
     /// <summary>The colours chosen for the interface that is on: each one keeps its own.</summary>
-    public ConfigEntry<PdaTheme> Theme => Interface.Value switch { PdaInterface.Terminal => TerminalColours, PdaInterface.Handheld => HandheldColours, PdaInterface.Field => FieldColours, _ => ZoneColours };
+    public ConfigEntry<PdaTheme> Theme => Interface.Value switch { PdaInterface.Dossier => DossierColours, PdaInterface.Handheld => HandheldColours, PdaInterface.Field => FieldColours, _ => ZoneColours };
 
     /// <summary>Changes when a key that the screen names is changed.</summary>
-    public int KeyState => HashCode.Combine(HandsModifier.Value, Key.Value, Select.Value, Look.Value, HashCode.Combine(Up.Value, Down.Value, Left.Value, Right.Value, Wheel.Value, WheelModifier.Value));
+    public int KeyState => HashCode.Combine(HandsModifier.Value, Key.Value, Select.Value, Look.Value, HashCode.Combine(Up.Value, Down.Value, Left.Value, Right.Value, Wheel.Value, WheelModifier.Value, Torch.Value));
 
-    public readonly ConfigEntry<KeyCode> Inspect = c.Bind("Keys", "Inspect", KeyCode.L, "Look the PDA over from all sides. Again, or any other key of the PDA, stops it. Needs both hands on the PDA.");
+    public readonly ConfigEntry<KeyCode> Inspect = c.Bind("Keys", "Inspect", KeyCode.L, "Look the PDA over from all sides. Again, or any other key of the PDA, stops it. Needs both hands on the PDA. With the left Alt key and SMOKER installed: a look at the cigarette in the lips instead.");
     public readonly ConfigEntry<float> High = c.Bind("Screen", "Height", 0.25f,
         new ConfigDescription("How high both hands hold the PDA. 0 is low, 1 is high.", new AcceptableValueRange<float>(0f, 1f)));
     public readonly ConfigEntry<float> Motion = c.Bind("Screen", "Motion", 0.7f,
@@ -61,13 +61,17 @@ internal sealed class Settings(ConfigFile c)
     public readonly ConfigEntry<bool> Weather = c.Bind("Weather", "Rain and snow", true, "Drops and snowflakes land on the PDA when you stand under the open sky.");
     public readonly ConfigEntry<float> WeatherAmount = c.Bind("Weather", "Weather amount", 1f,
         new ConfigDescription("How quickly rain and snow gather on the PDA. 1 is normal, 2 is twice as much.", new AcceptableValueRange<float>(0.5f, 2f)));
-    public readonly ConfigEntry<bool> WipeAlone = c.Bind("Weather", "Wipe by itself", true, "With both hands on the PDA, the right one wipes the glass when it gets hard to read and you are not using it.");
+    public readonly ConfigEntry<bool> WipeAlone = c.Bind("Weather", "Automatically wipe screen", true, "With both hands on the PDA, the right one wipes the glass when it gets hard to read and you are not using it.");
+    public readonly ConfigEntry<float> WipeAt = c.Bind("Weather", "Wipe at", WipeMotion.UsualAt,
+        new ConfigDescription("How much of the glass is covered before it is wiped by itself. 0.1: after the first drops. 1: only when nothing can be read any more.", new AcceptableValueRange<float>(0.1f, 1f)));
+    public readonly ConfigEntry<float> WipePause = c.Bind("Weather", "Seconds between wipes", WipeMotion.UsualPause,
+        new ConfigDescription("At least this long passes before it is wiped by itself again. The wipe key always works.", new AcceptableValueRange<float>(5f, 120f)));
 
     // A letter, so it works on small keyboards without an F row and on any layout.
     public readonly ConfigEntry<KeyCode> Key = c.Bind("Keys", "PDA key", KeyCode.J, "Take the PDA out or put it away.");
     public readonly ConfigEntry<bool> TabCloses = c.Bind("Keys", "Inventory key closes the PDA", true,
         "The game's inventory key (Tab) puts the PDA away, like the PDA key. Off: that key does nothing while the PDA is out.");
-    public readonly ConfigEntry<KeyCode> Wipe = c.Bind("Keys", "Wipe the screen", KeyCode.None, "Wipes rain and snow off the glass. Without a key it happens by itself, see Wipe by itself.");
+    public readonly ConfigEntry<KeyCode> Wipe = c.Bind("Keys", "Wipe the screen", KeyCode.None, "Wipes rain and snow off the glass. Without a key it only happens by itself, see Automatically wipe screen.");
     public readonly ConfigEntry<KeyCode> HandsModifier = c.Bind("Keys", "Hands modifier", KeyCode.LeftControl,
         "Hold this and press the PDA key to switch between two hands and one hand with a handgun.");
     public readonly ConfigEntry<KeyCode> TabModifier = c.Bind("Keys", "Tab modifier", KeyCode.LeftAlt,
@@ -83,6 +87,11 @@ internal sealed class Settings(ConfigFile c)
     public readonly ConfigEntry<float> Distance = c.Bind("Screen", "Closeness", 0f,
         new ConfigDescription("How close both hands hold the PDA to your eyes. 0 is the usual distance, 1 fills the view. The wheel changes this too, and it is remembered.", new AcceptableValueRange<float>(0f, 1f)));
     public readonly ConfigEntry<KeyCode> Look = c.Bind("Mouse", "Look around", KeyCode.Mouse1, "Hold this to turn the view while the PDA is out. The pointer waits where it is.");
+    public readonly ConfigEntry<PdaPointer> PointerShape = c.Bind("Mouse", "Cursor", PdaPointer.Arrow, "What the mouse pointer on the PDA looks like.");
+    public readonly ConfigEntry<float> PointerSize = c.Bind("Mouse", "Cursor size", 1f, new ConfigDescription("1 is normal.", new AcceptableValueRange<float>(0.6f, 2f)));
+    public readonly ConfigEntry<PdaPointerColour> PointerColour = c.Bind("Mouse", "Cursor colour", PdaPointerColour.Light, "Theme: the accent colour of the screen.");
+    /// <summary>The pointer as it is chosen.</summary>
+    public PagePointer Pointer => new(PointerShape.Value, PointerSize.Value, PointerColour.Value);
     public readonly ConfigEntry<bool> MapButtons = c.Bind("Mouse", "Map buttons", true, "Buttons on the map to move and zoom it with the mouse.");
     public readonly ConfigEntry<KeyCode> Up = c.Bind("Keys", "Previous task", KeyCode.UpArrow, "Needs both hands on the PDA.");
     public readonly ConfigEntry<KeyCode> Down = c.Bind("Keys", "Next task", KeyCode.DownArrow, "Needs both hands on the PDA.");
@@ -93,6 +102,9 @@ internal sealed class Settings(ConfigFile c)
     public readonly ConfigEntry<KeyCode> Brighter = c.Bind("Keys", "Screen brighter", KeyCode.Equals, "Works while the PDA is out, with one or two hands. Hold it to go on.");
     public readonly ConfigEntry<float> Brightness = c.Bind("Screen", "PDA screen brightness", 1f,
         new ConfigDescription("1 is normal. The brightness keys change this too.", new AcceptableValueRange<float>(ScreenLight.Least, ScreenLight.Most)));
+    public readonly ConfigEntry<bool> AutoBrightness = c.Bind("Screen", "Automatic brightness", true, "The screen follows the light around you: bright in the sun, less in the shade, dim inside and at night. It also evens out eye adaptation, such as that of CloudSix.");
+    public readonly ConfigEntry<float> LightDark = c.Bind("Screen", "Automatic brightness, dark", 0.5f, new ConfigDescription("With automatic brightness: how bright the screen is in the dark, as a part of the brightness above.", new AcceptableValueRange<float>(0.2f, 1.5f)));
+    public readonly ConfigEntry<float> LightSun = c.Bind("Screen", "Automatic brightness, sun", 1.8f, new ConfigDescription("The same for full sun. In between it is in between.", new AcceptableValueRange<float>(0.5f, 3f)));
     public readonly ConfigEntry<PdaStart> OpenOn = c.Bind("Screen", "Open on", PdaStart.LastPage, "The page the PDA shows when it is taken out.");
     public readonly ConfigEntry<bool> LongClock = c.Bind("Screen", "24 hour clock", true, "Off: 2:07 PM instead of 14:07.");
     public readonly ConfigEntry<bool> Hints = c.Bind("Screen", "Key hints", true, "The keys that work right now, at the bottom of the screen.");
@@ -105,7 +117,7 @@ internal sealed class Settings(ConfigFile c)
     public readonly ConfigEntry<PdaUnit> Device = c.Bind("Look", "Device", PdaUnit.FieldPda, "The device itself. If it is out, it is put away and the new one is taken out. All of them show the same pages.");
     public readonly ConfigEntry<PdaInterface> Interface = c.Bind("Look", "Interface", PdaInterface.Zone, "How the whole screen looks and is laid out. The PDA restarts when you change it, and comes back to where you were.");
     public readonly ConfigEntry<PdaTheme> ZoneColours = c.Bind("Look", "Theme", PdaTheme.Own, "The colours of the Zone interface. Own: the accent and the background below. Original: as it was made."),
-        TerminalColours = c.Bind("Look", "Colours, Terminal", PdaTheme.Original, "The colours of the Terminal interface."), HandheldColours = c.Bind("Look", "Colours, Handheld", PdaTheme.Original, "The colours of the Handheld interface."),
+        DossierColours = c.Bind("Look", "Colours, Dossier", PdaTheme.Original, "The colours of the Dossier interface."), HandheldColours = c.Bind("Look", "Colours, Handheld", PdaTheme.Original, "The colours of the Handheld interface."),
         FieldColours = c.Bind("Look", "Colours, Field", PdaTheme.Original, "The colours of the Field interface.");
     public readonly ConfigEntry<PdaAccent> Accent = c.Bind("Look", "Accent", PdaAccent.Teal, "The colour of what is chosen on the screen. Changing it goes back to your own colours.");
     public readonly ConfigEntry<PdaTone> Tone = c.Bind("Look", "Background", PdaTone.Charcoal, "The dark colours of the screen. Changing it goes back to your own colours.");
@@ -121,28 +133,45 @@ internal sealed class Settings(ConfigFile c)
     public readonly ConfigEntry<bool> DiaryObjectives = c.Bind("Pages", "Diary objectives", true, "Show finished objectives in the diary.");
     public readonly ConfigEntry<bool> DiaryAchievements = c.Bind("Pages", "Diary achievements", true, "Show achievements in the diary.");
 
+    public readonly ConfigEntry<KeyCode> Torch = c.Bind("Keys", "PDA light", KeyCode.LeftBracket, "Switches the light on the back of the tablets on and off. Only with the PDA in one hand and the pistol in the other.");
+    public readonly ConfigEntry<bool> TorchAlways = c.Bind("Light", "On with the pistol", false, "The light comes on by itself when you hold the PDA and the pistol.");
+    public readonly ConfigEntry<float> TorchPower = c.Bind("Light", "Light strength", 1f, new ConfigDescription("1 is normal.", new AcceptableValueRange<float>(0.2f, 3f)));
+    public readonly ConfigEntry<float> TorchRange = c.Bind("Light", "Light range", 16f, new ConfigDescription("How far the light reaches, in metres.", new AcceptableValueRange<float>(4f, 40f)));
+    public readonly ConfigEntry<float> TorchAngle = c.Bind("Light", "Light width", 70f, new ConfigDescription("How wide the light is, in degrees.", new AcceptableValueRange<float>(20f, 120f)));
+    public readonly ConfigEntry<float> TorchSoft = c.Bind("Light", "Light edge", 0.7f, new ConfigDescription("How softly the light ends. 0 is a sharp edge.", new AcceptableValueRange<float>(0f, 1f)));
+    public readonly ConfigEntry<PdaTorch> TorchColour = c.Bind("Light", "Light colour", PdaTorch.White, "The colour of the light.");
+    public readonly ConfigEntry<bool> TorchShadows = c.Bind("Light", "Light shadows", true, "What stands in the light throws a shadow. Off is a little faster.");
+    public readonly ConfigEntry<KeyCode> CameraKey = c.Bind("Keys", "PDA camera", KeyCode.RightBracket, "Opens and closes the camera on the back of the tablets. Needs both hands on the PDA. The mouse aims it, the left button or the OK key takes the photo or the video, and the wheel zooms.");
+    public readonly ConfigEntry<PdaPhotoSize> PhotoSize = c.Bind("Camera", "Photo size", PdaPhotoSize.Normal, "Small: 1024 x 768. Normal: 1600 x 1200. Large: 2048 x 1536. They are saved in the folder PDA Photos beside the game.");
+    public readonly ConfigEntry<PdaFlash> Flash = c.Bind("Camera", "Flash", PdaFlash.Off, "The light on the back flashes when a photo is taken. Automatic: only where it is dark. It can be seen by others.");
+    public readonly ConfigEntry<int> VideoRate = c.Bind("Camera", "Video pictures a second", 60, new ConfigDescription("How smooth videos are. The game has to run at least this fast for it. More is slower while a video is taken. They are saved in the folder PDA Videos beside the game.", new AcceptableValueList<int>(60, 90, 120)));
+
     /// <summary>The section of the settings page for the map.</summary>
     public const string Map = "Map";
+    /// <summary>And for what only some devices have.</summary>
+    public const string Lamp = "Light", Lens = "Camera";
 
     /// <summary>What the PDA's own settings page offers. The file and the F12 menu have the same settings, and the keys too.</summary>
     /// <param name="reset">What the last line shows, and what it does.</param>
-    public IReadOnlyList<PdaOption> Page(Func<string> reset, Action press)
+    public IReadOnlyList<PdaOption> Page(Func<string> reset, Action press, Action camera)
     {
         static PdaOption Switch(string section, string name, ConfigEntry<bool> e) => PdaOption.Switch(section, name, () => e.Value, on => e.Value = on);
         static PdaOption Number(string section, string name, ConfigEntry<float> e, float least, float most, float step) => PdaOption.Number(section, name, least, most, step, () => e.Value, v => e.Value = v);
         static PdaOption Choice<T>(string section, string name, ConfigEntry<T> e, Func<T, string>? text = null) where T : struct, Enum => PdaOption.Choice(section, name, () => e.Value, v => e.Value = v, text);
-        const string look = "Look", screen = "Screen", hold = "Hold", pages = "Pages", sound = "Sound", weather = "Weather", mouse = "Mouse";
+        const string look = "Look", screen = "Screen", hold = "Hold", sound = "Sound", weather = "Weather", mouse = "Mouse", light = Lamp, lens = Lens;
         return
         [
             Choice(look, "Device", Device, d => d switch { PdaUnit.RuggedTablet => "Rugged tablet", PdaUnit.HandheldConsole => "Handheld console", _ => "Field PDA" }), Choice(look, "Theme", Interface), PdaOption.Choice(look, "Colours", () => Theme.Value, v => Theme.Value = v, Themes.Name), Choice(look, "Accent", Accent), Choice(look, "Background", Tone), Choice(look, "Case paint", Case), Switch(look, "Screen lines", Lines),
-            Number(screen, "Brightness", Brightness, ScreenLight.Least, ScreenLight.Most, 0.1f), Number(screen, "Reflections", Reflections, 0f, 2f, 0.1f), Number(screen, "Glass wear", Wear, 0f, 2f, 0.1f),
+            Number(screen, "Brightness", Brightness, ScreenLight.Least, ScreenLight.Most, 0.1f), Switch(screen, "Automatic brightness", AutoBrightness), Number(screen, "In the dark", LightDark, 0.2f, 1.5f, 0.05f), Number(screen, "In the sun", LightSun, 0.5f, 3f, 0.1f), Number(screen, "Reflections", Reflections, 0f, 2f, 0.1f), Number(screen, "Glass wear", Wear, 0f, 2f, 0.1f),
             Choice(screen, "Open on", OpenOn, p => p == PdaStart.LastPage ? "Last page" : p.ToString()), Switch(screen, "24 hour clock", LongClock), Switch(screen, "Key hints", Hints),
             Number(hold, "Height", High, 0f, 1f, 0.05f), Number(hold, "Closeness", Distance, 0f, 1f, 0.05f), Number(hold, "Motion", Motion, 0f, 2f, 0.1f), Switch(hold, "Idle movement", Idle),
             Choice(hold, "Wheel moves", Wheel, w => w == PdaWheel.Distance ? "The PDA" : "The page"), Number(hold, "Wheel step", WheelStep, 0.05f, 1f, 0.05f),
-            Switch(pages, "Tasks: this map", TasksHere), Switch(pages, "Tasks: any map", TasksAny), Switch(pages, "Tasks: other maps", TasksOther),
-            Switch(pages, "Diary: objectives", DiaryObjectives), Switch(pages, "Diary: achievements", DiaryAchievements),
             Number(sound, "Volume", Volume, 0f, 1f, 0.05f), Switch(sound, "Key sounds", KeySounds), Switch(sound, "Diary sound", DiarySound),
-            Switch(weather, "Rain and snow", Weather), Number(weather, "Weather amount", WeatherAmount, 0.5f, 2f, 0.1f), Switch(weather, "Wipe by itself", WipeAlone),
+            Switch(weather, "Rain and snow", Weather), Number(weather, "Weather amount", WeatherAmount, 0.5f, 2f, 0.1f), Switch(weather, "Automatically wipe screen", WipeAlone), Number(weather, "Wipe when covered", WipeAt, 0.1f, 1f, 0.05f), PdaOption.Number(weather, "Least time between wipes", 5f, 120f, 5f, () => WipePause.Value, v => WipePause.Value = v, v => $"{v:0} s"),
+            Switch(light, "On with the pistol", TorchAlways), Number(light, "Strength", TorchPower, 0.2f, 3f, 0.1f), PdaOption.Number(light, "Range", 4f, 40f, 2f, () => TorchRange.Value, v => TorchRange.Value = v, v => $"{v:0} m"), PdaOption.Number(light, "Width", 20f, 120f, 5f, () => TorchAngle.Value, v => TorchAngle.Value = v, v => $"{v:0}°"),
+            Number(light, "Soft edge", TorchSoft, 0f, 1f, 0.1f), Choice(light, "Colour", TorchColour), Switch(light, "Shadows", TorchShadows),
+            PdaOption.Button(lens, "Camera on the back", () => "Open", camera), Choice(lens, "Photo size", PhotoSize, s => s switch { PdaPhotoSize.Small => "1024 x 768", PdaPhotoSize.Large => "2048 x 1536", _ => "1600 x 1200" }), Choice(lens, "Flash", Flash), PdaOption.Number(lens, "Video pictures a second", 60f, 120f, 30f, () => VideoRate.Value, v => VideoRate.Value = v < 75f ? 60 : v < 105f ? 90 : 120, v => $"{v:0}"),
+            Choice(mouse, "Cursor", PointerShape), Number(mouse, "Cursor size", PointerSize, 0.6f, 2f, 0.1f), Choice(mouse, "Cursor colour", PointerColour, p => p == PdaPointerColour.Theme ? "As the theme" : p.ToString()),
             Switch(mouse, "Invert scroll", InvertScroll), Switch(mouse, "Invert closeness", InvertDistance), Switch(mouse, "Tab closes the PDA", TabCloses),
             // Its first group is about any map, the others come from the mod that makes the map.
             Choice("General", "Map from", MapFrom, m => m == PdaMapFrom.DynamicMaps ? "Dynamic Maps" : m.ToString()).Noted(() => PdaMap.Note).In(Map), Switch("General", "Map in theme colours", MapColours).In(Map), Switch("General", "Map buttons", MapButtons).In(Map),
@@ -156,7 +185,8 @@ internal sealed class Settings(ConfigFile c)
     {
         foreach (ConfigEntryBase e in new ConfigEntryBase[]
         {
-            Device, Accent, Tone, Interface, ZoneColours, TerminalColours, HandheldColours, FieldColours, MapColours, Case, Lines, Wear, Brightness, Reflections, OpenOn, LongClock, Hints, Volume, KeySounds, DiarySound, Wheel, WheelStep, InvertDistance, Distance, High, Motion, Idle, Weather, WeatherAmount, WipeAlone, TabCloses, InvertScroll, MapButtons,
+            Device, Accent, Tone, Interface, ZoneColours, DossierColours, HandheldColours, FieldColours, MapColours, Case, Lines, Wear, Brightness, Reflections, OpenOn, LongClock, Hints, Volume, KeySounds, DiarySound, Wheel, WheelStep, InvertDistance, Distance, High, Motion, Idle, Weather, WeatherAmount, WipeAlone, WipeAt, WipePause, AutoBrightness, LightDark, LightSun, TabCloses, InvertScroll, MapButtons, PointerShape, PointerSize, PointerColour,
+            TorchAlways, TorchPower, TorchRange, TorchAngle, TorchSoft, TorchColour, TorchShadows, PhotoSize, Flash, VideoRate,
             TasksHere, TasksAny, TasksOther, DiaryObjectives, DiaryAchievements,
         }) e.BoxedValue = e.DefaultValue;
         MapFrom.Value = (PdaMapFrom)MapFrom.DefaultValue;

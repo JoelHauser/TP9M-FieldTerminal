@@ -6,7 +6,7 @@ using HarmonyLib;
 namespace FieldTerminal;
 
 /// <summary>
-/// Hears about healing, weapon changes and reloads before the game starts them. The PDA then either goes away at once
+/// Hears about healing, weapon changes, reloads and all else that takes both hands before the game starts them. The PDA then either goes away at once
 /// or holds the action back for a moment, until the left hand is free.
 /// </summary>
 internal static class HandRequests
@@ -15,14 +15,25 @@ internal static class HandRequests
     {
         // One by one: if a game update changes one of these, the others and the rest of the PDA still work.
         Try(harmony, typeof(Player), nameof(Player.TryProceed), nameof(BeforeTake));
-        Type gun = typeof(Player.FirearmController);
-        Try(harmony, gun, nameof(Player.FirearmController.ReloadMag), nameof(BeforeReloadMag));
-        Try(harmony, gun, nameof(Player.FirearmController.QuickReloadMag), nameof(BeforeQuickReloadMag));
-        // The game's own player controller has this one built in, so it does not come past the line above.
+        // The player's own gun has a version of each of these that starts the work without asking the general one. Both are listened to: what is asked twice for the same thing is let through.
+        Try(harmony, typeof(Player.FirearmController), nameof(Player.FirearmController.ReloadMag), nameof(BeforeReloadMag));
+        Try(harmony, typeof(Player.FirearmController), nameof(Player.FirearmController.QuickReloadMag), nameof(BeforeQuickReloadMag));
+        Try(harmony, typeof(Player.FirearmController), nameof(Player.FirearmController.ReloadCylinderMagazine), nameof(BeforeReloadCylinder));
+        Try(harmony, typeof(Player.FirearmController), nameof(Player.FirearmController.ReloadWithAmmo), nameof(BeforeReloadWithAmmo));
+        Try(harmony, typeof(Player.FirearmController), nameof(Player.FirearmController.ReloadBarrels), nameof(BeforeReloadBarrels));
+        Try(harmony, typeof(Player.FirearmController), nameof(Player.FirearmController.CheckAmmo), nameof(BeforeCheckAmmo));
+        Try(harmony, typeof(Player.FirearmController), nameof(Player.FirearmController.CheckChamber), nameof(BeforeCheckChamber));
+        Try(harmony, typeof(Player.FirearmController), nameof(Player.FirearmController.ExamineWeapon), nameof(BeforeExamine));
+        Try(harmony, typeof(Player.FirearmController), nameof(Player.FirearmController.RollCylinder), nameof(BeforeRoll));
+        Try(harmony, typeof(ClientFirearmController), nameof(ClientFirearmController.ReloadMag), nameof(BeforeReloadMag));
         Try(harmony, typeof(ClientFirearmController), nameof(ClientFirearmController.QuickReloadMag), nameof(BeforeQuickReloadMag));
-        Try(harmony, gun, nameof(Player.FirearmController.ReloadCylinderMagazine), nameof(BeforeReloadCylinder));
-        Try(harmony, gun, nameof(Player.FirearmController.ReloadWithAmmo), nameof(BeforeReloadWithAmmo));
-        Try(harmony, gun, nameof(Player.FirearmController.ReloadBarrels), nameof(BeforeReloadBarrels));
+        Try(harmony, typeof(ClientFirearmController), nameof(ClientFirearmController.ReloadCylinderMagazine), nameof(BeforeReloadCylinder));
+        Try(harmony, typeof(ClientFirearmController), nameof(ClientFirearmController.ReloadWithAmmo), nameof(BeforeReloadWithAmmo));
+        Try(harmony, typeof(ClientFirearmController), nameof(ClientFirearmController.ReloadBarrels), nameof(BeforeReloadBarrels));
+        Try(harmony, typeof(ClientFirearmController), nameof(ClientFirearmController.CheckAmmo), nameof(BeforeCheckAmmo));
+        Try(harmony, typeof(ClientFirearmController), nameof(ClientFirearmController.CheckChamber), nameof(BeforeCheckChamber));
+        Try(harmony, typeof(ClientFirearmController), nameof(ClientFirearmController.ExamineWeapon), nameof(BeforeExamine));
+        Try(harmony, typeof(ClientFirearmController), nameof(ClientFirearmController.RollCylinder), nameof(BeforeRoll));
     }
 
     private static void Try(Harmony harmony, Type type, string method, string prefix)
@@ -45,18 +56,33 @@ internal static class HandRequests
     private static bool BeforeTake(Player __instance, Item item, Callback<IHandsController> completeCallback, bool scheduled) =>
         Ask(pda => pda.MayTake(__instance, item, () => __instance.TryProceed(item, completeCallback, scheduled)));
 
+    private static bool Both(Player.FirearmController gun, string why, bool quick, Action start) => Ask(pda => pda.MayUseBothHands(gun, why, quick, start));
+
     private static bool BeforeReloadMag(Player.FirearmController __instance, Magazine magazine, ItemAddress itemAddress, Callback callback) =>
-        Ask(pda => pda.MayReload(__instance, () => __instance.ReloadMag(magazine, itemAddress, callback)));
+        Both(__instance, "a reload", false, () => __instance.ReloadMag(magazine, itemAddress, callback));
 
     private static bool BeforeQuickReloadMag(Player.FirearmController __instance, Magazine magazine, Callback callback) =>
-        Ask(pda => pda.MayReload(__instance, () => __instance.QuickReloadMag(magazine, callback)));
+        Both(__instance, "a quick reload", true, () => __instance.QuickReloadMag(magazine, callback));
 
     private static bool BeforeReloadCylinder(Player.FirearmController __instance, AmmoPack ammoPack, Callback callback, bool quickReload) =>
-        Ask(pda => pda.MayReload(__instance, () => __instance.ReloadCylinderMagazine(ammoPack, callback, quickReload)));
+        Both(__instance, quickReload ? "a quick reload" : "a reload", quickReload, () => __instance.ReloadCylinderMagazine(ammoPack, callback, quickReload));
 
     private static bool BeforeReloadWithAmmo(Player.FirearmController __instance, AmmoPack ammoPack, Callback callback) =>
-        Ask(pda => pda.MayReload(__instance, () => __instance.ReloadWithAmmo(ammoPack, callback)));
+        Both(__instance, "a reload", false, () => __instance.ReloadWithAmmo(ammoPack, callback));
 
     private static bool BeforeReloadBarrels(Player.FirearmController __instance, AmmoPack ammoPack, ItemAddress placeToPutContainedAmmoMagazine, Callback callback) =>
-        Ask(pda => pda.MayReload(__instance, () => __instance.ReloadBarrels(ammoPack, placeToPutContainedAmmoMagazine, callback)));
+        Both(__instance, "a reload", false, () => __instance.ReloadBarrels(ammoPack, placeToPutContainedAmmoMagazine, callback));
+
+    // These say whether they have started. Held back they have not, and whoever asked goes on as if the gun had been busy.
+    private static bool BeforeCheckAmmo(Player.FirearmController __instance, ref bool __result) =>
+        Both(__instance, "a look into the magazine", false, () => __instance.CheckAmmo()) || (__result = false);
+
+    private static bool BeforeCheckChamber(Player.FirearmController __instance, ref bool __result) =>
+        Both(__instance, "the chamber", false, () => __instance.CheckChamber()) || (__result = false);
+
+    private static bool BeforeExamine(Player.FirearmController __instance, ref bool __result) =>
+        Both(__instance, "a look at the gun", false, () => __instance.ExamineWeapon()) || (__result = false);
+
+    private static bool BeforeRoll(Player.FirearmController __instance, bool rollToZeroCamora) =>
+        Both(__instance, "the cylinder", false, () => __instance.RollCylinder(rollToZeroCamora));
 }

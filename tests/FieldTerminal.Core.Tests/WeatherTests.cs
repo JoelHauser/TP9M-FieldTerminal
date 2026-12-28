@@ -61,14 +61,55 @@ internal static class WeatherTests
             foreach (bool snow in new[] { false, true })
             {
                 Weathering w = Made(); var look = new WeatherLook(w, DeviceUnit.Pda); Run(w, Falling(1f, snow), 40f); look.Draw(Vector2.UnitY);
-                foreach (ShapeList s in new[] { look.Drops, look.Mist, look.Marks, look.Beads, look.Flakes })
+                foreach (Shapes s in new Shapes[] { look.Drops, look.Mist, look.Marks, look.Beads, look.Flakes, look.Smears, look.Streaks })
                 {
                     int wrong = 0, seen = Clockwise(s.At, s.Normals, s.Corners(), ref wrong);
                     True(wrong <= seen / 200, $"{wrong} of {seen} are seen from behind"); True(seen > 0 == s.Count > 0, "count");
                 }
                 int bad = 0, all = snow ? Clockwise(w.Snow.At, w.Snow.Normals, pda.Corners(), ref bad) : 0; True(bad <= all / 25, $"layer: {bad} of {all}");
+                if (snow)
+                {
+                    // The finer net that is drawn: complete after a few frames, seen from outside, on the surface, and gone when the snow is.
+                    var skin = new SnowSkin(w.Snow, pda); w.Snow.Changed = true; int calls = 1; while (!skin.Step()) calls++; True(calls is > 1 and < 12, $"{calls} frames");
+                    int turned = 0, small = Clockwise(skin.At, skin.Normals, skin.Corners(), ref turned); True(small > 0 && turned <= small / 25, $"skin: {turned} of {small}");
+                    True(skin.Corners().Length == 4 * pda.Corners().Length && skin.Corners().Max() < skin.At.Length, "corners");
+                    True(skin.At.All(p => MathF.Abs(p.X + p.Y + p.Z) < 1f) && skin.Normals.All(n => MathF.Abs(n.Length() - 1f) < 0.01f), "broken points");
+                    float High(Vector3[] net) => net.Min(p => p.Z); True(MathF.Abs(High(skin.At) - High(w.Snow.At)) < 0.0004f, "another height");
+                }
                 True(snow ? look.Flakes.Count > 100 && w.Snow.HasLayer : look.Drops.Count > 60 && look.Mist.Count > 200 && look.Beads.Count > 60, "nothing there");
+                if (snow) { var skin = new SnowSkin(w.Snow, pda); w.Snow.Clear(); while (!skin.Step()) { } True(skin.At.SequenceEqual(new SnowSkin(w.Snow, pda).At), "the skin stays"); }
             }
+        });
+        test("rain beads up and runs down: a drop that sits swells until it lets go, and leaves a wet streak that fades", () =>
+        {
+            var one = new WetGlass(90, 0.084f, 0.0554f, 3); int runs = 0, films = 0; float[] speed = new float[90]; one.Put(0f, 0.03f, 0.0010f);
+            for (int i = 0; i < 240; i++) one.Update(new Weather(0.3f, false, 0f, -0.93f), 1f / 30f); True(one.Beads.Any(b => b.R > 0.00102f && MathF.Abs(b.X) < 0.003f && MathF.Abs(b.Y - 0.03f) < 0.003f), "it does not swell"); one.Clear();
+            for (int i = 0; i < 5400; i++) { one.Update(new Weather(0.7f, false, 0f, -0.93f), 1f / 30f); for (int k = 0; k < 90; k++) { if (one.Beads[k].Speed > 0f && speed[k] <= 0f) runs++; speed[k] = one.Beads[k].Speed; } films = Math.Max(films, one.Streaks.Max(s => s.Count)); }
+            True(runs > 40, $"{runs} runs in three minutes"); True(films > 15, $"{films} points");
+            for (int i = 0; i < 900; i++) one.Update(new Weather(0f, false, 0f, -0.93f), 1f / 30f); True(!one.Streaks.Any(s => s.IsThere), "the streaks stay");
+        });
+        foreach (PdaUnit unit in Enum.GetValues<PdaUnit>()) foreach (WipeStyle style in Enum.GetValues<WipeStyle>()) foreach (bool snow in new[] { false, true })
+            test($"wiping {(snow ? "snow" : "rain")}, {unit}, {style}: smears that fade, and then nothing is left on the glass", () =>
+            {
+                Relief r = Measure(unit); var w = new Weathering(r, WeatherLook.OnGlass, 5); var look = new WeatherLook(w, DeviceUnit.Of(unit)); Weather falls = Falling(1f, snow); Run(w, falls, 60f); True(w.Cover > 0.2f, "not wet");
+                var m = new WipeMotion(1); m.Use(unit); m.Start(style); int most = 0, wrong = 0, seen = 0; float lifted = 0f, widest = 0f, corner = -1f; Smear[] before = [];
+                for (int i = 0; i < 400 && lifted < 1.4f; i++)
+                {
+                    // It goes on falling all the time.
+                    m.Update(Dt); if (m.Wiped is { } g) w.Wipe(g); else if (m.Seconds > m.Lifts || !m.IsOn) lifted += Dt;
+                    w.Update(falls, Dt); look.Draw(Vector2.UnitY); if (look.Smears.Count > most) { most = look.Smears.Count; seen = Clockwise(look.Smears.At, look.Smears.Normals, look.Smears.Corners(), ref wrong); }
+                    Smear[] now = w.Glass.Smears; for (int k = 0; k < before.Length; k++) if (before[k].IsThere && now[k].IsThere && now[k].X == before[k].X) True(now[k].Left <= before[k].Left && before[k].Left - now[k].Left < 0.12f, "blinks"); before = (Smear[])now.Clone();
+                    foreach (Smear s in now) if (s.IsThere) { widest = MathF.Max(widest, s.Wide); corner = MathF.Max(corner, MathF.Max(MathF.Abs(s.X) - r.Screen.Width / 2f, MathF.Abs(s.Y) - r.Screen.Height / 2f)); }
+                    if (lifted is > 0.55f and < 0.7f) { True(!w.Glass.Beads.Any(b => b.IsThere) && !w.Glass.Mist.Any(d => d.R > 0f), $"{w.Glass.Beads.Count(b => b.IsThere)} drops and {w.Glass.Mist.Count(d => d.R > 0f)} droplets stay"); float snowLeft = Snow(w, i => r.Kind[i] == Ground.Glass && w.Snow.Depth(i) > SnowCover.Shows); True(snowLeft < 6f, $"{snowLeft} mm of snow stay"); }
+                }
+                True(most > 60 && wrong == 0 && seen > 1000, $"{most} smears, {wrong} of {seen} from behind"); True(corner < 0f && widest is > 0.0005f and < 0.0021f, $"{corner} {widest}"); True(look.Smears.Count == 0, $"{look.Smears.Count} smears stay"); True(look.Streaks.Count == 0, $"{look.Streaks.Count} streaks stay");
+                Run(w, falls, 30f); True(w.Cover > 0.05f, "never wet again");
+            });
+        test("a wipe that stops half way leaves the rest wet, and dry glass is not smeared", () =>
+        {
+            Weathering w = Made(); Run(w, Falling(1f, false), 60f); var m = new WipeMotion(1); m.Start(WipeStyle.Sweep); while (m.Seconds < m.Lands + 0.06f) { m.Update(Dt); if (m.Wiped is { } g) w.Wipe(g); w.Update(Falling(1f, false), Dt); }
+            Run(w, Falling(0f, false), 1f); True(w.Glass.Beads.Any(b => b.IsThere && b.X < -0.03f), "all gone"); True(!w.Glass.Beads.Any(b => b.IsThere && b.X > 0.05f && b.R > 0.0007f), "the right side stays wet");
+            Weathering dry = Made(); m.Reset(); m.Start(WipeStyle.Sweep); while (m.IsOn) { m.Update(Dt); if (m.Wiped is { } g) dry.Wipe(g); dry.Update(Falling(0f, false), Dt); True(!dry.Glass.Smears.Any(s => s.IsThere), "smears on dry glass"); }
         });
         test("weather: a drop shows the page upside down", () =>
         {
@@ -131,16 +172,35 @@ internal static class WeatherTests
                 Run(w, still, 450f); True(w.IsClear, $"{style}: never dry again");
             }
         });
-        test("rain: it gathers at the lower edge, spills over, and droplets fill the space between the drops", () =>
+        test("rain: droplets fill the space between the drops, and it gets wetter the harder it falls", () =>
         {
-            Weathering w = Made(); Run(w, Falling(1f, false), 60f); float low = -pda.Screen.Height / 2f; True(w.Glass.Beads.Count(b => b.IsThere && b.Y < low + 0.005f && b.R > 0.0012f) > 4, "no pool"); True(w.Glass.Mist.Count(m => m.R > 0f) > w.Glass.Mist.Length / 2, "no mist");
-            Weather jolt = Falling(0f, false) with { DownY = -1.55f }; Run(w, jolt, 1.5f); True(w.Glass.Beads.Count(b => b.IsThere && b.Y < low + 0.005f && b.R > 0.0012f) < 4, "holds on when it is shaken");
+            Weathering w = Made(); Run(w, Falling(1f, false), 60f); True(w.Glass.Mist.Count(m => m.R > 0f) > w.Glass.Mist.Length / 2, "no mist");
             float C(float falls) { Weathering v = Made(); Run(v, Falling(falls, false), 60f); return v.Cover; }
             float hard = C(1f), light = C(0.25f); True(hard > 0.38f && light < 0.30f, $"{hard} {light}");
         });
+        foreach (PdaUnit unit in Enum.GetValues<PdaUnit>())
+            test($"rain, {unit}: nothing pools at the lower edge, it runs over the case and drips off", () =>
+            {
+                Relief r = Measure(unit); var w = new Weathering(r, WeatherLook.OnGlass, 5); var look = new WeatherLook(w, DeviceUnit.Of(unit)); float low = -r.Screen.Height / 2f, rim = r.Bottom; int edge = 0, above = 0, fell = 0, times = 0, ran = 0; float longest = 0f, jump = 0f; var was = new Runner[Runoff.Most];
+                Run(w, Falling(1f, false), 60f);
+                for (float t = 0f; t < 90f; t += Dt)
+                {
+                    w.Update(Falling(1f, false), Dt); look.Draw(Vector2.UnitY); times++;
+                    foreach (Bead b in w.Glass.Beads) if (b.IsThere && b.R > 0.0012f) { if (b.Y < low + 0.005f) edge++; else if (b.Y < low + 0.025f) above++; }
+                    for (int i = 0; i < Runoff.Most; i++)
+                    {
+                        Runner now = w.Off.Runners[i], before = was[i]; was[i] = now; if (!now.IsThere || before.Turn != now.Turn) continue;
+                        if (now.Is == RunnerIs.Falling) { if (before.Is != RunnerIs.Falling) { fell++; True(now.At.Y < rim + 0.02f, $"lets go in the middle of the case, {now.At}"); } continue; }
+                        ran++; jump = MathF.Max(jump, Vector3.Distance(now.At, before.At)); if (now.Is == RunnerIs.Hanging) longest = MathF.Max(longest, now.Age);
+                        if (now.Is == RunnerIs.Running && r.Nearest(now.At.X, now.At.Y) is >= 0 and var at && r.Kind[at] == Ground.Case) True(MathF.Abs(now.At.Z - r.At[at].Z) < 0.003f, $"off the case by {now.At.Z - r.At[at].Z}");
+                    }
+                }
+                True(edge < above / 3, $"{edge / (float)times:F1} at the edge, {above / (float)times:F1} in the four strips above it"); True(fell > 8 && ran > 100, $"{fell} fell"); True(longest < 1.3f, $"hangs for {longest} s"); True(jump < 0.006f, $"jumps by {jump}");
+                Run(w, Falling(0f, false), 400f); True(w.IsClear && look.Runners.Count < 20, "never dry");
+            });
         test("weather: put away it is clear at once, also half way through", () =>
         {
-            foreach (bool snow in new[] { false, true }) { Weathering w = Made(); var look = new WeatherLook(w, DeviceUnit.Pda); Run(w, Falling(1f, snow), 41.3f); look.Draw(Vector2.UnitY); w.Clear(); look.Draw(Vector2.UnitY); True(w.IsClear && w.Cover == 0f && look.Drops.Count + look.Mist.Count + look.Marks.Count + look.Beads.Count + look.Flakes.Count == 0, "something stays"); True(w.Snow.At.SequenceEqual(pda.Low), "the layer stays"); }
+            foreach (bool snow in new[] { false, true }) { Weathering w = Made(); var look = new WeatherLook(w, DeviceUnit.Pda); Run(w, Falling(1f, snow), 41.3f); look.Draw(Vector2.UnitY); w.Clear(); look.Draw(Vector2.UnitY); True(w.IsClear && w.Cover == 0f && look.Drops.Count + look.Mist.Count + look.Marks.Count + look.Runners.Count + look.Skies.Count + look.Beads.Count + look.Flakes.Count == 0, "something stays"); True(w.Snow.At.SequenceEqual(pda.Low), "the layer stays"); }
         });
         test("weather: it costs little, and makes no garbage", () =>
         {

@@ -200,26 +200,17 @@ internal sealed class LayersView
             row.Back.color = block ? Palette.Accent : picked ? Palette.Picked : row.Over ? Palette.Raised : _skin.Bare ? Palette.Ink : Palette.Panel;
             row.Name.color = block ? Palette.Ink : on == false || note.Length > 0 ? Palette.Ash : picked || row.Over ? Palette.Text : Palette.Soft;
             row.Value.color = block ? Palette.Ink : Palette.Ash;
-            float left = 27f;
-            if (_skin.IsTerminal)
+            const float left = 27f;
+            Skin.Show(row.Frame, on != null);
+            Skin.Show(row.Knob, on == true || on == false && !_skin.IsHandheld);
+            if (!_skin.IsHandheld)
             {
-                Skin.Show(row.Frame, false);
-                Skin.Show(row.Knob, false);
-                left = 5f;
-            }
-            else
-            {
-                Skin.Show(row.Frame, on != null);
-                Skin.Show(row.Knob, on == true || on == false && !_skin.IsHandheld);
-                if (!_skin.IsHandheld)
-                {
-                    row.Frame.color = on == true ? Palette.Accent : Palette.Edge;
-                    row.Knob.color = on == true ? Palette.Ink : Palette.Ash;
-                    row.Knob.rectTransform.anchoredPosition = new Vector2(on == true ? 14.2f : 6.2f, row.Knob.rectTransform.anchoredPosition.y);
-                }
+                row.Frame.color = on == true ? Palette.Accent : Palette.Edge;
+                row.Knob.color = on == true ? Palette.Ink : Palette.Ash;
+                row.Knob.rectTransform.anchoredPosition = new Vector2(on == true ? 14.2f : 6.2f, row.Knob.rectTransform.anchoredPosition.y);
             }
             PdaScreen.Set(row.Value, note.Length > 0 ? note : on == null ? option.Value() : "");
-            string name = _skin.IsTerminal && on is { } set ? $"{(set ? "[X]" : "[ ]")} {option.Name}" : option.Name;
+            string name = option.Name;
             float room = Wide - 12f - left, taken = 0f;
             if (row.Value.text.Length > 0)
             {
