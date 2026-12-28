@@ -10,7 +10,7 @@ The mouse works right on its screen, and the thumbs press the buttons for what y
 
 ![The back of the PDA: light and lens](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/device-back.jpg)
 
-![The PDA in one hand, a pistol in the other](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/pistol.jpg)
+![The light on the back of the PDA in the dark, and the PDA beside a pistol](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/pistol.jpg)
 
 `Ctrl` + `J` takes your pistol out beside it. Reloading needs both hands, so the PDA is put away first and comes back afterwards. On a quick reload it just drops out of the way, still switched on.
 
@@ -38,17 +38,21 @@ You are always in the middle of it. Drag it, zoom it, and pick what it shows: ex
 
 ![Pages. What did I still have to do?](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-3-pages.jpg)
 
-![Diary, tasks and stats, with example contents](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/pages.jpg)
+![The tasks page and the diary](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/pages.jpg)
 
 ![Weather. It gets wet.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-4-weather.jpg)
 
 ![Rain drops on the screen, at night and by day](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/weather.jpg)
 
+![Rain on the screen, wiped off by hand](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/rain.webp)
+
 Drops bead up, run and drip off the edge. Snow gathers and melts under a roof. When it gets hard to read, your character wipes the glass clean.
 
 ![Camera. It takes pictures.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-5-camera.jpg)
 
-![Looking through the PDA's camera](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/camera.jpg)
+![The PDA's camera in daylight, and in a dark room with the flash](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/camera.jpg)
+
+![Filming a walk down a corridor with the PDA](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/video.webp)
 
 Photos and videos are saved beside your game, in `PDA Photos` and `PDA Videos`. A video lasts up to five minutes. With the flash on, the light stays on while you film.
 
