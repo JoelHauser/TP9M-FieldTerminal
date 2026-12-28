@@ -18,6 +18,8 @@ The mouse works right on its screen, and the thumbs press the buttons for what y
 
 ![The PDA is an item: 100,000 roubles from Prapor at loyalty level 1, AA batteries inside](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/item.jpg)
 
+*Only in the SPT 5.0 version.*
+
 Put it on a number key if you like. Want to try it for free? Send this to **Commando** in the in-game messages:
 
 `spt give 6b2fa3d45e81c07b92f4d001 1`
@@ -67,7 +69,17 @@ It comes in plain worn grey and stays that way until you pick something else. Ev
 3. For the map, install one of the map mods below.
 4. Go into a raid and press `J`.
 
-This replaces the original TP9M-FieldTerminal. To remove it, delete `BepInEx/plugins/TP9M-FieldTerminal`.
+This replaces the original TP9M-FieldTerminal.
+
+### Uninstall
+
+**Get rid of the PDA first, while the mod is still installed.**
+
+1. On SPT 5.0, take the battery out of your PDA, then sell or discard the PDA. If you have more than one, do this for each.
+2. Close the game, the launcher and the server.
+3. Delete the mod's folders, among them `BepInEx/plugins/TP9M-FieldTerminal`.
+
+On SPT 4.1 there is no PDA item, so start with step 2.
 
 ### Keys
 
@@ -79,12 +91,13 @@ This replaces the original TP9M-FieldTerminal. To remove it, delete `BepInEx/plu
 | Mouse wheel | Closer or further away |
 | `Alt` + wheel | Zoom the map, or scroll |
 | Hold right mouse | Turn your view |
+| `R` | Change the battery, with the PDA in both hands (SPT 5.0) |
 | `L` | Look the PDA over |
 | `]` | Camera |
 | `[` | Light, with the pistol out |
 | `-` and `=` | Screen darker or brighter |
 
-All keys can be changed in the F12 menu.
+With the PDA in one hand, `R` reloads your pistol as usual. All keys can be changed in the F12 menu.
 
 ### Works with
 
