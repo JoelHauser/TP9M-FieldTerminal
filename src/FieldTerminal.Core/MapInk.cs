@@ -49,8 +49,8 @@ public sealed class MapInk(PageColours page)
         return PartOf(rgb) switch
         {
             MapPart.Ground => Shade(pale ? 0.05f : 0.10f), MapPart.Forest => Shade(pale ? 0.15f : 0.055f),
-            // On a screen of one colour the water has it too. Elsewhere it is a little blue, whatever the accent is.
-            MapPart.Water => pale ? PageColours.Mix(Shade(0.12f), page.Accent, 0.30f) : Hsv(page.Text).Strong > 0.25f ? PageColours.Mix(Shade(0.02f), page.Accent, 0.21f) : PageColours.Mix(Shade(0.06f), 0x4A7CA8, 0.36f),
+            // On a screen of one colour the water has it too. Elsewhere it is a little blue, whatever the accent is: red lakes would look like minefields.
+            MapPart.Water => pale ? PageColours.Mix(Shade(0.12f), Hsv(page.Accent).Hue is > 185f and < 260f ? page.Accent : 0x2F6690, Hsv(page.Ink).Strong > 0.15f ? 0.42f : 0.30f) : Hsv(page.Text).Strong > 0.25f ? PageColours.Mix(Shade(0.02f), page.Accent, 0.21f) : PageColours.Mix(Shade(0.06f), 0x4A7CA8, 0.36f),
             MapPart.Rock => Shade(pale ? 0.27f : 0.24f), MapPart.Road => Shade(pale ? 0.62f : 0.58f), MapPart.Dirt => Shade(pale ? 0.44f : 0.40f), MapPart.Rail => Shade(pale ? 0.50f : 0.34f),
             MapPart.Pavement => Shade(pale ? 0.22f : 0.18f), MapPart.Building => PageColours.Mix(Shade(pale ? 0.55f : 0.30f), page.Accent, 0.25f),
             MapPart.Floor => PageColours.Mix(Shade(pale ? 0.36f : 0.45f), page.Accent, 0.20f), MapPart.Closed => Shade(pale ? 0.48f : 0.27f),

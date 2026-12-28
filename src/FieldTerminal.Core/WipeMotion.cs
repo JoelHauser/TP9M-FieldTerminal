@@ -12,6 +12,13 @@ public readonly record struct Glove(float HeelX, float HeelY, float TipX, float 
         return dx * dx + dy * dy <= Reach * Reach;
     }
 
+    /// <summary>It is behind the front edge of a hand that goes to the left. The edge is thought to go on past the heel and the fingertips.</summary>
+    public bool HasPassed(float x, float y)
+    {
+        float wide = TipX - HeelX, high = MathF.Max(0.01f, TipY - HeelY);
+        return x > HeelX + (y - HeelY) * wide / high - Reach * MathF.Sqrt(1f + wide * wide / (high * high));
+    }
+
     public Glove Moved(float x, float y) => new(HeelX + x, HeelY + y, TipX + x, TipY + y, Reach);
 }
 
@@ -52,55 +59,55 @@ public sealed class WipeMotion(int seed = 0)
     }
 
     // It gathers speed this long at the start and loses it this long at the end.
-    private const float Settle = 0.2f;
+    private const float Settle = 0.2f, Bent = 0.28f;
     private const float OfferZ = 0.0130f, OfferPitch = 2.5f, OfferYaw = -8.8f, OfferRoll = 3.0f;
 
     private static readonly Way[] Ways =
     [
         // WipeStyle.Sweep
-        new(10.1f, 36.9f, 0.04f, 1.0f, [0.26f, 1.40f, 2.09f, 2.92f],
+        new(6.7f, 43.4f, 0.04f, 1.0f, [0.31f, 1.35f, 1.79f, 2.47f],
         [
             [0.00f, 0.1782f, -0.0839f, 0.0410f],
-            [0.18f, 0.1846f, -0.1780f, 0.0932f],
-            [0.42f, 0.0468f, -0.2303f, 0.0017f],
-            [0.76f, -0.0098f, -0.2697f, -0.0962f],
-            [1.05f, 0.0820f, -0.1733f, -0.0916f],
-            [1.29f, 0.0808f, -0.0763f, -0.0657f],
-            [1.67f, 0.0566f, -0.0595f, -0.0662f],
-            [2.05f, 0.0306f, -0.0642f, -0.0689f],
-            [2.38f, 0.0110f, -0.2027f, -0.1061f],
-            [2.70f, 0.1475f, -0.2401f, 0.0469f],
-            [2.98f, 0.1782f, -0.0839f, 0.0410f],
+            [0.19f, 0.1714f, -0.1696f, 0.0554f],
+            [0.50f, 0.0675f, -0.2230f, 0.0519f],
+            [0.73f, 0.0634f, -0.2133f, -0.0369f],
+            [0.91f, 0.1106f, -0.2354f, -0.0930f],
+            [1.24f, 0.0972f, -0.0948f, -0.0657f],
+            [1.42f, 0.0653f, -0.0495f, -0.0662f],
+            [1.70f, 0.0300f, -0.0581f, -0.0689f],
+            [2.00f, 0.0541f, -0.2003f, -0.1002f],
+            [2.27f, 0.1525f, -0.2517f, 0.0304f],
+            [2.58f, 0.1782f, -0.0839f, 0.0410f],
         ]),
         // WipeStyle.Slant
-        new(9.3f, 35.8f, 0.04f, 1.0f, [0.31f, 1.46f, 2.07f, 2.98f],
+        new(6.7f, 41.4f, 0.04f, 1.0f, [0.32f, 1.39f, 1.79f, 2.62f],
         [
             [0.00f, 0.1782f, -0.0839f, 0.0410f],
-            [0.18f, 0.1963f, -0.1804f, 0.0938f],
-            [0.42f, 0.0930f, -0.2321f, -0.0020f],
-            [0.76f, -0.0191f, -0.2919f, -0.1351f],
-            [1.05f, 0.0602f, -0.1857f, -0.1036f],
-            [1.29f, 0.0741f, -0.0590f, -0.0657f],
-            [1.67f, 0.0525f, -0.0543f, -0.0662f],
-            [2.05f, 0.0293f, -0.0671f, -0.0689f],
-            [2.38f, 0.0075f, -0.1993f, -0.1101f],
-            [2.70f, 0.1546f, -0.2239f, 0.0495f],
-            [2.98f, 0.1782f, -0.0839f, 0.0410f],
+            [0.14f, 0.1921f, -0.1461f, 0.1037f],
+            [0.47f, 0.0891f, -0.2382f, 0.0033f],
+            [0.65f, 0.0596f, -0.2490f, -0.0909f],
+            [0.96f, 0.1020f, -0.2473f, -0.1179f],
+            [1.25f, 0.0943f, -0.0848f, -0.0657f],
+            [1.46f, 0.0576f, -0.0428f, -0.0662f],
+            [1.73f, 0.0179f, -0.0656f, -0.0689f],
+            [1.90f, 0.0191f, -0.1286f, -0.1039f],
+            [2.36f, 0.1616f, -0.2196f, 0.0670f],
+            [2.76f, 0.1782f, -0.0839f, 0.0410f],
         ]),
         // WipeStyle.Light
-        new(19.0f, 40.9f, -0.05f, 0.5f, [0.38f, 1.26f, 1.79f, 2.60f],
+        new(9.9f, 42.8f, -0.05f, 0.5f, [0.31f, 1.26f, 1.56f, 2.34f],
         [
             [0.00f, 0.1782f, -0.0839f, 0.0410f],
-            [0.18f, 0.1859f, -0.1687f, 0.0881f],
-            [0.40f, 0.0959f, -0.2528f, 0.0007f],
-            [0.70f, -0.0246f, -0.2482f, -0.0856f],
-            [0.95f, 0.0649f, -0.1631f, -0.0915f],
-            [1.16f, 0.0877f, -0.0661f, -0.0657f],
-            [1.45f, 0.0607f, -0.0482f, -0.0662f],
-            [1.74f, 0.0323f, -0.0511f, -0.0689f],
-            [2.06f, 0.0009f, -0.1958f, -0.1176f],
-            [2.36f, 0.1441f, -0.2440f, 0.0379f],
-            [2.62f, 0.1782f, -0.0839f, 0.0410f],
+            [0.22f, 0.1735f, -0.1628f, 0.0660f],
+            [0.40f, 0.0966f, -0.2312f, 0.0470f],
+            [0.72f, 0.0435f, -0.2388f, -0.0925f],
+            [1.00f, 0.0796f, -0.1571f, -0.0821f],
+            [1.13f, 0.0950f, -0.0870f, -0.0657f],
+            [1.34f, 0.0663f, -0.0391f, -0.0662f],
+            [1.50f, 0.0346f, -0.0525f, -0.0689f],
+            [1.84f, 0.0442f, -0.2276f, -0.1028f],
+            [2.11f, 0.1540f, -0.2225f, 0.0455f],
+            [2.42f, 0.1782f, -0.0839f, 0.0410f],
         ]),
     ];
 
@@ -183,7 +190,11 @@ public sealed class WipeMotion(int seed = 0)
     /// <param name="cover">How much is on the glass, 0 to 1.</param>
     /// <param name="idle">Seconds since the player last did something with the PDA.</param>
     /// <param name="since">Seconds since the last wipe.</param>
-    public static bool IsDue(float cover, float idle, float since) => since > 20f && (cover > 0.5f && idle > 1.5f || cover > 0.85f && idle > 0.6f || cover > 0.38f && idle > 1.5f && since > 90f);
+    /// <param name="at">The player's choice: so much may be on it, 0 to 1.</param>
+    /// <param name="pause">The player's choice: so many seconds lie between two wipes at least.</param>
+    public static bool IsDue(float cover, float idle, float since, float at = UsualAt, float pause = UsualPause) =>
+        since > pause && (cover >= at && idle > 1.5f || cover > at + 0.7f * (1f - at) && idle > 0.6f || cover > 0.76f * at && idle > 1.5f && since > 4.5f * pause);
+    public const float UsualAt = 0.5f, UsualPause = 20f;
 
     private static float Ease(float t) { t = Math.Clamp(t, 0f, 1f); return t * t * t * (10f + t * (-15f + 6f * t)); }
 
@@ -211,7 +222,9 @@ public sealed class WipeMotion(int seed = 0)
         float Of(int k) => (2f * t3 - 3f * t2 + 1f) * path[i][k] + (t3 - 2f * t2 + t) * length * way.Slopes[i][k] + (3f * t2 - 2f * t3) * path[i + 1][k] + (t3 - t2) * length * way.Slopes[i + 1][k];
         float flat = Ease((time - way.Turns[0]) / (way.Turns[1] - way.Turns[0])) * (1f - Ease((time - way.Turns[2]) / (way.Turns[3] - way.Turns[2])));
         float leans = way.From + (way.To - way.From) * Ease((time - way.Lands + 0.18f - way.Trails) / (way.Lifts - way.Lands + 0.36f));
-        float grip = 1f - Ease(time / 0.28f) + Ease((time - way.Length + 0.32f) / 0.32f);
+        // Off the glass the fingers hang a little bent. They open when they come to it and bend again below it, past the left hand.
+        float bent = Ease((time - 0.15f) / 0.40f) * (1f - Ease((time - way.Lands + 0.25f) / 0.25f)) + Ease((time - way.Lifts - 0.12f) / 0.40f) * (1f - Ease((time - way.Length + 0.32f) / 0.32f));
+        float grip = 1f - Ease(time / 0.28f) + Bent * bent + Ease((time - way.Length + 0.32f) / 0.32f);
         higher *= Ease((time - way.Lands + 0.40f) / 0.40f) * (1f - Ease((time - way.Lifts) / 0.30f));
         return new(Of(1), Of(2) + higher, Of(3), 0f, 0f, 0f, flat, grip, 1f, leans);
     }

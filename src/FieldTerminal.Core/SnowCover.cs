@@ -22,7 +22,7 @@ public record struct Clump(float X, float Y, float SpeedX, float SpeedY, float R
 /// Snow on the glass and the case. Flakes land where the sky can see the surface: most of them on the top face, fewer on an upright screen. They lie, settle, and what
 /// they leave grows into patches and an uneven layer, whose height is kept for every point of the relief. On the warm glass it melts away slowly. Where it gets too heavy for the
 /// slope, or at a jolt, a piece breaks off and slides down as clumps that take along what is in their way; at the lower frame of the screen it piles up. A glove pushes it
-/// in front of itself and leaves thin streaks.
+/// in front of itself, and none stays on the glass behind it.
 /// The heights are gone through a few rows at a time, so that no frame has much to do.
 /// </summary>
 public sealed class SnowCover
@@ -43,13 +43,15 @@ public sealed class SnowCover
     private float _falling, _time, _pushed, _seen, _fresh, _melted, _caseMelts, _gloveX, _gloveY, _wiped, _calm;
     private bool _any, _hadAny;
     private Weather _weather;
+    private Glove _glove;
+    private float _clears;
 
     public SnowCover(Relief relief, WetGlass? water = null, int seed = 0)
     {
         (_relief, _water, _random) = (relief, water, seed == 0 ? new() : new(seed));
         (_columns, _front) = (relief.Columns, relief.Front);
         (_depth, _edge, _grip, _open) = (new float[relief.Count], new float[relief.Count], new float[relief.Count], new bool[relief.Count]);
-        (At, Normals, Places) = (new Vector3[relief.Count], new Vector3[relief.Count], new Vector2[relief.Count]);
+        (At, Normals) = (new Vector3[relief.Count], new Vector3[relief.Count]);
         for (int i = 0; i < relief.Count; i++)
         {
             Ground kind = relief.Kind[i];
@@ -59,15 +61,12 @@ public sealed class SnowCover
             // Smooth glass lets go sooner than the case.
             _grip[i] = (kind == Ground.Glass ? 1.9f : 2.7f) * (0.75f + 0.6f * relief.Rough[i]);
             (At[i], Normals[i]) = (relief.Low[i], relief.Normal[i]);
-            Places[i] = new Vector2(i % _columns, i / _columns) * (Cell * Grains);
         }
     }
 
-    /// <summary>The layer as a net over the relief, see Relief.Corners. Without snow it lies hidden under the surface.</summary>
+    /// <summary>The layer as a net over the relief, see Relief.Corners. SnowSkin makes the finer one that is drawn. Without snow it lies hidden under the surface.</summary>
     public Vector3[] At { get; }
     public Vector3[] Normals { get; }
-    /// <summary>In the picture of the snow, which repeats.</summary>
-    public Vector2[] Places { get; }
     /// <summary>So many times the picture repeats in a metre.</summary>
     public const float Grains = 26f;
     /// <summary>The net looks different, and is complete, since this was last set to false.</summary>
@@ -88,6 +87,10 @@ public sealed class SnowCover
 
     /// <summary>In millimetres, at a point of the relief.</summary>
     public float Depth(int point) => _depth[point];
+    /// <summary>A glove goes over it.</summary>
+    internal bool IsWiped => _wiped > 0f || _clears > 0f;
+    /// <summary>So deep it has to be there before it shows.</summary>
+    internal float Edge(int point) => _edge[point];
 
     public void Update(in Weather weather, float seconds)
     {
@@ -101,6 +104,7 @@ public sealed class SnowCover
     {
         _weather = weather;
         if ((_wiped = MathF.Max(0f, _wiped - Step)) <= 0f) _pushed = 0f; // the glove is gone, and what it pushed with it
+        if (_clears > 0f) Follow();
         _calm = MathF.Max(0f, _calm - Step);
         if (weather.Snow && weather.Falls > 0f)
         {
@@ -226,6 +230,7 @@ public sealed class SnowCover
         int i = _random.Next(_relief.Count);
         // What looks up to the sky catches all of it, an upright screen a quarter, blown against it.
         if (!_open[i] || weather.Way != default && _random.NextSingle() > 0.27f - 0.95f * Vector3.Dot(_relief.Normal[i], weather.Way)) return;
+        if (_relief.Kind[i] == Ground.Glass && _water is { IsHeld: true }) return; // just wiped
         Vector3 at = _relief.At[i] + new Vector3((_random.NextSingle() - 0.5f) * Cell, i < _front * _columns ? (_random.NextSingle() - 0.5f) * Cell : 0f, 0f);
         float r = (0.80f + 0.30f * MathF.Min(1f, weather.Falls)) * (0.0006f + 0.0012f * _random.NextSingle());
         // On the glass some do not hold and drift down to the frame.
@@ -314,7 +319,7 @@ public sealed class SnowCover
 
     private void Water(float x, float y, float r)
     {
-        if (_water == null) return;
+        if (_water == null || _water.IsHeld) return;
         (x, y) = (x - _relief.Screen.X, y - _relief.Screen.Y);
         if (MathF.Abs(x) < _relief.Screen.Width / 2f - r && MathF.Abs(y) < _relief.Screen.Height / 2f - r) _water.Put(x, y, r);
     }
@@ -434,7 +439,7 @@ public sealed class SnowCover
         if (volume > 0f) c.R = Radius(Volume(c.R) + volume * 0.8f);
     }
 
-    /// <summary>A glove lies here. It pushes the snow in front of itself; where a finger did not press a thin streak stays.</summary>
+    /// <summary>A glove lies here. It pushes the snow in front of itself. On the glass nothing stays behind it, see Follow.</summary>
     /// <param name="glove">In metres from the middle of the device.</param>
     public void Wipe(in Glove glove)
     {
@@ -442,7 +447,7 @@ public sealed class SnowCover
         // Which way it goes. The first time nobody knows, and all wipes go to the left.
         float middleX = (glove.HeelX + glove.TipX) / 2f, middleY = (glove.HeelY + glove.TipY) / 2f, wayX = middleX - _gloveX, wayY = middleY - _gloveY, way = MathF.Sqrt(wayX * wayX + wayY * wayY);
         if (_wiped <= 0f || way < 1e-5f || way > 0.05f) (wayX, wayY, way) = (-1f, 0f, 1f);
-        (wayX, wayY, _gloveX, _gloveY, _wiped) = (wayX / way, wayY / way, middleX, middleY, 0.3f);
+        (wayX, wayY, _gloveX, _gloveY, _wiped, _glove, _clears) = (wayX / way, wayY / way, middleX, middleY, 0.3f, glove, 0.45f);
 
         float volume = 0f, reach = glove.Reach;
         int left = Math.Max(0, (int)((MathF.Min(glove.HeelX, glove.TipX) - reach - _relief.Left) / Cell)), right = Math.Min(_columns - 1, (int)((MathF.Max(glove.HeelX, glove.TipX) + reach - _relief.Left) / Cell) + 1);
@@ -453,10 +458,8 @@ public sealed class SnowCover
             int i = row * _columns + column;
             float d = _depth[i];
             if (d <= 0f || !glove.Covers(_relief.Left + column * Cell, _relief.Bottom + row * Cell)) continue;
-            // Between two fingers.
-            float stays = _relief.Grain[row * _columns] > 0.86f && _relief.Rough[i] > 0.42f ? MathF.Min(d, _edge[i] + 0.06f) : 0f;
-            _depth[i] = stays;
-            volume += (d - stays) * CellArea;
+            _depth[i] = 0f;
+            volume += d * CellArea;
         }
         for (int k = 0; k < Flakes.Length; k++) if (Flakes[k].IsThere && glove.Covers(Flakes[k].At.X, Flakes[k].At.Y)) (Flakes[k], FlakeChanged[k]) = (default, true);
         for (int k = 0; k < Clumps.Length; k++) if (Clumps[k].IsThere && glove.Covers(Clumps[k].X, Clumps[k].Y)) (Clumps[k], Moved) = (default, true);
@@ -478,9 +481,27 @@ public sealed class SnowCover
         _pushed = MathF.Max(0f, _pushed - 2f * share);
     }
 
+    /// <summary>What lies on the glass behind the front edge of the glove goes within a few steps. When the hand has lifted, so does the ridge that it pushed.</summary>
+    private void Follow()
+    {
+        _clears -= Step;
+        bool lifted = _clears < 0.38f;
+        if (lifted)
+        {
+            // It did not get far enough to have pushed all of it off.
+            if (_glove.HeelX - (_glove.HeelY - _relief.Screen.Y) * (_glove.TipX - _glove.HeelX) / MathF.Max(0.01f, _glove.TipY - _glove.HeelY) > _relief.Screen.X + 0.04f * _relief.Screen.Width) { _clears = 0f; return; }
+            _glove = _glove.Moved(-0.55f * Step, -0.30f * Step);
+        }
+        for (int i = 0; i < _front * _columns; i++)
+            if (_depth[i] > 0f && _relief.Kind[i] == Ground.Glass && _glove.HasPassed(_relief.At[i].X, _relief.At[i].Y)) _depth[i] = _depth[i] < 0.12f ? 0f : _depth[i] * 0.62f;
+        for (int k = 0; k < Flakes.Length; k++)
+            if (Flakes[k].IsThere && _relief.Kind[Flakes[k].Point] == Ground.Glass && _glove.HasPassed(Flakes[k].At.X, Flakes[k].At.Y)) (Flakes[k], FlakeChanged[k]) = (default, true);
+    }
+
     public void Clear()
     {
         if (IsClear && !HasLayer) return;
+        _clears = 0f;
         Array.Clear(_depth, 0, _depth.Length);
         Array.Clear(Flakes, 0, Flakes.Length);
         Array.Clear(Clumps, 0, Clumps.Length);
@@ -501,16 +522,19 @@ public sealed class Weathering
         _screen = relief.Screen;
         (Relief, Glass, Case) = (relief, new WetGlass(drops, _screen.Width / 2f, _screen.Height / 2f, seed), new WetCase(Math.Max(1, relief.Spots.Count), seed));
         Snow = new SnowCover(relief, Glass, seed);
+        Off = new Runoff(relief, Glass, Case, seed);
     }
 
     public Relief Relief { get; }
     public WetGlass Glass { get; }
     public WetCase Case { get; }
     public SnowCover Snow { get; }
+    /// <summary>What drips off.</summary>
+    public Runoff Off { get; }
 
     /// <summary>0 to 1: how much of the screen is hard to read.</summary>
     public float Cover => Math.Min(1f, Glass.Cover + Snow.Cover);
-    public bool IsClear => Glass.IsDry && Case.IsDry && Snow.IsClear;
+    public bool IsClear => Glass.IsDry && Case.IsDry && Snow.IsClear && Off.IsClear;
 
     public void Update(in Weather weather, float seconds)
     {
@@ -518,12 +542,13 @@ public sealed class Weathering
         Weather caught = weather with { Falls = weather.Falls * weather.Caught(-Vector3.UnitZ) };
         Glass.Update(caught, seconds);
         Case.Update(caught, seconds, Snow.CaseMelts);
+        Off.Update(caught, seconds);
     }
 
     /// <param name="glove">In metres from the middle of the device.</param>
     public void Wipe(in Glove glove)
     {
-        Glass.Wipe(glove.Moved(-_screen.X, -_screen.Y));
+        Glass.Wipe(glove.Moved(-_screen.X, -_screen.Y), Snow.Cover);
         Snow.Wipe(glove);
     }
 
@@ -531,6 +556,7 @@ public sealed class Weathering
     {
         Glass.Clear();
         Case.Clear();
+        Off.Clear();
         Snow.Clear();
     }
 }

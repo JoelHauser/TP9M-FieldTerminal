@@ -34,6 +34,7 @@ internal sealed class BorrowedMap : MonoBehaviour
     private bool _placed;
     private float _nextTry;
 
+    public Component Whole => _dm;
     public object? _mapView => LooseCall.Get(_dm, "_mapView");
     public object? _scrollMaskImage => (LooseCall.Get(_dm, "_scrollMask") as Mask)?.graphic; // 1.3.0 keeps only the mask, not its picture
     private string Shown => LooseCall.Get(_dm, "_mode")!.ToString();
@@ -68,11 +69,15 @@ internal sealed class BorrowedMap : MonoBehaviour
         _owner = null;
         _placed = false;
         if (_dm == null) return;
-        // Hidden takes it out of the PDA. In the next frame Dynamic Maps itself asks for what the player wants to see.
-        if (!OwnScreenIsOpen) LooseCall.Invoke(_dm, "RequestMode", "Hidden", false);
-        GiveBack();
-        if (_keys != null) _keys.enabled = true;
+        Behaviour? keys = _keys;
         _keys = null;
+        if (keys != null) keys.enabled = true;
+        // With their own small map it goes straight back there: closed and opened again it would cost 50 ms and more.
+        bool small = !OwnScreenIsOpen && keys != null && LooseCall.Get(keys, "ShouldShowMiniMap") is true;
+        // Hidden takes it out of the PDA. In the next frame Dynamic Maps itself asks for what the player wants to see.
+        if (!OwnScreenIsOpen && !small) LooseCall.Invoke(_dm, "RequestMode", "Hidden", false);
+        GiveBack();
+        if (small) LooseCall.Invoke(_dm, "RequestMode", "Mini", false, true);
     }
 
     public bool IsExternalMapVisible(string ownerId) => _owner == ownerId && _placed && IsInPlace && _dm.gameObject.activeInHierarchy;

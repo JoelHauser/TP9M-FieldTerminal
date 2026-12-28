@@ -70,10 +70,10 @@ Part("Harmony patches", () =>
     foreach (string file in new[] { "HandRequests", "PdaMouse" })
     {
         MatchCollection calls = Regex.Matches(File.ReadAllText(Path.Combine(source, file + ".cs")), @"\bTry\(harmony, (?:typeof\((.+?)\)|(gun)), nameof\((?:\w+\.)*(\w+)\), nameof\((\w+)\)\)");
-        Check(calls.Count == (file == "PdaMouse" ? 4 : 7), $"{file} has {calls.Count} patches now: look whether this check still finds all of them, and change the number");
+        Check(calls.Count == (file == "PdaMouse" ? 4 : 19), $"{file} has {calls.Count} patches now: look whether this check still finds all of them, and change the number");
         foreach (Match call in calls)
         {
-            string target = call.Groups[2].Success ? "Player/FirearmController" : call.Groups[1].Value;
+            string target = call.Groups[2].Success ? "Player/FirearmController" : call.Groups[1].Value.Replace('.', '/');
             TypeDefinition type = All(eft).First(t => t.FullName == "EFT." + target || t.FullName == target);
             Fits(type, call.Groups[3].Value, Own(file).Methods.First(m => m.Name == call.Groups[4].Value));
         }
@@ -88,7 +88,16 @@ Part("Names that are only looked up at run time", () =>
         Check(field?.FieldType.Name == kind, $"{type}.{name} is {field?.FieldType.FullName ?? "not there"}");
     }
     Field("EFT.Player", "_playerSounds", "Sounds");
+    Field("EFT.Player", "_firstPersonLeftHand", "Single");
     Field("EFT.UI.CameraImage", "_renderTexture", "RenderTexture");
+    void Named(string type, string name, string kind)
+    {
+        FieldDefinition? field = All(eft).First(t => t.Name == type).Fields.FirstOrDefault(f => f.Name == name);
+        Check(field?.FieldType.Name == kind, $"{type}.{name} is {field?.FieldType.FullName ?? "not there"}");
+    }
+    Named("DistantShadow", "_opticCamera", "Camera");
+    foreach (string buffer in new[] { "_enableOpticKeywordsCmdBuf", "_disableOpticKeywordsCmdBuf", "_computeMaskOpticCmdBuf" }) Named("DistantShadow", buffer, "CommandBuffer");
+    Named("AmbientLight", "_cameras", "Dictionary`2");
     MethodDefinition set = All(eft).First(t => t.FullName == "EFT.GamePlayerOwner").Methods.Single(m => m.Name == "SetIgnoreInput");
     FieldReference[] written = set.Body.Instructions.Where(i => i.OpCode == OpCodes.Stsfld).Select(i => (FieldReference)i.Operand).ToArray();
     Check(written.Length == 1 && written[0].FieldType.FullName == "System.Boolean" && set.Parameters.Count == 1, $"SetIgnoreInput writes {string.Join(", ", written.Select(f => f.FullName))}");
@@ -144,6 +153,51 @@ Part("Files inside the plugin, read by the plugin", () =>
         }
         else if (name.EndsWith(".png", StringComparison.Ordinal)) Check(bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G', $"{name} is no picture");
         else if (name.EndsWith(".wav", StringComparison.Ordinal)) Check(Encoding.ASCII.GetString(bytes, 0, 4) == "RIFF" && Encoding.ASCII.GetString(bytes, 8, 4) == "WAVE", $"{name} is no sound");
+    }
+});
+
+string stanceFile = Directory.GetFiles(Path.Combine(game, "BepInEx", "plugins"), "spt-stance-overhaul.dll", SearchOption.AllDirectories).FirstOrDefault() ?? "";
+if (stanceFile.Length == 0) Console.WriteLine("Stance Overhaul is not in this game: not checked");
+else Part("Stance Overhaul: the gun is let go to its own place, but not in the patrol stance", () =>
+{
+    AppDomain.CurrentDomain.AssemblyResolve += (_, wanted) => Path.Combine(Path.GetDirectoryName(stanceFile)!, new AssemblyName(wanted.Name).Name + ".dll") is var beside && File.Exists(beside) ? Assembly.LoadFrom(beside) : null;
+    Assembly its = Assembly.LoadFrom(stanceFile);
+    Type ours = live.GetType("FieldTerminal.Compat.StanceOverhaul", true)!;
+    Check(((MethodInfo)ours.GetMethod("BaseOffset", Any)!.Invoke(null, new object[] { its })!).ReturnType.FullName == "UnityEngine.Vector3", "the offset of every pistol");
+    var level = (Action)ours.GetMethod("Level", Any)!.Invoke(null, new object[] { its })!;
+    level(); // before a raid there is nothing to move
+
+    // Its real classes, only without the game around them.
+    object Bare(Type type) => System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type);
+    void Put(object on, string name, object value) => (on.GetType().GetField($"<{name}>k__BackingField", Any) ?? on.GetType().GetField(name, Any)!).SetValue(on, value);
+    Type controllers = its.GetType("StanceOverhaul.Controllers.StanceController", true)!, springs = its.GetType("StanceOverhaul.SubSystem.Animator.InterpolatedSpring", true)!;
+    object controller = Bare(controllers), state = Bare(its.GetType("StanceOverhaul.State.StanceState", true)!);
+    string[] names = { "StancePositionSpring", "StanceRotationSpring", "OffsetPositionSpring", "OffsetRotationSpring" };
+    PropertyInfo zero = springs.GetProperty("Zero")!;
+    object away = Activator.CreateInstance(zero.PropertyType, 1f, 2f, 3f)!, home = Activator.CreateInstance(zero.PropertyType)!;
+    foreach (string name in names)
+    {
+        object spring = Bare(springs);
+        Put(spring, "_spring", Bare(springs.GetField("_spring", Any)!.FieldType));
+        Put(controller, name, spring);
+    }
+    void Away() { foreach (string name in names) zero.SetValue(controllers.GetProperty(name)!.GetValue(controller), away); }
+    bool All4(object where) => names.All(name => zero.GetValue(controllers.GetProperty(name)!.GetValue(controller))!.Equals(where));
+    Put(controller, "_stanceState", state);
+    its.GetType("StanceOverhaul.Plugin", true)!.GetField("StanceControllerInstance")!.SetValue(null, controller);
+    Away(); level();
+    Check(All4(away), "it waits until the other mod is ready");
+    Put(controller, "AwakeRan", true);
+    level();
+    Check(All4(home), "all four springs go to rest");
+    foreach ((string stance, bool stays) in new[] { ("PistolCompress", false), ("PatrolStance", true) })
+    {
+        object slot = Bare(its.GetType("StanceOverhaul.State.StanceSlot", true)!);
+        Put(slot, "Stance", Bare(its.GetType("StanceOverhaul.Stances." + stance, true)!));
+        Put(state, "_primarySlot", slot);
+        Check(controllers.GetProperty("CurrentStanceType")!.GetValue(controller)!.ToString() == stance, "the test is in " + stance);
+        Away(); level();
+        Check(All4(stays ? away : home), $"{stance} {(stays ? "is left alone" : "is let go")}");
     }
 });
 

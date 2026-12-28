@@ -50,9 +50,39 @@ internal static class PdaPoses
     /// <summary>Added to OneHand while sprinting: lower and further left, out of the gun's way.</summary>
     public static readonly Vector3 Sprint = new(-0.070f, -0.045f, 0f);
 
+    /// <summary>Added while the right hand alone holds it and the left one opens a door: further aside, and still looking at the eyes.</summary>
+    public static readonly Vector3 Aside = new(0.045f, -0.055f, 0.010f);
+    public const float AsidePitch = 14f, AsideYaw = 8f;
+
+    /// <summary>
+    /// In the right hand alone, while the left one holds a cigarette up in front of the eyes. Measured with SMOKER's own hand in all its holds and
+    /// movements, two gloves and all three devices: nothing comes nearer to anything than 23 mm.
+    /// </summary>
+    public static readonly Pose Smoking = At(0.180f, -0.045f, 0.280f, 9f, 32f, 0f);
+
+    /// <summary>The same pose for the right hand: the way out of view on its own side.</summary>
+    /// <param name="amount">0: as it is, 1: in a mirror.</param>
+    public static Pose Mirrored(Pose pose, float amount)
+    {
+        float side = 1f - 2f * amount;
+        return pose with { X = pose.X * side, Yaw = pose.Yaw * side, Roll = pose.Roll * side };
+    }
+
     // Out of view the screen looks up and a little inwards, as it does with a loose arm. The way up and down was fitted to
     // what a forearm and a wrist can do.
     public static readonly Pose Away = At(-0.06f, -0.44f, 0.24f, 71f, -14f, 10f) with { Away = 1f };
+
+    /// <summary>
+    /// Out of view it hangs from the body, and who looks down would see it appear there. So it then goes back with the view, by so many degrees that it stays below its lower edge.
+    /// </summary>
+    /// <param name="down">How far the player looks down, in degrees.</param>
+    /// <param name="fov">The camera's vertical field of view in degrees.</param>
+    public static float HangsBack(float down, float fov)
+    {
+        const float seen = 46f, soft = 6f; // so far down is its highest corner, seen from the eyes
+        float over = down + fov / 2f - seen;
+        return over <= -soft ? 0f : over < soft ? (over + soft) * (over + soft) / (4f * soft) : over;
+    }
 
     // Not places it goes through, but what the way up and the way down bend towards: away from the body and tilted.
     private static readonly Pose Up = At(-0.020f, -0.210f, 0.310f, 16f, -21f, 31f) with { Away = 0.10f };
@@ -67,7 +97,7 @@ internal static class PdaPoses
 
     // Which way the elbows point, written for the left arm, as the player sees it.
     public static readonly Vector3 LeftElbow = new(-0.7f, -1f, 0.3f),
-        BackElbow = new(-1.05f, -0.8f, 0.1f), WipeElbow = new(-2.09f, -2.08f, 1.38f);
+        HangingElbow = new(-0.1476f, -0.9841f, 0.0984f), BackElbow = new(-1.05f, -0.8f, 0.1f), WipeElbow = new(-2.09f, -2.08f, 1.38f), SunkElbow = new(-0.9f, -0.5f, -0.8f);
 
     public static Vector3 Way((float X, float Y, float Z) to) => new(to.X, to.Y, to.Z);
 

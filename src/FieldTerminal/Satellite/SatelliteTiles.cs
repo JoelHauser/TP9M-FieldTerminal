@@ -56,6 +56,7 @@ internal sealed class SatelliteTiles
         {
             wrapMode = TextureWrapMode.Clamp, filterMode = ready.Levels > 1 ? FilterMode.Trilinear : FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave, name = "PDA map",
         };
+        if (ready.Levels > 1) Compat.FullSize.Keep(texture);
         unsafe { fixed (byte* from = ready.Bytes) texture.LoadRawTextureData((nint)from, ready.Length); }
         texture.Apply(false, true);
         if (_tiles.TryGetValue(ready.Key, out Tile? tile)) { if (tile.Texture != null) UnityEngine.Object.Destroy(tile.Texture); }

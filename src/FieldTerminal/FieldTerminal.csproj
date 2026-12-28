@@ -22,7 +22,7 @@
     <Using Include="FieldTerminal.Compat" />
     <Reference Include="$(Bep)\core\BepInEx.dll" Private="false" />
     <Reference Include="$(Bep)\core\0Harmony.dll" Private="false" />
-    <Reference Include="$(Managed)\Assembly-CSharp.dll;$(Managed)\Assembly-CSharp-firstpass.dll;$(Managed)\Comfort.dll;$(Managed)\Comfort.Unity.dll;$(Managed)\CommonExtensions.dll;$(Managed)\ItemComponent.Types.dll;$(Managed)\ItemTemplate.Types.dll;$(Managed)\Sirenix.Serialization.dll;$(Managed)\DissonanceVoip.dll;$(Managed)\Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="$(Managed)\AnimationSystem.Types.dll;$(Managed)\Assembly-CSharp.dll;$(Managed)\Assembly-CSharp-firstpass.dll;$(Managed)\Comfort.dll;$(Managed)\Comfort.Unity.dll;$(Managed)\CommonExtensions.dll;$(Managed)\ItemComponent.Types.dll;$(Managed)\ItemTemplate.Types.dll;$(Managed)\Sirenix.Serialization.dll;$(Managed)\DissonanceVoip.dll;$(Managed)\Newtonsoft.Json.dll" Private="false" />
     <Reference Include="$(Managed)\UnityEngine*.dll;$(Managed)\Unity.TextMeshPro.dll;$(Managed)\Unity.Postprocessing.Runtime.dll" Private="false" />
   </ItemGroup>
   <Target Name="CheckGameDir" BeforeTargets="BeforeBuild">

@@ -61,7 +61,7 @@ internal sealed class BootView
     {
         switch (kind)
         {
-            case PdaInterface.Terminal: _page!.anchoredPosition = new Vector2(0f, H * ease); break;      // scrolls away
+            case PdaInterface.Dossier: _page!.anchoredPosition = new Vector2(-W * ease, 0f); break;     // is turned over
             case PdaInterface.Handheld: _page!.gameObject.SetActive(ease < 0.5f); break;                 // is simply gone
             case PdaInterface.Field: _page!.sizeDelta = new Vector2(W, H * (1f - ease)); break;          // rolls up
             default: _page!.sizeDelta = new Vector2(W * (1f - ease), H); break;
@@ -79,9 +79,9 @@ internal sealed class BootView
     private void Make(PdaScreen screen)
     {
         Clear();
-        _page = PdaScreen.Box(_root, 0f, 0f, W, H, screen.Skin.IsHandheld ? Palette.Panel : Palette.Ink).rectTransform;
+        _page = PdaScreen.Box(_root, 0f, 0f, W, H, screen.Skin.IsHandheld ? Palette.Panel : screen.Skin.IsDossier ? Palette.Case : Palette.Ink).rectTransform;
         _page.gameObject.AddComponent<RectMask2D>();
-        _load = screen.Skin.Kind switch { PdaInterface.Terminal => Terminal(screen), PdaInterface.Handheld => Handheld(screen), PdaInterface.Field => Field(screen), _ => Zone(screen) };
+        _load = screen.Skin.Kind switch { PdaInterface.Dossier => Dossier(screen), PdaInterface.Handheld => Handheld(screen), PdaInterface.Field => Field(screen), _ => Zone(screen) };
     }
 
     private static float Between(float part, float from, float to) => Mathf.Clamp01((part - from) / (to - from));
@@ -107,32 +107,43 @@ internal sealed class BootView
         };
     }
 
-    /// <summary>Lines of a self test, typed one after the other.</summary>
-    private Action<float> Terminal(PdaScreen screen)
+    /// <summary>A sheet is laid into the folder, filled in line by line, and stamped.</summary>
+    private Action<float> Dossier(PdaScreen screen)
     {
-        string[] lines = ["TP-9M boot loader 4.1", "Memory", "Battery", "Mount /map", "Mount /tasks", "Mount /diary", "Receiver", "Clock", "", "Start terminal"];
-        const float high = 16f, size = 13.5f, answer = 150f;
-        TextMeshProUGUI[] rows = [.. lines.Select((text, i) => screen.Text(_page!, 14f, 14f + i * high, W - 28f, high, size, i == 0 ? Palette.Bright : Palette.Text, TextAlignmentOptions.Left, text))],
-            answers = [.. lines.Select((_, i) => screen.Text(_page!, answer, 14f + i * high, 60f, high, size, Palette.Accent, TextAlignmentOptions.Left, i is > 0 and < 8 ? "[ok]" : ""))];
-        Image cursor = PdaScreen.Box(_page!, 14f, 14f, 7f, 11f, Palette.Accent);
+        const float wide = 268f, high = 236f, left = (W - wide) / 2f, top = (H - high) / 2f, row = 23f, first = 82f, answer = 118f;
+        Image under = PdaScreen.Box(_page!, left + 7f, top + 5f, wide, high, Palette.Panel), sheet = PdaScreen.Box(_page!, left, H, wide, high, Palette.Ink);
+        screen.Skin.Edge(under);
+        screen.Skin.Edge(sheet);
+        Transform on = sheet.transform;
+        screen.Text(on, 18f, 13f, 150f, 27f, 24f, Palette.Text, TextAlignmentOptions.Left, "TP-9M");
+        screen.Text(on, 18f, 39f, 200f, 16f, 12.5f, Palette.Ash, TextAlignmentOptions.Left, "Field file");
+        PdaScreen.Box(on, 18f, 59f, wide - 36f, 1.8f, Palette.Accent);
+        PdaScreen.Box(on, 18f, 62.4f, wide - 36f, 0.7f, Palette.Accent);
+        string[] names = ["Map", "Tasks", "Diary", "Stats", "Settings"], answers = ["enclosed", "enclosed", "up to date", "up to date", "as you left them"];
+        TextMeshProUGUI[] rows = [.. answers.Select((text, i) =>
+        {
+            screen.Text(on, 18f, first + i * row, 90f, 17f, 13f, Palette.Ash, TextAlignmentOptions.Left, names[i]);
+            PdaScreen.Box(on, answer - 4f, first + 17f + i * row, wide - answer - 14f, 0.7f, Palette.Line);
+            return screen.Text(on, answer, first + i * row, 130f, 17f, 13.5f, Palette.Text, TextAlignmentOptions.Left, text);
+        })];
+        Image stamp = PdaScreen.Box(on, wide - 104f, 12f, 86f, 30f, Palette.Ink);
+        Skin.Lines(stamp.transform, Palette.Accent, Palette.Accent, 2f);
+        screen.Text(stamp.transform, 0f, 0f, 86f, 30f, 17f, Palette.Accent, TextAlignmentOptions.Center, "OPENED");
+        stamp.gameObject.SetActive(false);
         (int Row, int Letters) shown = (-1, -1);
         return part =>
         {
-            float at = Between(part, 0.04f, 0.9f) * lines.Length;
-            int row = Math.Min(lines.Length - 1, (int)at);
-            // The line that is being written appears letter by letter, and its answer once it is there.
-            int letters = Math.Min(lines[row].Length, (int)((at - row) * 1.6f * lines[row].Length));
-            cursor.enabled = part < 0.9f || (int)(part * 40f) % 2 == 0;
-            if (shown == (row, letters)) return;
-            shown = (row, letters);
+            float up = 1f - Mathf.Pow(1f - Between(part, 0f, 0.24f), 3f), at = Between(part, 0.22f, 0.78f) * rows.Length;
+            sheet.rectTransform.anchoredPosition = new Vector2(left, -Mathf.Lerp(H, top, up));
+            if (stamp.gameObject.activeSelf != part > 0.84f) stamp.gameObject.SetActive(part > 0.84f);
+            int now = Math.Min(rows.Length - 1, (int)at), letters = Math.Min(answers[now].Length, (int)((at - now) * 1.5f * answers[now].Length));
+            if (shown == (now, letters)) return;
+            shown = (now, letters);
             for (int i = 0; i < rows.Length; i++)
             {
-                rows[i].enabled = i <= row;
-                rows[i].maxVisibleCharacters = i == row ? letters : 999;
-                answers[i].enabled = i < row || (i == row && letters == lines[i].Length);
+                rows[i].enabled = i <= now;
+                rows[i].maxVisibleCharacters = i == now ? letters : 999;
             }
-            float end = letters == 0 ? 0f : rows[row].GetPreferredValues(lines[row][..letters]).x;
-            cursor.rectTransform.anchoredPosition = new Vector2(14f + end + 2f, -(16.5f + row * high));
         };
     }
 

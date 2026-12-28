@@ -5,7 +5,7 @@ public enum PdaAccent { Teal, Amber, Green, Ice, Red, Bone, Orange, Yellow, Viol
 public enum PdaTone { Charcoal, Olive, Slate, Black, Navy, Umber, Pine }
 public enum PdaCase { Grey, Olive, Tan, Black, Pine, Navy, Oxide, Orange, White, Gunmetal }
 /// <summary>How the whole screen is built: where everything is, its shapes and its letters. Changing it restarts the PDA.</summary>
-public enum PdaInterface { Zone, Terminal, Handheld, Field }
+public enum PdaInterface { Zone, Dossier, Handheld, Field }
 /// <summary>All colours in one go. Own: the accent and the background that the player picked. Original: those the interface was made with.</summary>
 public enum PdaTheme { Own, Zone, Phosphor, AmberTube, Hazard, Arctic, NightRed, Desert, Paper, Original }
 
@@ -32,7 +32,8 @@ public static class Themes
 {
     public static PageColours Page(PdaInterface look, PdaTheme theme, PdaAccent accent, PdaTone tone) => theme != PdaTheme.Original ? Page(theme, accent, tone) : look switch
     {
-        PdaInterface.Terminal => new(0x040804, 0x020402, 0x0A140A, 0x0F1E10, 0x1F5A2A, 0x2F8A40, 0x4BE86A, 0x9BF5A8, 0x6CC97C, 0x4C9A5A, 0xB6F03C, 0xF0A83C),
+        // Old paper in a folder of brown card, black type and red ink.
+        PdaInterface.Dossier => new(0xC4B897, 0x86714B, 0xB3A580, 0xD0C5A6, 0x8D7F5E, 0x5C4E34, 0x8A1C16, 0x1B1712, 0x383126, 0x504736, 0x2E5120, 0xA3420C, true),
         // Grey plastic, a pale page and a dark blue title, as such things looked when they were new.
         PdaInterface.Handheld => new(0xB9BAB0, 0x8D8F86, 0xA0A298, 0xACAEA4, 0x5F615A, 0xD6D7CD, 0x1B3A72, 0x121410, 0x2A2C27, 0x3F413B, 0x2A5518, 0x8A2010, true),
         PdaInterface.Field => new(0x0F1418, 0x1A2126, 0x182026, 0x232D35, 0x394852, 0x627886, 0xE8963A, 0xE4E8E7, 0xB4BEC2, 0x8B989F, 0x6DB56A, 0xE2563F),

@@ -5,25 +5,39 @@ namespace FieldTerminal.Core;
 /// <summary>The small pictures that snow and marks are drawn with, made here and not read from a file. Four bytes for each point: red, green, blue, and how much it shines.</summary>
 public static class WeatherPictures
 {
-    public const int Wide = 256, High = 256;
+    public const int Wide = 512, High = 512;
 
-    /// <summary>Snow: white, with soft grey shades between its lumps and fine grains. It repeats both ways.</summary>
-    public static byte[] Snow()
+    /// <summary>Both pictures of the snow.</summary>
+    /// <param name="Bumps">Which way its surface faces: x in alpha, y in green, as the game's shaders read it.</param>
+    public sealed record Pair(byte[] Colour, byte[] Bumps);
+
+    /// <summary>Snow: white, with soft grey shades between its lumps and fine grains, and the bumps of those lumps and grains. It repeats both ways.</summary>
+    public static Pair Snow()
     {
         var random = new Random(3);
         var grain = new float[Wide * High];
         for (int i = 0; i < grain.Length; i++) grain[i] = random.NextSingle();
-        var picture = new byte[Wide * High * 4];
+        byte[] picture = new byte[Wide * High * 4], bumps = new byte[Wide * High * 4];
+        var height = new float[Wide * High];
         for (int y = 0; y < High; y++)
         for (int x = 0; x < Wide; x++)
         {
-            float fine = grain[y * Wide + x], light = 0.89f + 0.09f * (Soft(x, y, 16) - 0.5f) + 0.11f * (Soft(x, y, 4) - 0.5f) + 0.10f * (fine - 0.5f);
+            float fine = grain[y * Wide + x], light = 0.91f + 0.06f * (Soft(x, y, 32) - 0.5f) + 0.07f * (Soft(x, y, 8) - 0.5f) + 0.10f * (Soft(x, y, 2) - 0.5f) + 0.06f * (fine - 0.5f);
+            height[y * Wide + x] = 2.6f * Soft(x, y, 32) + 1.0f * Soft(x, y, 8) + 0.75f * Soft(x, y, 2);
             int i = (y * Wide + x) * 4;
             (picture[i], picture[i + 1], picture[i + 2]) = (Byte(light * 0.955f), Byte(light * 0.975f), Byte(light));
             // A crystal here and there glints.
-            picture[i + 3] = Byte(fine > 0.985f ? 0.55f : 0.06f);
+            picture[i + 3] = Byte(fine > 0.99f ? 0.55f : 0.06f);
         }
-        return picture;
+        for (int y = 0; y < High; y++)
+        for (int x = 0; x < Wide; x++)
+        {
+            float At(int a, int b) => height[(b + High) % High * Wide + (a + Wide) % Wide];
+            float right = (At(x - 1, y) - At(x + 1, y)) * 0.5f, up = (At(x, y - 1) - At(x, y + 1)) * 0.5f, length = MathF.Sqrt(right * right + up * up + 1f);
+            int i = (y * Wide + x) * 4;
+            (bumps[i], bumps[i + 1], bumps[i + 2], bumps[i + 3]) = (255, Byte(0.5f + 0.5f * up / length), 255, Byte(0.5f + 0.5f * right / length));
+        }
+        return new(picture, bumps);
 
         // The grains again, stretched so many times.
         float Soft(int x, int y, int by)
@@ -44,6 +58,19 @@ public static class WeatherPictures
         {
             bool white = i % 4 >= 2;
             (picture[4 * i], picture[4 * i + 1], picture[4 * i + 2], picture[4 * i + 3]) = white ? ((byte)238, (byte)242, (byte)246, (byte)60) : ((byte)20, (byte)21, (byte)22, (byte)10);
+        }
+        return picture;
+    }
+
+    /// <summary>Grains of dirt or of ash, 32 by 32: no two spots of it have the same colour.</summary>
+    public static byte[] Dirt(bool ash)
+    {
+        var picture = new byte[32 * 32 * 4];
+        var random = new Random(ash ? 5 : 9);
+        for (int i = 0; i < 32 * 32; i++)
+        {
+            float light = (float)random.NextDouble(), grey = ash ? 0.34f + 0.36f * light : 0.09f + 0.13f * light;
+            (picture[4 * i], picture[4 * i + 1], picture[4 * i + 2], picture[4 * i + 3]) = (Byte(grey * (ash ? 1f : 1.18f)), Byte(grey), Byte(grey * (ash ? 0.98f : 0.76f)), 8);
         }
         return picture;
     }

@@ -24,6 +24,16 @@ internal static class PoseTests
         putAway: new PoseTimeline([new(0f, At(5f), Ease.Linear), new(1f, At(-10f, belt: 1f), Ease.Linear), new(1.5f, At(0f, weight: 0f), Ease.Linear)]),
         hold: At(5f), aim: At(9f), grabTime: 1f, releaseTime: 1f, aimSeconds: 0.5f);
 
+    // As the PDA itself: every movement begins and ends at rest.
+    private static PosePlayer Calm()
+    {
+        var p = new PosePlayer(
+            draw: new PoseTimeline([new(0f, At(0f, weight: 0f), Ease.Linear), new(1f, At(5f), Ease.Flow)]),
+            putAway: new PoseTimeline([new(0f, At(5f), Ease.Linear), new(1f, At(-10f, belt: 1f), Ease.Flow), new(1.5f, At(0f, weight: 0f), Ease.Flow)]),
+            hold: At(5f), aim: At(9f), grabTime: 0.5f, releaseTime: 1f, aimSeconds: 0.5f);
+        p.Draw(); Run(p, 2.5f); return p;
+    }
+
     private static PosePlayer Holding() { var p = Player(); p.Draw(); Run(p, 2.5f); return p; }
 
     private static void Run(PosePlayer p, float seconds, bool aiming = false)
@@ -148,6 +158,12 @@ internal static class PoseTests
                 for (int i = 0; i < 400 && p.DeviceVisible; i++) { p.Update(0.005f, false); highest = Math.Max(highest, p.Current.X); }
                 True(highest <= before + 1.2f, $"from {t:F1} s it rose from {before:F2} to {highest:F2}");
             }
+        });
+        test("put away later: it stays where it is for that long, and then goes the same way", () =>
+        {
+            PosePlayer p = Calm(), usual = Calm(); p.PutAway(2f, 0.2f); usual.PutAway(2f); float hold = p.Current.X; Run(p, 0.09f); Near(hold, p.Current.X, 0.001f); Run(p, 0.01f);
+            for (int i = 0; i < 30; i++) { Near(usual.Current.X, p.Current.X, 0.1f); Run(p, 0.01f); Run(usual, 0.01f); }
+            var up = Player(); up.Draw(); Run(up, 0.6f); up.PutAway(1f, 0.2f); Run(up, 1.8f); True(up.Phase == PosePhase.Hidden, "stuck");
         });
         test("put away while hidden does nothing", () => { var p = Player(); p.PutAway(); True(p.Phase == PosePhase.Hidden, "hidden"); });
         test("no jump when interrupted", () =>

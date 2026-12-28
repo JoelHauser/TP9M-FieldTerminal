@@ -43,6 +43,8 @@ public sealed partial class PdaController
         EndWarmUp();
         Remove(); // gives the arms and the map back
         Drop();
+        _lens.Destroy();
+        _lamp.Destroy();
         PdaMap.Release();
         _sounds.Close();
         _nextModel?.Destroy();

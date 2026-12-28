@@ -18,7 +18,7 @@ internal sealed class DeviceModel(DeviceUnit unit)
     private readonly List<Part> _parts = [];
     private Texture2D? _color, _normal, _gloss;
     private Material? _material;
-    private Lamp? _red, _green;
+    private Lamp? _red, _green, _flash;
 
     /// <summary>A texture as the graphics card wants it, and a mesh as the file has it: plain numbers.</summary>
     private sealed record Picture(string Name, int Width, int Height, bool Alpha, byte[] Data);
@@ -92,7 +92,8 @@ internal sealed class DeviceModel(DeviceUnit unit)
         if (_material != null) UnityEngine.Object.Destroy(_material);
         _red?.Destroy();
         _green?.Destroy();
-        (_color, _normal, _gloss, _material, _paint, _red, _green) = (null, null, null, null, null, null, null);
+        _flash?.Destroy();
+        (_color, _normal, _gloss, _material, _paint, _red, _green, _flash) = (null, null, null, null, null, null, null, null);
     }
 
     private PdaCase? _paint;
@@ -154,11 +155,12 @@ internal sealed class DeviceModel(DeviceUnit unit)
         }
         _red ??= Lamp.Make(new Color(0.62f, 0.05f, 0.03f));
         _green ??= Lamp.Make(new Color(0.07f, 0.52f, 0.10f));
+        _flash ??= Lamp.Make(Color.white);
 
         Transform? power = null, pad = null, ok = null;
         var keys = new Transform?[4];
         var all = new List<GameObject>();
-        Renderer? red = null, green = null;
+        Renderer? red = null, green = null, flash = null;
         foreach (Part part in _parts)
         {
             var body = new GameObject(part.Name);
@@ -179,11 +181,12 @@ internal sealed class DeviceModel(DeviceUnit unit)
                 case "KeyRight": keys[3] = body.transform; break;
                 case "LedRed": red = renderer; break;
                 case "LedGreen": green = renderer; break;
+                case "Flash": flash = renderer; break;
             }
         }
         return power == null || pad == null || ok == null || red == null || green == null
             ? throw new InvalidDataException("the PDA model has no buttons")
-            : new DeviceBody(unit, all, power, pad, ok, keys, red, _red, green, _green, _material);
+            : new DeviceBody(unit, all, power, pad, ok, keys, red, _red, green, _green, flash, _flash, _material);
     }
 
     /// <summary>
@@ -246,6 +249,7 @@ internal sealed class DeviceModel(DeviceUnit unit)
         {
             name = picture.Name, hideFlags = HideFlags.DontUnloadUnusedAsset, anisoLevel = 8, filterMode = FilterMode.Trilinear,
         };
+        Compat.FullSize.Keep(texture);
         texture.LoadRawTextureData(new Il2CppStructArray<byte>(picture.Data));
         texture.Apply(false, true);
         return texture;
@@ -268,6 +272,7 @@ internal sealed class DeviceModel(DeviceUnit unit)
             name = name, hideFlags = HideFlags.DontUnloadUnusedAsset, anisoLevel = 8, filterMode = mips ? FilterMode.Trilinear : FilterMode.Bilinear,
         };
         if (!ImageConversion.LoadImage(texture, new Il2CppStructArray<byte>(bytes), false)) throw new InvalidDataException($"{name} is not a picture");
+        Compat.FullSize.Keep(texture); // it was made anew for the picture
         texture.Compress(true);
         texture.Apply(false, true);
         return texture;
@@ -300,11 +305,11 @@ internal sealed record Lamp(Material Lit)
 }
 
 /// <summary>The parts of a PDA in the hand that move or light up.</summary>
-internal sealed class DeviceBody(DeviceUnit unit, IReadOnlyList<GameObject> all, Transform power, Transform pad, Transform ok, Transform?[] keys, Renderer red, Lamp? redLamp, Renderer green, Lamp? greenLamp, Material dark)
+internal sealed class DeviceBody(DeviceUnit unit, IReadOnlyList<GameObject> all, Transform power, Transform pad, Transform ok, Transform?[] keys, Renderer red, Lamp? redLamp, Renderer green, Lamp? greenLamp, Renderer? flash, Lamp? flashLamp, Material dark)
 {
     private readonly Vector3 _power = power.localPosition, _pad = pad.localPosition, _ok = ok.localPosition;
     private readonly Vector3[] _keys = keys.Select(k => k != null ? k.localPosition : Vector3.zero).ToArray();
-    private bool _redLit, _greenLit;
+    private bool _redLit, _greenLit, _flashLit;
 
     /// <summary>Buttons go down exactly as far as the thumbs are on them.</summary>
     public void Move(ButtonPress left, PadThumb right)
@@ -337,6 +342,9 @@ internal sealed class DeviceBody(DeviceUnit unit, IReadOnlyList<GameObject> all,
         Set(red, redLamp, ref _redLit, on && unread && since % 1.6f < 0.18f);
         Set(green, greenLamp, ref _greenLit, on);
     }
+
+    /// <summary>The light on the back, for the tablets that have one.</summary>
+    public void Flash(bool on) { if (flash != null) Set(flash, flashLamp, ref _flashLit, on); }
 
     private void Set(Renderer light, Lamp? lamp, ref bool lit, bool on)
     {

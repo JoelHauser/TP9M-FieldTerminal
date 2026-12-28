@@ -16,7 +16,7 @@ internal sealed class Glass
     private const string ShaderName = "p0/Reflective/Bumped Emissive Specular SMap";
 
     // How strongly it mirrors. Bare glass would be 0.22, but the page is dim for the game's light and has to stay readable.
-    private const float Shine = 0.13f, Sky = 0.06f;
+    private const float Mirrors = 0.13f, Sky = 0.06f;
     // The glass bulges a little, so a light finds a place to shine back from more often than on a flat one.
     private const float Bulge = 5f;
     private const int Across = 16, Down = 10;
@@ -28,9 +28,26 @@ internal sealed class Glass
     private readonly Material _material;
     private readonly bool _mirrors;
     private Texture? _sky;
-    private float _next, _outside = -1f, _strength = -1f, _wear = -1f, _hidden;
+    private float _next, _outside = -1f, _strength = -1f, _wear = -1f, _hidden, _light = 1f, _mirrored;
 
     public Material Material => _material;
+
+    /// <summary>The one that was changed last, and a number that is another one after each change.</summary>
+    private static Glass? _latest;
+    public static int Changes { get; private set; }
+
+    /// <summary>A film of water that nothing but its bent light tells from the glass: it mirrors the same sky and glows as much.</summary>
+    /// <param name="shine">How strongly it mirrors lights, with the glass as 1.</param>
+    public static void Match(Material film, float shine)
+    {
+        if (_latest is not { _mirrors: true } glass) return;
+        Material from = glass._material;
+        if (glass._sky != null) film.SetTexture("_Cube", glass._sky);
+        film.SetColor("_ReflectColor", from.GetColor("_ReflectColor"));
+        film.SetFloat("_EmissionVisibility", from.GetFloat("_EmissionVisibility"));
+        film.SetFloat("_EmissionPower", from.GetFloat("_EmissionPower"));
+        film.SetColor("_SpecColor", from.GetColor("_SpecColor") * shine);
+    }
 
     public static void LoadPictures()
     {
@@ -99,6 +116,7 @@ internal sealed class Glass
     public void Update(Camera camera, float hidden, float dt)
     {
         if (!_mirrors) return;
+        if (_light != RoomLight.Now) { _light = RoomLight.Now; Shine(); }
         float strength = Plugin.Settings.Reflections.Value, wear = Plugin.Settings.Wear.Value;
         if (Time.time >= _next)
         {
@@ -110,6 +128,7 @@ internal sealed class Glass
         if (Mathf.Approximately(eased, _outside) && Mathf.Approximately(strength, _strength) && Mathf.Approximately(wear, _wear) && Mathf.Abs(hidden - _hidden) < 0.004f) return;
         (_outside, _hidden) = (eased, hidden);
         SetStrength(strength, wear);
+        // It says that something is new, so it comes last.
         SetSky(Sky * strength * eased * (1f - hidden));
     }
 
@@ -118,15 +137,23 @@ internal sealed class Glass
         (_strength, _wear) = (strength, wear);
         float dust = strength * wear / 8f; // the picture is drawn eight times brighter, because dark greys do not survive its compression
         _material.SetColor("_Color", new Color(dust, dust, dust, 1f));
-        _material.SetColor("_SpecColor", new Color(Shine * strength, Shine * strength, Shine * 1.06f * strength, 1f));
+        _material.SetColor("_SpecColor", new Color(Mirrors * strength, Mirrors * strength, Mirrors * 1.06f * strength, 1f));
     }
 
     /// <summary>The shader mixes the sky and the page, half and half, so both are doubled to be right again.</summary>
     private void SetSky(float strength)
     {
+        _mirrored = strength;
         _material.SetFloat("_EmissionVisibility", strength > 0f ? 0.5f : 1f);
-        _material.SetFloat("_EmissionPower", strength > 0f ? 2f : 1f);
+        Shine();
         _material.SetColor("_ReflectColor", new Color(2f * strength, 2f * strength, 2f * strength, 1f));
+    }
+
+    /// <summary>How bright the page is, see RoomLight.</summary>
+    private void Shine()
+    {
+        _material.SetFloat("_EmissionPower", (_mirrored > 0f ? 2f : 1f) * _light);
+        (_latest, Changes) = (this, Changes + 1);
     }
 
     /// <summary>The picture of the sky that the game keeps up to date for its own reflections.</summary>

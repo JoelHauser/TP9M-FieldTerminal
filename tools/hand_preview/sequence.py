@@ -33,11 +33,11 @@ for i in ids:
     hint = mix3(mix3((-.7, -1, .3), U.get("low_elbow", (-.8, -2.4, -1.7)), belt), (-1.05, -.8, .1), over); right_hint = U.get("right_elbow", (-.8, -1, -.3))
     arms.reset(); arms.hold(1, d, r, f["grip"], left(lh, lp), f["weight"], hint)
     if f["hand"] > 0:                                                                                 # HandJoin.cs
-        way = f["hand"]; ease = lambda t: smooth(min(1, max(0, t))); off = 1 - ease((way - .40) / .60); thumb = right(rl, rp, rx, ry); at, lies = h.wrist_from_device(-1), h.hand_in_device(-1)
+        way = f["hand"]; ease = lambda t: smooth(min(1, max(0, t))); off = 1 - ease((way - .50) / .50); thumb = right(rl, rp, rx, ry); at, lies = h.wrist_from_device(-1), h.hand_in_device(-1)
         if f.get("wipe"):                                                                             # WipeMotion.cs
             x, y, z, flat, grip, lean = f["wipe"]; q = h.wiping(lies, flat, lean)
-            arms.touch(-1, d, r, (x, y, z), q, grip, mix(thumb, (np.array([.5809, .3853, -.047, .7155]), 0., 0.), flat), ease(way / .55), mix3(mix3(right_hint, TURN_ELBOW, flat), mix3(TURN_ELBOW, WIPE_ELBOW, flat), flat))
-        else: arms.touch(-1, d, r, at + np.array(U.get("join", (.105, -.030, .004))) * off, lies, ease((way - .58) / .42) * f.get("rgrip", 1), thumb, ease(way / .55), right_hint)
+            arms.touch(-1, d, r, (x, y, z), q, grip, mix(thumb, (np.array([.5809, .3853, -.047, .7155]), 0., 0.), flat), ease(way / .40), mix3(mix3(right_hint, TURN_ELBOW, flat), mix3(TURN_ELBOW, WIPE_ELBOW, flat), flat))
+        else: arms.touch(-1, d, r, at + np.array(U.get("join", (.105, -.030, .004))) * off, lies, ease((way - .58) / .42) * f.get("rgrip", 1), thumb, ease(way / .40), right_hint)
     K["beads"].append(np.array(f.get("beads", []), float).reshape(-1, 6))
     v, n = arms.skin()
     if one or f["hand"] <= 0: v[arms.v[:, 0] * 0 + (arms.w * np.array([("HumanR" in x) for x in arms.names])[arms.b]).sum(1) > .5] += (0, -5, 0)  # an empty right hand is out of view

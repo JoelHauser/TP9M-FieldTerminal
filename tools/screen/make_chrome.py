@@ -55,6 +55,25 @@ for y in range(PY):
     s = 4 + 4 * math.cos(2 * math.pi * y / 6.8); v = (abs(2 * y / PY - 1)) ** 4
     for x in range(PX): u = abs(2 * x / PX - 1) ** 5; p[x, y] = min(255, int(s + 50 * min(1, u + v)))
 save("glass.png", g, (PX, PY), 0)
-# the mouse pointer: a plain arrow with a dark edge
-S = 64; q = 8; im = Image.new("RGBA", (S * q, S * q)); d = ImageDraw.Draw(im); arrow = [(4, 4), (4, 48), (15, 38), (22, 55), (31, 51), (24, 35), (39, 35)]
-p = [(x * q, y * q) for x, y in arrow]; d.line(p + [p[0], p[1]], fill=(12, 12, 12, 255), width=7 * q, joint="curve"); d.polygon(p, fill=(226, 226, 220, 255)); im.resize((S, S), Image.LANCZOS).save(OUT / "pointer.png", optimize=True)
+# the mouse pointers, in the order of PdaPointer: 3 by 2, light with a dark edge. The plugin gives them their colour
+S = 128; q = 4; k = q * 2; atlas = Image.new("RGBA", (3 * S, 2 * S))
+def pointer(n, draw):
+    edge, fill = (Image.new("L", (S * q, S * q), 0) for _ in range(2)); draw(ImageDraw.Draw(edge), 3.5); draw(ImageDraw.Draw(fill), 0)
+    im = Image.new("RGBA", edge.size, (12, 12, 12, 0)); im.putalpha(edge); im.paste((255, 255, 255, 255), (0, 0), fill); atlas.paste(im.resize((S, S), Image.LANCZOS), (n % 3 * S, n // 3 * S))
+def poly(d, p, e):
+    p = [(x * k, y * k) for x, y in p]; d.polygon(p, fill=255)
+    if e: [d.line((a, b), fill=255, width=round(2 * e * k)) for a, b in zip(p, p[1:] + p[:1])]; [d.ellipse((x - e * k, y - e * k, x + e * k, y + e * k), fill=255) for x, y in p]
+def bar_(d, x0, y0, x1, y1, r, e): d.rounded_rectangle(((x0 - e) * k, (y0 - e) * k, (x1 + e) * k, (y1 + e) * k), (r + e) * k, fill=255)
+def disc(d, r, e, hole=0):
+    d.ellipse(((32 - r - e) * k, (32 - r - e) * k, (32 + r + e) * k, (32 + r + e) * k), fill=255)
+    if hole: d.ellipse(((32 - hole + e) * k, (32 - hole + e) * k, (32 + hole - e) * k, (32 + hole - e) * k), fill=0)
+def p_arrow(d, e): poly(d, [(4, 4), (4, 48), (15, 38), (22, 55), (31, 51), (24, 35), (39, 35)], e)
+def p_hand(d, e):
+    bar_(d, 20, 5, 28, 42, 4, e); [bar_(d, x, y, x + 7.4, 44, 3.7, e) for x, y in ((28.6, 22), (36.6, 24), (44.6, 28))]
+    bar_(d, 20, 34, 52, 57, 8, e); poly(d, [(20, 44), (12, 33), (8, 37), (20, 54)], e)
+def p_cross(d, e): [bar_(d, *r, 1, e) for r in ((30.2, 6, 33.8, 24), (30.2, 40, 33.8, 58), (6, 30.2, 24, 33.8), (40, 30.2, 58, 33.8))]; disc(d, 2.4, e)
+def p_ring(d, e): disc(d, 20, e, 15); disc(d, 2.4, e)
+def p_dot(d, e): disc(d, 9, e)
+def p_pen(d, e): poly(d, [(4, 4), (8, 19), (45, 56), (56, 45), (19, 8)], e)
+for n, f in enumerate((p_arrow, p_hand, p_cross, p_ring, p_dot, p_pen)): pointer(n, f)
+atlas.save(OUT / "pointer.png", optimize=True)

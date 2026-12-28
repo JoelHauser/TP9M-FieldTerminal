@@ -46,6 +46,11 @@ internal sealed partial class DynamicMapsBridge : IMapSource
         {
             if (_screen is UnityEngine.Object gone && gone == null) _screen = null; // removed by the game since
             _screen ??= FindScreen();
+            if (_rests && _host == host && _screen != null)
+            {
+                Wake();
+                if (IsVisible && host.rect.size == _restSize) return true;
+            }
             _host = host;
             _center = null;
             return _screen != null && Register("Mini");
@@ -88,8 +93,96 @@ internal sealed partial class DynamicMapsBridge : IMapSource
         }
     }
 
+    // Opening it again takes 50 ms and more: Dynamic Maps then looks through all of its files and makes its markers anew. So while the PDA is away it
+    // stays open in there, standing still, until the player wants to see it elsewhere. With their own mini map it is open anyway.
+    private bool _rests;
+    private Vector2 _restSize;
+    private Behaviour? _keys; // what listens to its keys and decides what is shown. It would close it
+    private FieldInfo? _miniSwitch;
+
+    public void Rest()
+    {
+        if (_rests) return;
+        try
+        {
+            if (_screen == null || Failed || !IsVisible || HasOwnSmallMap) { Hide(); return; }
+            Follow();
+            _keys = LooseCall.Get(Whole, "_peekComponent") as Behaviour;
+            if (_keys == null) { Hide(); return; }
+            (_rests, _restSize) = (true, _host!.rect.size);
+            Still(true);
+        }
+        catch (Exception e)
+        {
+            _rests = false;
+            Plugin.Logger.LogInfo($"Dynamic Maps closes its map while the PDA is away: {e.Message}");
+            Hide();
+        }
+    }
+
+    /// <summary>The map screen itself.</summary>
+    private Behaviour Whole => Compat.LentMap.Whole(_screen!);
+
+    /// <summary>Their small map is shown all the time.</summary>
+    private bool HasOwnSmallMap
+    {
+        get
+        {
+            _miniSwitch ??= Mod.GetTypes().Where(t => t.Name == "Settings").Select(t => t.GetField("MiniMapEnabled", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)).FirstOrDefault(f => f != null) ?? throw new MissingFieldException("Settings", "MiniMapEnabled");
+            return _miniSwitch.GetValue(null) is not ConfigEntry<bool> { Value: false };
+        }
+    }
+
+    private void Still(bool still)
+    {
+        if (Whole is { } whole && whole != null && whole.enabled == still) whole.enabled = !still;
+        if (!Compat.LentMap.StopsKeys(_screen!) && _keys != null && _keys.enabled == still) _keys.enabled = !still;
+    }
+
+    private void Wake()
+    {
+        if (!_rests) return;
+        _rests = false;
+        Still(false);
+        _keys = null;
+    }
+
+    /// <summary>Every frame while it rests: does the player want to see it somewhere else?</summary>
+    private void Watch()
+    {
+        try
+        {
+            if (_screen is UnityEngine.Object gone && gone == null) { _rests = false; _keys = null; return; }
+            if (_host == null || _keys == null) { Hide(); return; }
+            Behaviour whole = Whole;
+            // Their own map screen takes it by itself, and gives it back. There it has its own colours.
+            if (LooseCall.Get(whole, "IsShowingMapScreen") is true)
+            {
+                if (!whole.enabled) whole.enabled = true;
+                _marks?.Update(_screen!, false);
+                Ink(null);
+                GiveEdgesBack();
+                return;
+            }
+            Still(true);
+            if (HasOwnSmallMap) { Hide(); return; }
+            if (!Compat.LentMap.IsPressed(LooseCall.Get(_keys, "PeekShortcut"))) return;
+            Behaviour keys = _keys;
+            Hide();
+            // One press opens it and the next one closes it: this one was not seen by Dynamic Maps. While it is held, it sees it in the next frame.
+            if (LooseCall.Get(keys, "HoldForPeek") is false) LooseCall.Invoke(keys, "BeginPeek");
+        }
+        catch (Exception e)
+        {
+            Report("keeping the map ready", e);
+            Hide();
+        }
+    }
+
     public void Hide()
     {
+        try { Wake(); }
+        catch (Exception e) { Report("waking the map", e); }
         _center = null;
         if (_screen == null) return;
         try { LooseCall.Invoke(_screen, "UnregisterExternalMap", Plugin.Id); }
@@ -101,7 +194,7 @@ internal sealed partial class DynamicMapsBridge : IMapSource
     private void GiveBack()
     {
         Ink(null);
-        Thin();
+        GiveEdgesBack();
         try { _marks?.GiveBack(); }
         catch (Exception e) { Report("giving back what was hidden", e); }
     }
@@ -128,47 +221,47 @@ internal sealed partial class DynamicMapsBridge : IMapSource
     /// <summary>The map has the colours of the page, or gets them in a moment. MapPaint also gives the names their edges then.</summary>
     private bool IsPainted => _paint.IsOn || !_paintFailed && Plugin.Settings.MapColours.Value;
 
-    // The names with a thicker edge, and how thick it was. The player's own map shows the same ones.
-    private readonly Dictionary<IntPtr, (TMP_Text Text, float Width)> _thick = [];
-    private bool _thinReported;
+    // The names with our edge, and the one they had. The player's own map shows the same ones.
+    private readonly Dictionary<IntPtr, (TMP_Text Text, (Color32 Color, float Width, float Grow) Own)> _edged = [];
+    private bool _edgeReported;
 
-    /// <summary>Most labels are white on a nearly white map: a thick dark edge keeps them readable at arm's length.</summary>
+    /// <summary>Most labels are white on a nearly white map: a thin dark edge keeps them readable at arm's length.</summary>
     public void Dress(RectTransform host)
     {
         if (IsPainted) return; // then the names get the edge of the theme, see MapPaint
-        foreach (TMP_Text text in host.GetComponentsInChildren<TMP_Text>(false)) Thicken(text);
+        foreach (TMP_Text text in host.GetComponentsInChildren<TMP_Text>(false)) Edge(text);
     }
 
-    private void Thicken(TMP_Text text)
+    private void Edge(TMP_Text text)
     {
         // Labels that are not active yet have no material and would throw, so they wait for a later pass.
-        if (_thick.ContainsKey(text.Pointer) || text.fontSharedMaterial == null) return;
+        if (_edged.ContainsKey(text.Pointer) || text.fontSharedMaterial == null) return;
         try
         {
-            _thick[text.Pointer] = (text, text.outlineWidth);
-            text.outlineColor = new Color32(0, 0, 0, 255);
-            text.outlineWidth = 0.28f;
+            _edged[text.Pointer] = (text, MapPaint.EdgeOf(text));
+            MapPaint.Outline(text, new Color32(0, 0, 0, 255), Palette.NameEdge, Palette.NameGrow);
         }
         catch (Exception e)
         {
-            if (_thinReported) return;
-            _thinReported = true;
-            Plugin.Logger.LogWarning($"A map label kept its thin outline: {e.Message}");
+            if (_edgeReported) return;
+            _edgeReported = true;
+            Plugin.Logger.LogWarning($"A map label kept its own edge: {e.Message}");
         }
     }
 
-    private void Thin()
+    private void GiveEdgesBack()
     {
-        foreach ((TMP_Text text, float width) in _thick.Values)
-            try { if (text != null && text.fontSharedMaterial != null) text.outlineWidth = width; }
-            catch (Exception) { /* That one stays thick. */ }
-        _thick.Clear();
+        foreach ((TMP_Text text, (Color32 color, float width, float grow)) in _edged.Values)
+            try { if (text != null && text.fontSharedMaterial != null) MapPaint.Outline(text, color, width, grow); }
+            catch (Exception) { /* That one keeps ours. */ }
+        _edged.Clear();
     }
 
     /// <summary>Every frame, also while the PDA is away: draws the map in the colours of the page, and in its own again when it is shown elsewhere. Returns true when it looks different now.</summary>
     /// <param name="page">Null: its own colours.</param>
     public bool Paint(PageColours? page)
     {
+        if (_rests) { Watch(); if (_rests) return false; } // nobody sees it, and it stays as it is for the next time
         bool chosen = _screen != null && !Failed && (_marks?.Update(_screen, IsVisible) ?? false);
         return Ink(page) || chosen;
     }
@@ -176,7 +269,7 @@ internal sealed partial class DynamicMapsBridge : IMapSource
     private bool Ink(PageColours? page)
     {
         if (_screen == null || _paintFailed || page == null && !_paint.IsOn) return false;
-        if (page != null && _thick.Count > 0) Thin(); // before it looks what their own edges are
+        if (page != null && _edged.Count > 0) GiveEdgesBack(); // before it looks what their own edges are
         try { return _paint.Update(_screen, page != null && IsVisible ? page : null); }
         catch (Exception e)
         {

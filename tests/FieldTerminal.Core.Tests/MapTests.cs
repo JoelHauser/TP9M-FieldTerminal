@@ -28,6 +28,15 @@ internal static class MapTests
             Same(MapPart.Water, MapInk.PartOf(0x337BCC));
             Same(MapPart.Other, MapInk.PartOf(0x8C737C));
         });
+        test("on paper water is bluer than the ground, whatever the accent is", () =>
+        {
+            int Blue(int rgb) => (rgb & 255) - (rgb >> 16 & 255);
+            foreach (PdaInterface look in Enum.GetValues<PdaInterface>())
+            {
+                PageColours page = Themes.Page(look, PdaTheme.Original, 0, 0); var ink = new MapInk(page);
+                if (page.Light) True(Blue(ink.Land(0x4A6B96)) > Blue(ink.Land(0x1F5054)) + 25, $"{look}: {ink.Land(0x4A6B96):X6} on {ink.Land(0x1F5054):X6}");
+            }
+        });
         test("roads, water, buildings and minefields can be told from the ground with every theme", () =>
         {
             foreach ((string name, PageColours page) in Pages())

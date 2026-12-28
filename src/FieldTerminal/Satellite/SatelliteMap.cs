@@ -113,6 +113,8 @@ internal sealed class SatelliteMap : IMapSource, IDisposable
         catch (Exception e) { Report("hiding the map", e); }
     }
 
+    public void Rest() => Hide(); // showing it again is quick
+
     public bool Refit()
     {
         if (_root == null || _host == null) return false;

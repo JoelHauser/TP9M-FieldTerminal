@@ -26,11 +26,13 @@ internal enum TextWrappingModes { NoWrap, Normal }
 internal static class Game41
 {
     private static readonly AccessTools.FieldRef<Player, Sounds> PlayerSounds = AccessTools.FieldRefAccess<Player, Sounds>("_playerSounds");
+    private static readonly AccessTools.FieldRef<Player, float> FirstPersonLeftHand = AccessTools.FieldRefAccess<Player, float>("_firstPersonLeftHand");
     private static readonly AccessTools.FieldRef<CameraImage, RenderTexture?> Picture = AccessTools.FieldRefAccess<CameraImage, RenderTexture?>("_renderTexture");
 
     extension(Player player)
     {
         public Sounds? _playerSounds => PlayerSounds(player);
+        public float _firstPersonLeftHand => FirstPersonLeftHand(player);
     }
 
     extension(CameraImage image)

@@ -8,7 +8,12 @@ internal sealed class WorkWatch
 {
     private long _spent;
     private int _open;
-    private long _since;
+    private long _since, _mark;
+    private readonly (string Name, long Spent)[] _parts = new (string, long)[24];
+    private int _count;
+
+    /// <summary>What the longest of them went into.</summary>
+    public string Where { get; private set; } = "";
 
     /// <summary>Milliseconds: the most of one frame, and the longest frame of the whole game.</summary>
     public double Most { get; private set; }
@@ -21,8 +26,17 @@ internal sealed class WorkWatch
 
     public Part Measure()
     {
-        if (_open++ == 0) _since = Stopwatch.GetTimestamp();
+        if (_open++ == 0) _since = _mark = Stopwatch.GetTimestamp();
         return new Part(this);
+    }
+
+    /// <summary>Everything since the last note, or since the start, was for this.</summary>
+    public void Note(string name)
+    {
+        long now = Stopwatch.GetTimestamp(), spent = now - _mark;
+        _mark = now;
+        for (int i = 0; i < _count; i++) if (ReferenceEquals(_parts[i].Name, name)) { _parts[i].Spent += spent; return; }
+        if (_count < _parts.Length) _parts[_count++] = (name, spent);
     }
 
     private void Stop() { if (--_open == 0) _spent += Stopwatch.GetTimestamp() - _since; }
@@ -30,12 +44,23 @@ internal sealed class WorkWatch
     /// <param name="last">How long the frame before took, in seconds.</param>
     public void NextFrame(float last)
     {
-        Most = Math.Max(Most, _spent * 1000.0 / Stopwatch.Frequency);
+        double spent = _spent * 1000.0 / Stopwatch.Frequency;
+        if (spent > Most)
+        {
+            Most = spent;
+            if (spent > 3.0) Where = Largest();
+        }
         LongestFrame = Math.Max(LongestFrame, last * 1000f);
-        _spent = 0;
+        (_spent, _count) = (0, 0);
     }
 
-    public void Reset() => (_spent, Most, LongestFrame) = (0, 0, 0f);
+    private string Largest()
+    {
+        string all = string.Join(", ", _parts.Take(_count).Where(p => p.Spent * 1000.0 / Stopwatch.Frequency >= 0.5).OrderByDescending(p => p.Spent).Take(4).Select(p => $"{p.Name} {p.Spent * 1000.0 / Stopwatch.Frequency:F1}"));
+        return all.Length > 0 ? $" ({all})" : "";
+    }
+
+    public void Reset() => (_spent, _count, Most, LongestFrame, Where) = (0, 0, 0, 0f, "");
 }
 
 /// <summary>
@@ -50,6 +75,77 @@ internal sealed class FirstRuns
     private IEnumerator<MethodBase>? _methods = All().GetEnumerator();
     private int _count, _failed;
     private double _spent;
+
+#if NETFRAMEWORK
+    public bool IsAwake => true;
+    public void Wake() { }
+#else
+    // 5.0: the first use of one of the game's classes looks up all of its functions by name, which takes up to a tenth of a second for the large ones. Dozens of them
+    // were used for the first time in the very frame in which the PDA came out. So all that this plugin mentions are used once while the raid is loading.
+    private static IEnumerator<Action>? _asleep;
+    private static bool _awake;
+    private static int _woken;
+    private static double _waking;
+
+    public bool IsAwake => _awake;
+
+    /// <summary>Every frame while a raid is loading, until all are done. By then the game itself has used nearly all of them.</summary>
+    public void Wake()
+    {
+        if (_awake) return;
+        _asleep ??= Classes().GetEnumerator();
+        _watch.Restart();
+        bool more = true;
+        while (_watch.Elapsed.TotalMilliseconds < 8.0 && (more = _asleep.MoveNext()))
+        {
+            // What cannot be done now says so itself once it is needed.
+            try { _asleep.Current(); _woken++; }
+            catch (Exception) { }
+        }
+        _waking += _watch.Elapsed.TotalMilliseconds;
+        if (more) return;
+        (_awake, _asleep) = (true, null);
+        Plugin.Logger.LogInfo($"The game's classes that the PDA needs: {_woken} used ahead in {_waking:F0} ms");
+    }
+
+    /// <summary>Everything of the game that this plugin mentions: its file lists all of that in two tables, one of the plain classes and one of those made of others.</summary>
+    private static IEnumerable<Action> Classes()
+    {
+        const int plain = 0x01000000, made = 0x1B000000;
+        Module own = typeof(FirstRuns).Module;
+        var seen = new HashSet<Type>();
+        foreach (int table in (int[])[plain, made])
+        for (int i = 1; i < 100000; i++)
+        {
+            Type? type = null;
+            try { type = own.ResolveType(table + i); }
+            catch (ArgumentOutOfRangeException) { break; } // the end of the table
+            catch (Exception) { continue; } // of a mod that is not there, or stands for any
+            if (type.ContainsGenericParameters || !IsGames(type) || !seen.Add(type)) continue;
+            Type used = type;
+            yield return () => RuntimeHelpers.RunClassConstructor(used.TypeHandle);
+        }
+    }
+
+    private static bool IsGames(Type type) => Path.GetFileName(Path.GetDirectoryName(type.Assembly.Location)) == "interop";
+
+    /// <summary>The functions of the game that this plugin calls: they have to be compiled too.</summary>
+    private static IEnumerable<MethodBase> Calls()
+    {
+        const int plain = 0x0A000000, made = 0x2B000000;
+        Module own = typeof(FirstRuns).Module;
+        foreach (int table in (int[])[plain, made])
+        for (int i = 1; i < 100000; i++)
+        {
+            MethodBase? method = null;
+            try { method = own.ResolveMethod(table + i); }
+            catch (ArgumentOutOfRangeException) { break; }
+            catch (Exception) { continue; } // a field, or something that is not there
+            if (method == null || method.ContainsGenericParameters || method.IsAbstract || method.DeclaringType is not { ContainsGenericParameters: false, IsGenericType: false, IsArray: false } type || !IsGames(type)) continue;
+            yield return method;
+        }
+    }
+#endif
 
     /// <summary>Every frame.</summary>
     public void Step()
@@ -87,5 +183,8 @@ internal sealed class FirstRuns
             foreach (MethodBase method in type.GetMethods(own).Cast<MethodBase>().Concat(type.GetConstructors(own)))
                 if (!method.IsAbstract && !method.ContainsGenericParameters) yield return method;
         }
+#if !NETFRAMEWORK
+        foreach (MethodBase method in Calls()) yield return method;
+#endif
     }
 }

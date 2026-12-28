@@ -33,7 +33,7 @@ internal sealed class StatsView
     public StatsView(PdaScreen screen, RectTransform panel, float width, float height, StatsView? before)
     {
         // The window of the field interface is narrower, and the numbers need their place.
-        float left = screen.Skin.IsField ? 98f : 128f;
+        float left = screen.Skin.HasRail ? 98f : 128f;
         _screen = screen;
         _rubles = screen.Has('₽') ? " ₽" : " RUB";
 

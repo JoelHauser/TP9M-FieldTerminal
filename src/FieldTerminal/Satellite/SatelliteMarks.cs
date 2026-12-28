@@ -41,6 +41,7 @@ internal sealed class SatelliteMarks
         _renderer = marks.gameObject.AddComponent<CanvasRenderer>();
         _names = SatelliteMap.Part("Names", root);
         _signs = new Texture2D(MarkShapes.Size, MarkShapes.Size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.HideAndDontSave, name = "PDA map signs" };
+        Compat.FullSize.Keep(_signs);
         unsafe { fixed (byte* from = signs) _signs.LoadRawTextureData((nint)from, signs.Length); }
         _signs.Apply(false, true);
         _mesh = new Mesh { hideFlags = HideFlags.HideAndDontSave, name = "PDA map signs" };
@@ -176,8 +177,8 @@ internal sealed class SatelliteMarks
             // One material for all of them. Setting the edge on a text would make one for each.
             _edge = new Material(_font.material) { hideFlags = HideFlags.HideAndDontSave };
             _edge.EnableKeyword("OUTLINE_ON");
-            _edge.SetFloat("_OutlineWidth", 0.30f);
-            _edge.SetFloat("_FaceDilate", 0.22f);
+            _edge.SetFloat("_OutlineWidth", Palette.NameEdge);
+            _edge.SetFloat("_FaceDilate", Palette.NameGrow);
             _edge.SetColor("_OutlineColor", _edgeColour);
         }
         text.fontSharedMaterial = _edge;
