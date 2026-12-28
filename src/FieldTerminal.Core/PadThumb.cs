@@ -5,12 +5,12 @@ namespace FieldTerminal.Core;
 /// <summary>
 /// The right thumb on the pad. It has a place on the pad, a height above it and a push, and all three follow what is
 /// wanted like a heavy thing on a spring: nothing starts or stops at once. Keys send it to a side of the pad, and the
-/// mouse moves it around with the pointer.
+/// mouse moves it around with the pointer. It also goes to the keys beside the pad: how much it is at each of them follows the same way.
 /// </summary>
 public sealed class PadThumb
 {
     // How eagerly it follows. A spring like this is nine tenths there after 3.9 divided by the number, in seconds.
-    private const float LiftRate = 19f, SettleRate = 9f, MoveRate = 20f, DownRate = 34f, UpRate = 25f, StrollRate = 6f;
+    private const float KeyRate = 24f, LiftRate = 19f, SettleRate = 9f, MoveRate = 20f, DownRate = 34f, UpRate = 25f, StrollRate = 6f;
     private const float Arrived = 0.94f, Near = 0.16f, HoldFor = 0.05f, Linger = 1.1f;
 
     /// <summary>The last part of the way down, where the pad moves with the thumb.</summary>
@@ -21,6 +21,8 @@ public sealed class PadThumb
     private float _mouseX, _mouseY, _slideX, _slideY;
     private bool _pressing, _down;
     private (float X, float Y)? _strolls;
+    private float[] _at = [], _atSpeed = [];
+    private int _key = -1, _steers = -1;
 
     /// <summary>Where it is on the pad: 0, 0 is OK, 1 the right or upper arrow.</summary>
     public float X => _x;
@@ -32,6 +34,23 @@ public sealed class PadThumb
     /// <summary>How far the pad itself is down.</summary>
     public float Depth => Math.Clamp((Push - Touch) / (1f - Touch), 0f, 1f);
 
+    /// <summary>How much of the way to that key beside the pad it is, 0 to 1.</summary>
+    public float At(int key) => key < _at.Length ? Math.Clamp(_at[key], 0f, 1f) : 0f;
+    /// <summary>The same for the pad. All of them together are 1.</summary>
+    public float AtPad
+    {
+        get { float left = 1f; foreach (float at in _at) left -= Math.Clamp(at, 0f, 1f); return Math.Max(0f, left); }
+    }
+    /// <summary>The key it goes to or is at, -1 for the pad.</summary>
+    public int Key => _key;
+
+    /// <summary>Another device: so many keys beside the pad, and the one that the pointer is steered on (-1: the pad).</summary>
+    public void Use(int keys, int steers)
+    {
+        (_at, _atSpeed, _steers) = (new float[keys], new float[keys], steers);
+        Reset();
+    }
+
     public ThumbSpot Spot { get; private set; } = ThumbSpot.Ok;
     /// <summary>The pad is down and is kept down.</summary>
     public bool IsDown => _down;
@@ -39,8 +58,10 @@ public sealed class PadThumb
     public bool IsOnItsWay => _pressing && !_down;
     public bool IsIdle => !_pressing && _lift < 0.01f && _push < 0.01f;
 
-    public void Start(ThumbSpot spot)
+    /// <param name="key">A key beside the pad, and the spot is on that one. -1: on the pad.</param>
+    public void Start(ThumbSpot spot, int key = -1)
     {
+        GoTo(key);
         Spot = spot;
         (_toX, _toY) = spot switch
         {
@@ -54,8 +75,16 @@ public sealed class PadThumb
     /// <summary>Presses where the thumb is, for a click of the mouse.</summary>
     public void StartHere()
     {
-        Start(ThumbSpot.Ok);
+        Start(ThumbSpot.Ok, _steers);
         (_toX, _toY) = (_x, _y);
+    }
+
+    private void GoTo(int key)
+    {
+        _key = key < _at.Length ? key : -1;
+        if (_lift > 0.02f) return;
+        // From its rest it goes straight there, and not by way of the pad.
+        for (int i = 0; i < _at.Length; i++) (_at[i], _atSpeed[i]) = (i == _key ? 1f : 0f, 0f);
     }
 
     /// <summary>The pointer moved: the thumb leans the same way, and further the faster it goes. In pads per second.</summary>
@@ -63,7 +92,9 @@ public sealed class PadThumb
     {
         _mouseX = x;
         _mouseY = y;
-        if (x != 0f || y != 0f) _idle = 0f;
+        if (x == 0f && y == 0f) return;
+        _idle = 0f;
+        if (!_pressing) GoTo(_steers);
     }
 
     /// <summary>With nothing to do it goes here on the pad, slowly and without pressing. Null: it rests on the case.</summary>
@@ -81,6 +112,9 @@ public sealed class PadThumb
     {
         _x = _y = _lift = _push = _xs = _ys = _ls = _ps = _slideX = _slideY = 0f;
         _strolls = null;
+        _key = -1;
+        Array.Clear(_at, 0, _at.Length);
+        Array.Clear(_atSpeed, 0, _atSpeed.Length);
         Cancel();
     }
 
@@ -106,16 +140,18 @@ public sealed class PadThumb
         float toX = _pressing ? _toX : _slideX, toY = _pressing ? _toY : _slideY;
         bool over = _pressing || _idle < Linger, strolls = !over && _strolls != null;
         if (!over) (toX, toY) = _strolls ?? (0f, 0f);
+        if (strolls && _key >= 0) GoTo(-1);
+        for (int i = 0; i < _at.Length; i++) Follow(ref _at[i], ref _atSpeed[i], i == _key ? 1f : 0f, KeyRate, dt);
         Follow(ref _lift, ref _ls, over || strolls ? 1f : 0f, over ? LiftRate : SettleRate, dt);
         Follow(ref _x, ref _xs, toX, strolls ? StrollRate : MoveRate, dt);
         Follow(ref _y, ref _ys, toY, strolls ? StrollRate : MoveRate, dt);
 
-        bool there = _lift > 0.86f && (_x - toX) * (_x - toX) + (_y - toY) * (_y - toY) < Near * Near;
+        bool there = _lift > 0.86f && (_key < 0 ? AtPad : _at[_key]) > 0.95f && (_x - toX) * (_x - toX) + (_y - toY) * (_y - toY) < Near * Near;
         // Steering, it lies on the pad without pressing it in.
         float push = _pressing ? there || _down ? 1f : 0f : steered && _lift > 0.86f ? 0.72f : 0f;
         Follow(ref _push, ref _ps, push, push > _push ? DownRate : UpRate, dt);
 
-        if (_pressing && !_down && _push >= Arrived)
+        if (_pressing && !_down && there && _push >= Arrived) // and not still down from the button before
         {
             _down = arrived = true;
             _held = 0f;

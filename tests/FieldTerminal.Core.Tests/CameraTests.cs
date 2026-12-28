@@ -9,6 +9,8 @@ internal static class CameraTests
 
     private static ushort Half(float v)
     {
+        if (float.IsNaN(v)) return 0x7E00;
+        if (float.IsInfinity(v)) return 0x7C00;
         if (v <= 0f) return 0;
         int power = (int)MathF.Floor(MathF.Log(v) / MathF.Log(2f));
         return power < -14 ? (ushort)(v / 5.9604645E-08f) : (ushort)(power + 15 << 10 | (int)((v / MathF.Pow(2f, power) - 1f) * 1024f));
@@ -50,10 +52,71 @@ internal static class CameraTests
                 True(MathF.Sign(end) == MathF.Sign(speed), $"{speed}: it stops dead, {end}");
             }
         });
+        test("the stabilizer takes the shake away, follows turns, and is the same at any frame rate", () =>
+        {
+            const float rad = MathF.PI / 180f;
+            System.Numerics.Quaternion Way(float yaw, float pitch) => System.Numerics.Quaternion.CreateFromYawPitchRoll(yaw * rad, pitch * rad, 0f);
+            foreach (PdaSteady how in new[] { PdaSteady.On, PdaSteady.Strong })
+            foreach (float zoom in new[] { 1f, 6f })
+            {
+                float middle = 0f;
+                foreach (int rate in new[] { 30, 60, 144 })
+                {
+                    var steady = new SteadyView();
+                    float dt = 1f / rate, shake = 0f, bob = 0f, lag = 0f, jolt = 0f, over = 0f, before = 0f, speed = 0f, left = 0f;
+                    for (int i = 0; i * dt < 14f; i++)
+                    {
+                        // Walking for six seconds, then a turn by 90 degrees within one, then standing still.
+                        float t = i * dt, walks = t < 6f ? 1f : 0f, turn = 90f * Math.Clamp(t - 7f, 0f, 1f);
+                        float yaw = turn + walks * 0.7f * MathF.Sin(t * 6.3f), pitch = walks * 0.7f * MathF.Sin(t * 12.6f), high = 1.6f + walks * 0.03f * MathF.Sin(t * 12.6f);
+                        var eyes = new System.Numerics.Vector3(t * 3f, high, 0f);
+                        System.Numerics.Quaternion way = Way(yaw, pitch);
+                        (System.Numerics.Vector3 at, System.Numerics.Quaternion seen) = steady.Update(how, eyes, eyes + System.Numerics.Vector3.Transform(new(0f, -0.1f, 0.4f), way), way, zoom, dt);
+                        float off = SteadyView.Angle(seen, way), to = SteadyView.Angle(seen, Way(0f, 0f)), now = (to - before) / dt;
+                        if (t is > 2f and < 6f) (shake, bob) = (MathF.Max(shake, to), MathF.Max(bob, MathF.Abs(at.Y - 1.5f)));
+                        if (t > 6f) lag = MathF.Max(lag, off);
+                        if (t > 7f) (jolt, over) = (MathF.Max(jolt, MathF.Abs(now - speed)), MathF.Max(over, to));
+                        if (MathF.Abs(t - 7.5f) < dt / 2f) { if (rate == 30) middle = to; else True(MathF.Abs(to - middle) < 2.5f, $"{how} {zoom}: {to} instead of {middle} at {rate}"); }
+                        (before, speed, left) = (to, now, off);
+                        True(System.Numerics.Vector3.Distance(at, eyes) < 0.5f, "the lens is not at the hands");
+                    }
+                    True(shake < (how == PdaSteady.Strong ? 0.2f : 0.35f) * MathF.Sqrt(zoom), $"{how} {zoom} at {rate}: still shakes by {shake} degrees");
+                    True(bob < 0.013f, $"{how} at {rate}: goes up and down by {bob}");
+                    True(lag < (how == PdaSteady.Strong ? 18f : 12f), $"{how} at {rate}: {lag} degrees behind");
+                    True(over < 90.1f && left < 0.4f, $"{how} at {rate}: ends at {over}, {left} degrees off");
+                    True(jolt < 45f * MathF.Max(1f, 60f / rate), $"{how} {zoom} at {rate}: a jolt of {jolt} degrees a second");
+                }
+            }
+            var plain = new SteadyView();
+            var one = new System.Numerics.Vector3(1f, 2f, 3f);
+            (System.Numerics.Vector3 same, System.Numerics.Quaternion looks) = plain.Update(PdaSteady.Off, default, one, Way(40f, 10f), 1f, 0.02f);
+            True(same == one && SteadyView.Angle(looks, Way(40f, 10f)) < 0.01f, "switched off it does something");
+            // Switched on and off in the middle of a turn: no jump.
+            float last = 0f, most = 0f;
+            for (int i = 0; i < 240; i++)
+            {
+                float yaw = i * 0.5f;
+                (_, looks) = plain.Update(i is > 60 and < 160 ? PdaSteady.On : PdaSteady.Off, default, one, Way(yaw, 0f), 1f, 1f / 60f);
+                float to = SteadyView.Angle(looks, Way(0f, 0f));
+                if (i > 0) most = MathF.Max(most, MathF.Abs(to - last - 0.5f));
+                last = to;
+            }
+            True(most < 0.6f, $"it jumps by {most}");
+        });
+        test("the flash is a steady light for videos", () =>
+        {
+            True(Darkroom.Shines(PdaFlash.On, 2f, false) && !Darkroom.Shines(PdaFlash.Off, -9f, true), "on or off");
+            True(!Darkroom.Shines(PdaFlash.Automatic, -1f, false) && !Darkroom.Shines(PdaFlash.Automatic, null, false) && Darkroom.Shines(PdaFlash.Automatic, -5f, false) && Darkroom.Shines(PdaFlash.Automatic, -1f, true), "automatic");
+        });
         test("half numbers", () =>
         {
             foreach (float v in new[] { 0f, 0.0001f, 0.05f, 0.5f, 1f, 3.7f, 900f }) True(MathF.Abs(HalfNumber.Of(Half(v)) - v) <= v * 0.002f + 1e-7f, $"{v} is {HalfNumber.Of(Half(v))}");
             True(HalfNumber.Of(0xBC00) == -1f && float.IsNaN(HalfNumber.Of(0x7E00)) && float.IsPositiveInfinity(HalfNumber.Of(0x7C00)), "the odd ones");
+        });
+        test("a picture of broken numbers is told from a dark one", () =>
+        {
+            byte[] dark = Seen(8, 8, (_, _) => 0f), half = Seen(8, 8, (x, _) => x < 4 ? float.NaN : 0.3f), all = Seen(8, 8, (_, _) => float.PositiveInfinity);
+            Same(0f, Darkroom.Broken(dark, 64)); Same(0f, Darkroom.Broken(Seen(8, 8, (_, _) => 900f), 64)); Same(0.5f, Darkroom.Broken(half, 64)); Same(1f, Darkroom.Broken(all, 64)); Same(0f, Darkroom.Broken([], 64));
         });
         test("the light around the player: sun, shade, clouds, dusk, night, rooms", () =>
         {
@@ -61,7 +124,6 @@ internal static class CameraTests
                 night = Surroundings.Stops(-0.5f, 0f, 1f, false, false), window = Surroundings.Stops(0.7f, 0f, 0.2f, false, true), room = Surroundings.Stops(0.7f, 0f, 0f, false, true), dark = Surroundings.Stops(-0.5f, 0f, 0f, false, true);
             float[] order = [sun, shade, window, room]; for (int i = 1; i < order.Length; i++) True(order[i] < order[i - 1] - 0.3f, $"{i}: {string.Join(" ", order)}");
             True(grey < sun - 0.8f && grey > window && dusk < shade && night < dusk && dark >= room - 0.01f, $"{dusk} {night} {dark}");
-            True(ScreenGlow.Part(sun) > 0.98f && ScreenGlow.Part(night) < 0.02f && ScreenGlow.Part(room) is > 0.1f and < 0.4f, "from one end of the screen's range to the other");
             for (float s = -1f, before = -99f; s <= 1f; s += 0.01f) { float now = Surroundings.Stops(s, 0.3f, 1f, false, false); True(now >= before - 0.04f && now - before < (before < -90f ? 999f : 1.2f), $"{s}: {before} to {now}"); before = now; }
         });
         test("put away beside the gun, the whole way down is made free first", () =>
@@ -128,6 +190,75 @@ internal static class CameraTests
                 Same("2026-12-27_18-05-33.png", Darkroom.Name(when, "/:*?"));
             }
             finally { Directory.Delete(folder, true); }
+        });
+        test("the player's colours are in the picture, and it is crisp without rims", () =>
+        {
+            const int wide = 1000, high = 640;
+            var seen = new byte[wide * high * 4]; var made = new byte[wide * high * 3 / 2];
+            uint Point(int red, int green, int blue) => (uint)(red | green << 11 | blue << 22);
+            void Fill(Func<int, int, uint> of) { for (int y = 0; y < high; y++) for (int x = 0; x < wide; x++) { uint p = of(x, y); for (int k = 0; k < 4; k++) seen[(y * wide + x) * 4 + k] = (byte)(p >> 8 * k); } }
+            unsafe void Make(FilmColours with) { fixed (byte* to = made) with.ToNv12(seen, to, wide, high); }
+            int Colour(int k) => made[wide * high + (high / 4) * wide + wide / 2 / 2 * 2 + k];
+            Fill((_, _) => Point(900, 800, 380)); Make(new FilmColours());
+            True(made.Take(wide * high).Distinct().Count() == 1, "even stays even, in all parts"); int red = Colour(1), light = made[0]; True(red > 135, $"red {red}");
+            Make(new FilmColours(new PictureLook(1f, 0f))); Same(128, Colour(0)); Same(128, Colour(1)); Same(light, (int)made[0]);
+            Make(new FilmColours(new PictureLook(1f, 1.5f))); True(Math.Abs(Colour(1) - 128 - 1.5 * (red - 128)) <= 1.5, "half as much again");
+            Make(new FilmColours(new PictureLook(1.2f, 1f))); True(made[0] > light, "brighter");
+            Fill((x, _) => x < 500 ? Point(800, 800, 400) : Point(860, 860, 430)); Make(new FilmColours());
+            True(made[300] < made[700] && made[499] < made[300] && made[500] > made[700] && made[300] - made[499] <= 12 && made[500] - made[700] <= 12, $"{made[300]} {made[499]} {made[500]} {made[700]}");
+            Same(1f, PictureLook.Of(1f, 1f, 0f).Saturation); True(PictureLook.Of(float.NaN, 99f, -4f).IsPlain, "nonsense changes nothing"); True(PictureLook.Of(1f, 1.15f, 0.16f).Saturation is > 1.15f and < 1.3f, "both together");
+            byte[] half = Seen(48, 32, (x, _) => x < 24 ? 0.3f : 0.5f), plain = Darkroom.Develop(half, 48, 32)!, crisp = Darkroom.Sharpened(plain, 48, 32);
+            int At(byte[] p, int x) => p[(10 * 48 + x) * 3]; True(At(crisp, 23) < At(plain, 23) && At(crisp, 24) > At(plain, 24) && At(crisp, 5) == At(plain, 5), "a photo too");
+        });
+        test("a film with sound: an MP4 that ends by itself", () =>
+        {
+            string? keep = Environment.GetEnvironmentVariable("FT_FILM");
+            string folder = keep ?? Path.Combine(Path.GetTempPath(), "fieldterminal-" + Guid.NewGuid().ToString("N"));
+            const int wide = 800, high = 600;
+            try
+            {
+                string path = Path.Combine(folder, "film.mp4");
+                var film = new FilmMaker(path, wide, high, 60);
+                film.Began = FilmMaker.Now;
+                uint Small(float v, int fine) { if (v < 6.2E-05f) return 0; int power = (int)MathF.Floor(MathF.Log(v) / MathF.Log(2f)); return (uint)(power + 15 << fine | (int)((v / MathF.Pow(2f, power) - 1f) * (1 << fine))); }
+                byte[] Room() { byte[]? room; while ((room = film.Room()) == null) { True(film.Error == null, $"{film.Error}"); Thread.Sleep(1); } return room; }
+                for (int i = 0; i < 60; i++)
+                {
+                    if (i % 10 == 7) continue; // the game was late
+                    byte[] room = Room();
+                    for (int y = 0, to = 0; y < high; y++)
+                    for (int x = 0; x < wide; x++)
+                    {
+                        bool ball = (x - 100 - i * 10) * (x - 100 - i * 10) + (y - 450) * (y - 450) < 2500;
+                        uint point = ball ? Small(1.2f, 6) | Small(0.05f, 6) << 11 | Small(0.02f, 5) << 22 : Small(x / 800f, 6) | Small(y / 600f, 6) << 11 | Small(0.2f, 5) << 22;
+                        for (int k = 0; k < 4; k++) room[to++] = (byte)(point >> 8 * k);
+                    }
+                    film.Add(i);
+                }
+                Room();
+                film.Add(FilmMaker.Longest * 60);
+                True(film.IsFull && film.Room() == null, "longer than it may get");
+                film.End();
+                film.Wait(20000);
+                True(film.IsOver && film.Error == null, $"it ends well, {film.Error}");
+                Same(54, film.Pictures);
+                byte[] file = File.ReadAllBytes(path);
+                bool Has(string word) { byte[] w = System.Text.Encoding.ASCII.GetBytes(word); for (int i = 0; i + 4 <= file.Length; i++) if (file[i] == w[0] && file[i + 1] == w[1] && file[i + 2] == w[2] && file[i + 3] == w[3]) return true; return false; }
+                True(Has("ftyp") && Has("moov") && Has("avc1"), "a whole file");
+                Same(film.Silent == null, Has("mp4a"));
+                // Nothing was filmed, so there is no file either.
+                string none = Path.Combine(folder, "none.mp4");
+                var empty = new FilmMaker(none, wide, high, 60); empty.End(); empty.Wait(20000);
+                True(empty.IsOver && !File.Exists(none), $"no empty file, {empty.Error}");
+                File.WriteAllText(none, "x"); bool refused = false; try { _ = new FilmMaker(none, wide, high, 60); } catch (IOException) { refused = true; }
+                True(refused && File.ReadAllText(none) == "x", "another file is left alone");
+                // Where Windows cannot do it, it is an AVI.
+                var told = new List<string>();
+                Directory.CreateDirectory(Path.Combine(folder, "blocked.mp4"));
+                FilmMaker other = FilmMaker.Make(kind => Path.Combine(folder, "blocked" + kind), wide, high, 60, told.Add); other.End(); other.Wait(20000);
+                True(other.Path.EndsWith("blocked.avi") && other.IsOver && told.Count == 1, $"the other way: {other.Path}, {other.IsOver}, {other.Error?.Message}, {string.Join(" | ", told)}");
+            }
+            finally { if (keep == null) Directory.Delete(folder, true); }
         });
         test("a film: the pace, the order and the file", () =>
         {

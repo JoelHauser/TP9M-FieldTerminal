@@ -127,7 +127,7 @@ Assembly live = Assembly.LoadFrom(Path.Combine(built, "FieldTerminal.dll"));
 Part("Files inside the plugin, read by the plugin", () =>
 {
     string[] inside = live.GetManifestResourceNames();
-    string[] onDisk = Directory.GetFiles(Path.Combine(root, "assets", "model"), "*.*", SearchOption.AllDirectories).Where(f => Path.GetFileName(Path.GetDirectoryName(f)!).StartsWith("build", StringComparison.Ordinal) && Path.GetExtension(f) is ".mesh" or ".tex")
+    string[] onDisk = Directory.GetFiles(Path.Combine(root, "assets", "model"), "*.*", SearchOption.AllDirectories).Where(f => Path.GetFileName(Path.GetDirectoryName(f)!) == "build" && Path.GetExtension(f) is ".mesh" or ".tex")
         .Concat(Directory.GetFiles(Path.Combine(root, "assets", "screen"), "*.png")).Concat(Directory.GetFiles(Path.Combine(root, "assets", "sounds"), "pda_*.wav")).Select(Path.GetFileName).ToArray()!;
     foreach (string file in onDisk) Check(inside.Contains(file), $"{file} is not in the plugin");
     foreach (string name in Directory.GetFiles(source, "*.cs").SelectMany(f => Regex.Matches(File.ReadAllText(f), "\"(\\w+\\.png)\"").Cast<Match>()).Select(m => m.Groups[1].Value)) Check(inside.Contains(name), $"{name} is asked for and not in the plugin");

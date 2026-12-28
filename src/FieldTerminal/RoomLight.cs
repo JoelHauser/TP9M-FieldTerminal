@@ -6,47 +6,23 @@ using UnityEngine;
 namespace FieldTerminal;
 
 /// <summary>
-/// Automatic brightness of the screen: it follows the light around the player, and evens out what eye adaptation does to the view. The page is not drawn
-/// again for that, only one number of the glass changes.
+/// How bright it is around the player. The camera on the back begins with it, and a case of metal mirrors as much.
 /// </summary>
 internal sealed class RoomLight
 {
-    // With the brightness the player has picked on top, more than this only glares.
-    private const float Most = 3.2f;
-
-    private readonly ScreenGlow _glow = new();
     private readonly SkySense _above = new();
-    private Camera? _camera;
-    private PrismEffects? _effects;
-    private float _next, _nextLook, _nextTold, _clouds = 0.3f;
+    private float _nextLook, _clouds = 0.3f;
     private Vector3 _sun = new(0f, 0.5f, 0.87f);
     private bool _inside, _told;
 
-    /// <summary>What the light of the page is multiplied with. The drops on the glass, which show the page, need it too.</summary>
-    public static float Now { get; private set; } = 1f;
-
-    /// <summary>How bright it is around the player, in stops. The camera goes by it as well.</summary>
+    /// <summary>In stops: one more is twice as bright.</summary>
     public static float Stops { get; private set; } = -3f;
 
-    public void Update(Camera camera, float dt)
+    public void Update(Camera camera)
     {
-        // The camera, and what is on it, changes only between raids.
-        if (_camera != camera || _effects == null && Time.time >= _next) (_camera, _effects, _next) = (camera, camera.GetComponent<PrismEffects>(), Time.time + 2f);
-        Settings set = Plugin.Settings;
-        bool on = set.AutoBrightness.Value;
-        if (on)
-        {
-            if (Time.time >= _nextLook) { _nextLook = Time.time + 0.3f; Look(); }
-            _above.Update(camera.transform.position, _sun);
-            Stops = Surroundings.Stops(_sun.y, _clouds, _above.Open, _above.Sunlit, _inside);
-        }
-        float? exposure = on && _effects != null && _effects.useExposure ? ScreenLight.Exposure(_effects.exposureLowerLimit, _effects.exposureUpperLimit) : null;
-        _glow.Update(on, Stops, exposure, set.LightDark.Value, set.LightSun.Value, dt);
-        float light = on ? Mathf.Min(_glow.Now, Mathf.Max(Most / set.Brightness.Value, set.LightDark.Value)) : 1f;
-        if (Mathf.Abs(light - Now) > 0.004f * Now) Now = light;
-        if (!on || Time.time < _nextTold) return;
-        _nextTold = Time.time + 20f;
-        ActionLog.Did($"light around the player {Stops:F1} stops (sun {_sun.y:F2}, clouds {_clouds:P0}, {_above.Open:P0} open sky, {(_above.Sunlit ? "in the sun" : "in the shade")}, {(_inside ? "inside" : "outside")}), exposure {exposure?.ToString("F2") ?? "unknown"}, screen {Now:P0}");
+        if (Time.time >= _nextLook) { _nextLook = Time.time + 0.3f; Look(); }
+        _above.Update(camera.transform.position, _sun);
+        Stops = Surroundings.Stops(_sun.y, _clouds, _above.Open, _above.Sunlit, _inside);
     }
 
     /// <summary>The sun, the clouds and whether the game takes this for a building.</summary>
@@ -60,7 +36,7 @@ internal sealed class RoomLight
         }
         catch (Exception e)
         {
-            if (!_told) Plugin.Logger.LogInfo($"The light outside is not known, the screen takes it as an ordinary day: {e.Message}");
+            if (!_told) Plugin.Logger.LogInfo($"The light outside is not known, the PDA takes it as an ordinary day: {e.Message}");
             _told = true;
         }
     }
@@ -68,8 +44,7 @@ internal sealed class RoomLight
     /// <summary>It is put away.</summary>
     public void Rest()
     {
-        _glow.Reset();
         _above.Rest();
-        (_camera, _effects, _nextLook, _nextTold) = (null, null, 0f, 0f);
+        _nextLook = 0f;
     }
 }

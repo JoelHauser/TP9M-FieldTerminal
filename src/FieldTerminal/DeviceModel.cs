@@ -19,9 +19,10 @@ internal sealed class DeviceModel(DeviceUnit unit)
     private Texture2D? _color, _normal, _gloss;
     private Material? _material;
     private Lamp? _red, _green, _flash;
+    private readonly DeviceFinish _finish = new(unit);
 
     /// <summary>A texture as the graphics card wants it, and a mesh as the file has it: plain numbers.</summary>
-    private sealed record Picture(string Name, int Width, int Height, bool Alpha, byte[] Data);
+    internal sealed record Picture(string Name, int Width, int Height, bool Alpha, byte[] Data);
     private sealed record Shape(string Name, float[] Pivot, float[] Points, int[] Corners);
 
     private Task<(Shape[] Shapes, Picture[] Pictures, Relief Relief)>? _files;
@@ -47,6 +48,8 @@ internal sealed class DeviceModel(DeviceUnit unit)
     /// <summary>Every frame until it is ready: gives the game one more thing.</summary>
     public void Step()
     {
+        // What the case is made of, and the stones in it, can change at any time.
+        if (_finish.Step(_material, Plugin.Settings.Case.Value, Plugin.Settings.Stones.Value)) Paint();
         if (IsReady) return;
         Begin();
         if (!_files!.IsCompleted) return;
@@ -90,18 +93,18 @@ internal sealed class DeviceModel(DeviceUnit unit)
         _parts.Clear();
         foreach (Texture2D? texture in (Texture2D?[])[_color, _normal, _gloss]) if (texture != null) UnityEngine.Object.Destroy(texture);
         if (_material != null) UnityEngine.Object.Destroy(_material);
+        _finish.Destroy();
         _red?.Destroy();
         _green?.Destroy();
         _flash?.Destroy();
-        (_color, _normal, _gloss, _material, _paint, _red, _green, _flash) = (null, null, null, null, null, null, null, null);
+        (_color, _normal, _gloss, _material, _red, _green, _flash) = (null, null, null, null, null, null, null);
     }
 
-    private PdaCase? _paint;
     private float _wet;
     private Color _colour = Color.white;
 
     /// <summary>The picture of the case.</summary>
-    public Texture? Colour => _color;
+    public Texture? Colour => _finish.Picture ?? _color;
     /// <summary>Its front and top, for what the weather leaves on them.</summary>
     public Relief Relief => _relief ??= Relief.Flat(unit);
     private Relief? _relief;
@@ -113,15 +116,15 @@ internal sealed class DeviceModel(DeviceUnit unit)
         if (_material == null) return;
         float dark = 1f - 0.16f * wet;
         _material.SetColor("_Color", new Color(_colour.r * dark, _colour.g * dark, _colour.b * dark, 1f));
-        _material.SetFloat("_Glossness", 1f + 0.8f * wet);
+        _material.SetFloat("_Glossness", _finish.IsMetal ? 1f : 1f + 0.8f * wet);
     }
 
-    /// <summary>The colour of the case. Wear, labels and shine stay.</summary>
-    public void Paint(PdaCase paint)
+    /// <summary>The colour of the case. Wear, labels and shine stay. A metal has its own pictures instead.</summary>
+    private void Paint()
     {
-        if (_material == null || _paint == paint) return;
-        _paint = paint;
-        (float red, float green, float blue) = Themes.Paint(paint);
+        if (_material == null) return;
+        _finish.Put(_material, _color!, _gloss!);
+        (float red, float green, float blue) = _finish.IsMetal ? (1f, 1f, 1f) : Themes.Paint(Plugin.Settings.Case.Value);
         _colour = new Color(red, green, blue);
         Wet(_wet);
     }
@@ -151,6 +154,7 @@ internal sealed class DeviceModel(DeviceUnit unit)
                 _material.SetFloat("_StencilType", 2f);
             }
             else _material.EnableKeyword("_NORMALMAP");
+            Paint();
             Plugin.Logger.LogInfo($"PDA shader: {shader.name}");
         }
         _red ??= Lamp.Make(new Color(0.62f, 0.05f, 0.03f));
@@ -159,6 +163,7 @@ internal sealed class DeviceModel(DeviceUnit unit)
 
         Transform? power = null, pad = null, ok = null;
         var keys = new Transform?[4];
+        var others = new Transform?[unit.Keys.Count];
         var all = new List<GameObject>();
         Renderer? red = null, green = null, flash = null;
         foreach (Part part in _parts)
@@ -170,6 +175,7 @@ internal sealed class DeviceModel(DeviceUnit unit)
             body.AddComponent<MeshFilter>().sharedMesh = part.Mesh;
             MeshRenderer renderer = body.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = _material;
+            for (int i = 0; i < others.Length; i++) if (unit.Keys[i].Part == part.Name) others[i] = body.transform;
             switch (part.Name)
             {
                 case "Power": power = body.transform; break;
@@ -184,9 +190,10 @@ internal sealed class DeviceModel(DeviceUnit unit)
                 case "Flash": flash = renderer; break;
             }
         }
+        all.Add(_finish.AddStones(device));
         return power == null || pad == null || ok == null || red == null || green == null
             ? throw new InvalidDataException("the PDA model has no buttons")
-            : new DeviceBody(unit, all, power, pad, ok, keys, red, _red, green, _green, flash, _flash, _material);
+            : new DeviceBody(unit, all, power, pad, ok, keys, others, red, _red, green, _green, flash, _flash, _material);
     }
 
     /// <summary>
@@ -210,29 +217,30 @@ internal sealed class DeviceModel(DeviceUnit unit)
         return shapes;
     }
 
-    private void MakePart(Shape shape)
+    private void MakePart(Shape shape) => _parts.Add(new Part(shape.Name, new Vector3(shape.Pivot[0], shape.Pivot[1], shape.Pivot[2]), MakeMesh(shape.Name, shape.Points, shape.Corners)));
+
+    /// <param name="from">Eight numbers for each point: position, normal, place in the picture.</param>
+    internal static Mesh MakeMesh(string name, float[] from, int[] corners)
     {
-        float[] from = shape.Points;
         int points = from.Length / 8;
         var positions = new Vector3[points];
         var normals = new Vector3[points];
         var places = new Vector2[points];
         for (int i = 0, k = 0; i < points; i++, k += 8)
             (positions[i], normals[i], places[i]) = (new Vector3(from[k], from[k + 1], from[k + 2]), new Vector3(from[k + 3], from[k + 4], from[k + 5]), new Vector2(from[k + 6], from[k + 7]));
-        var pivot = new Vector3(shape.Pivot[0], shape.Pivot[1], shape.Pivot[2]);
 
-        var mesh = new Mesh { name = "FieldTerminal " + shape.Name, hideFlags = HideFlags.DontUnloadUnusedAsset };
+        var mesh = new Mesh { name = "FieldTerminal " + name, hideFlags = HideFlags.DontUnloadUnusedAsset };
         mesh.vertices = new Il2CppStructArray<Vector3>(positions);
         mesh.normals = new Il2CppStructArray<Vector3>(normals);
         mesh.uv = new Il2CppStructArray<Vector2>(places);
-        mesh.triangles = new Il2CppStructArray<int>(shape.Corners);
+        mesh.triangles = new Il2CppStructArray<int>(corners);
         mesh.RecalculateBounds();
         mesh.RecalculateTangents();
-        _parts.Add(new Part(shape.Name, pivot, mesh));
+        return mesh;
     }
 
     /// <summary>Written by tools/model/pack_textures.py: width, height, with or without alpha, then all sizes of it in the graphics card's own format.</summary>
-    private static Picture ReadPicture(string name)
+    internal static Picture ReadPicture(string name)
     {
         using var reader = new BinaryReader(new MemoryStream(Bytes(name)));
         int width = reader.ReadInt32(), height = reader.ReadInt32();
@@ -243,19 +251,21 @@ internal sealed class DeviceModel(DeviceUnit unit)
         return new Picture(name, width, height, alpha, data);
     }
 
-    private static Texture2D Make(Picture picture, bool linear)
+    private static Texture2D Make(Picture picture, bool linear) => Make(picture.Name, picture.Width, picture.Height, picture.Alpha, picture.Data, linear);
+
+    internal static Texture2D Make(string name, int width, int height, bool alpha, byte[] data, bool linear)
     {
-        var texture = new Texture2D(picture.Width, picture.Height, picture.Alpha ? TextureFormat.DXT5 : TextureFormat.DXT1, true, linear)
+        var texture = new Texture2D(width, height, alpha ? TextureFormat.DXT5 : TextureFormat.DXT1, true, linear)
         {
-            name = picture.Name, hideFlags = HideFlags.DontUnloadUnusedAsset, anisoLevel = 8, filterMode = FilterMode.Trilinear,
+            name = name, hideFlags = HideFlags.DontUnloadUnusedAsset, anisoLevel = 8, filterMode = FilterMode.Trilinear,
         };
         Compat.FullSize.Keep(texture);
-        texture.LoadRawTextureData(new Il2CppStructArray<byte>(picture.Data));
+        texture.LoadRawTextureData(new Il2CppStructArray<byte>(data));
         texture.Apply(false, true);
         return texture;
     }
 
-    private static byte[] Bytes(string name)
+    internal static byte[] Bytes(string name)
     {
         using Stream stream = Open(name);
         var bytes = new byte[stream.Length];
@@ -305,17 +315,28 @@ internal sealed record Lamp(Material Lit)
 }
 
 /// <summary>The parts of a PDA in the hand that move or light up.</summary>
-internal sealed class DeviceBody(DeviceUnit unit, IReadOnlyList<GameObject> all, Transform power, Transform pad, Transform ok, Transform?[] keys, Renderer red, Lamp? redLamp, Renderer green, Lamp? greenLamp, Renderer? flash, Lamp? flashLamp, Material dark)
+internal sealed class DeviceBody(DeviceUnit unit, IReadOnlyList<GameObject> all, Transform power, Transform pad, Transform ok, Transform?[] keys, Transform?[] others, Renderer red, Lamp? redLamp, Renderer green, Lamp? greenLamp, Renderer? flash, Lamp? flashLamp, Material dark)
 {
     private readonly Vector3 _power = power.localPosition, _pad = pad.localPosition, _ok = ok.localPosition;
     private readonly Vector3[] _keys = keys.Select(k => k != null ? k.localPosition : Vector3.zero).ToArray();
+    private readonly Vector3[] _others = others.Select(k => k != null ? k.localPosition : Vector3.zero).ToArray();
     private bool _redLit, _greenLit, _flashLit;
 
     /// <summary>Buttons go down exactly as far as the thumbs are on them.</summary>
-    public void Move(ButtonPress left, PadThumb right)
+    /// <param name="leftKeys">The left thumb, on the keys beside the pad.</param>
+    public void Move(ButtonPress left, PadThumb leftKeys, PadThumb right)
     {
         power.localPosition = _power + new Vector3(0f, 0f, unit.PowerTravel * left.Depth);
-        float down = right.Depth, aside = Mathf.Min(1f, Mathf.Sqrt(right.X * right.X + right.Y * right.Y));
+        for (int i = 0; i < others.Length; i++)
+        {
+            if (others[i] is not { } key) continue;
+            DeviceKey of = unit.Keys[i];
+            PadThumb thumb = of.Left ? leftKeys : right;
+            float pressed = thumb.Depth * thumb.At(i), tilt = pressed * of.Tilt;
+            key.localPosition = _others[i] + new Vector3(0f, 0f, pressed * of.Travel);
+            if (of.Tilt > 0f) key.localRotation = Quaternion.Euler(thumb.Y * tilt, -thumb.X * tilt, 0f);
+        }
+        float down = right.Depth * right.AtPad, aside = Mathf.Min(1f, Mathf.Sqrt(right.X * right.X + right.Y * right.Y));
         ok.localPosition = _ok + new Vector3(0f, 0f, down * Mathf.Lerp(unit.OkTravel, unit.PadSink, aside));
         if (unit.Pad == PadKind.Keys)
         {
@@ -326,7 +347,7 @@ internal sealed class DeviceBody(DeviceUnit unit, IReadOnlyList<GameObject> all,
             return;
         }
         // The side under the thumb goes away from the player, a little already when the thumb only leans on it.
-        float lean = Mathf.Max(down, right.Push * 0.35f) * unit.PadTilt;
+        float lean = Mathf.Max(down, right.Push * right.AtPad * 0.35f) * unit.PadTilt;
         pad.localRotation = ok.localRotation = Quaternion.Euler(right.Y * lean, -right.X * lean, 0f);
         // A stick goes down as a whole when it is pressed.
         pad.localPosition = unit.Pad == PadKind.Stick ? _pad + (ok.localPosition - _ok) : _pad + new Vector3(0f, 0f, unit.PadSink * down * aside);

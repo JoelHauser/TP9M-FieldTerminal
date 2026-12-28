@@ -61,7 +61,6 @@ internal sealed class BootView
     {
         switch (kind)
         {
-            case PdaInterface.Dossier: _page!.anchoredPosition = new Vector2(-W * ease, 0f); break;     // is turned over
             case PdaInterface.Handheld: _page!.gameObject.SetActive(ease < 0.5f); break;                 // is simply gone
             case PdaInterface.Field: _page!.sizeDelta = new Vector2(W, H * (1f - ease)); break;          // rolls up
             default: _page!.sizeDelta = new Vector2(W * (1f - ease), H); break;
@@ -79,9 +78,9 @@ internal sealed class BootView
     private void Make(PdaScreen screen)
     {
         Clear();
-        _page = PdaScreen.Box(_root, 0f, 0f, W, H, screen.Skin.IsHandheld ? Palette.Panel : screen.Skin.IsDossier ? Palette.Case : Palette.Ink).rectTransform;
+        _page = PdaScreen.Box(_root, 0f, 0f, W, H, screen.Skin.IsHandheld ? Palette.Panel : Palette.Ink).rectTransform;
         _page.gameObject.AddComponent<RectMask2D>();
-        _load = screen.Skin.Kind switch { PdaInterface.Dossier => Dossier(screen), PdaInterface.Handheld => Handheld(screen), PdaInterface.Field => Field(screen), _ => Zone(screen) };
+        _load = screen.Skin.Kind switch { PdaInterface.Handheld => Handheld(screen), PdaInterface.Field => Field(screen), _ => Zone(screen) };
     }
 
     private static float Between(float part, float from, float to) => Mathf.Clamp01((part - from) / (to - from));
@@ -104,46 +103,6 @@ internal sealed class BootView
             done = Mathf.Lerp(done, Mathf.Floor(done * 6f) / 6f, 0.6f);
             fill.rectTransform.sizeDelta = new Vector2(wide * done, 2.4f);
             PdaScreen.Set(step, part < 0.12f ? "" : steps[Math.Min(steps.Length - 1, (int)(Between(part, 0.12f, 0.95f) * steps.Length))]);
-        };
-    }
-
-    /// <summary>A sheet is laid into the folder, filled in line by line, and stamped.</summary>
-    private Action<float> Dossier(PdaScreen screen)
-    {
-        const float wide = 268f, high = 236f, left = (W - wide) / 2f, top = (H - high) / 2f, row = 23f, first = 82f, answer = 118f;
-        Image under = PdaScreen.Box(_page!, left + 7f, top + 5f, wide, high, Palette.Panel), sheet = PdaScreen.Box(_page!, left, H, wide, high, Palette.Ink);
-        screen.Skin.Edge(under);
-        screen.Skin.Edge(sheet);
-        Transform on = sheet.transform;
-        screen.Text(on, 18f, 13f, 150f, 27f, 24f, Palette.Text, TextAlignmentOptions.Left, "TP-9M");
-        screen.Text(on, 18f, 39f, 200f, 16f, 12.5f, Palette.Ash, TextAlignmentOptions.Left, "Field file");
-        PdaScreen.Box(on, 18f, 59f, wide - 36f, 1.8f, Palette.Accent);
-        PdaScreen.Box(on, 18f, 62.4f, wide - 36f, 0.7f, Palette.Accent);
-        string[] names = ["Map", "Tasks", "Diary", "Stats", "Settings"], answers = ["enclosed", "enclosed", "up to date", "up to date", "as you left them"];
-        TextMeshProUGUI[] rows = [.. answers.Select((text, i) =>
-        {
-            screen.Text(on, 18f, first + i * row, 90f, 17f, 13f, Palette.Ash, TextAlignmentOptions.Left, names[i]);
-            PdaScreen.Box(on, answer - 4f, first + 17f + i * row, wide - answer - 14f, 0.7f, Palette.Line);
-            return screen.Text(on, answer, first + i * row, 130f, 17f, 13.5f, Palette.Text, TextAlignmentOptions.Left, text);
-        })];
-        Image stamp = PdaScreen.Box(on, wide - 104f, 12f, 86f, 30f, Palette.Ink);
-        Skin.Lines(stamp.transform, Palette.Accent, Palette.Accent, 2f);
-        screen.Text(stamp.transform, 0f, 0f, 86f, 30f, 17f, Palette.Accent, TextAlignmentOptions.Center, "OPENED");
-        stamp.gameObject.SetActive(false);
-        (int Row, int Letters) shown = (-1, -1);
-        return part =>
-        {
-            float up = 1f - Mathf.Pow(1f - Between(part, 0f, 0.24f), 3f), at = Between(part, 0.22f, 0.78f) * rows.Length;
-            sheet.rectTransform.anchoredPosition = new Vector2(left, -Mathf.Lerp(H, top, up));
-            if (stamp.gameObject.activeSelf != part > 0.84f) stamp.gameObject.SetActive(part > 0.84f);
-            int now = Math.Min(rows.Length - 1, (int)at), letters = Math.Min(answers[now].Length, (int)((at - now) * 1.5f * answers[now].Length));
-            if (shown == (now, letters)) return;
-            shown = (now, letters);
-            for (int i = 0; i < rows.Length; i++)
-            {
-                rows[i].enabled = i <= now;
-                rows[i].maxVisibleCharacters = i == now ? letters : 999;
-            }
         };
     }
 

@@ -20,7 +20,8 @@ internal sealed class CameraView
     private readonly RawImage _picture, _last;
     private readonly Image _blink;
     private readonly TextMeshProUGUI _zoom, _note, _time;
-    private readonly TextMeshProUGUI? _flash, _kind;
+    private readonly TextMeshProUGUI? _flash, _kind, _steady;
+    private readonly GameObject _photos, _calm; // the last photo, or in its place the stabilizer while the shutter takes videos
     private readonly RectTransform _films; // the red sign and the time, while a video is taken
     private readonly RawImage? _shutter;
     private readonly Image _stop; // instead of the middle of the shutter, while a video is taken
@@ -35,12 +36,13 @@ internal sealed class CameraView
     /// <param name="close">Back to the page.</param>
     /// <param name="flash">Off, on, automatic.</param>
     /// <param name="kind">Photos or videos.</param>
-    public CameraView(PdaScreen screen, Transform canvas, Action shoot, Action<float> zoom, Action close, Action flash, Action kind, CameraView? before)
+    /// <param name="steady">The stabilizer: off, on, strong.</param>
+    public CameraView(PdaScreen screen, Transform canvas, Action shoot, Action<float> zoom, Action close, Action flash, Action kind, Action steady, CameraView? before)
     {
         const float wide = PdaScreen.PageWidth, high = PdaScreen.PageHeight;
         _root = PdaScreen.Place(canvas, 0f, 0f, wide, high);
         PdaScreen.Box(_root, 0f, 0f, wide, high, Ground);
-        _buttons.Add(new ScreenButton(() => "the picture of the camera", 0f, 0f, wide, high, () => true, () => { }));
+        _buttons.Add(new ScreenButton(() => "the picture of the camera", 0f, 0f, wide, high, () => true, () => { }) { Does = Deed.Click });
         // As large as fits beside the bar, in the middle of what is left.
         float room = wide - Bar - 2f * Edge, height = Mathf.Min(high - 2f * Edge, room / Shape), across = height * Shape, x = Edge + (room - across) / 2f, y = (high - height) / 2f;
         _picture = Picture(_root, x, y, across, height);
@@ -62,39 +64,44 @@ internal sealed class CameraView
         _note.overflowMode = TextOverflowModes.Ellipsis;
         _zoom = screen.Text(_root, x + across - 52f, y + height - 16f, 44f, 15f, 11.5f, Sign, TextAlignmentOptions.Right);
 
-        _films = PdaScreen.Place(_root, x + 20f, y + 18f, 62f, 17f);
-        PdaScreen.Box(_films, 0f, 0f, 62f, 17f, new Color(0f, 0f, 0f, 0.45f));
+        _films = PdaScreen.Place(_root, x + 20f, y + 18f, 88f, 17f);
+        PdaScreen.Box(_films, 0f, 0f, 88f, 17f, new Color(0f, 0f, 0f, 0.45f));
         PdaScreen.Box(_films, 6f, 5f, 7f, 7f, Red);
-        _time = screen.Text(_films, 18f, 1f, 42f, 15f, 11.5f, Sign, TextAlignmentOptions.Left);
+        _time = screen.Text(_films, 18f, 1f, 68f, 15f, 11.5f, Sign, TextAlignmentOptions.Left);
         _films.gameObject.SetActive(false);
 
         const float key = Bar - Edge, part = (key - 2f) / 2f;
         float left = wide - Bar;
-        TextMeshProUGUI? Button(string name, float top, float tall, Action press, Icon? icon, string text, float aside = 0f, float across = key)
+        TextMeshProUGUI? Button(string name, float top, float tall, Deed does, Action press, Icon? icon, string text, float aside = 0f, float across = key, Transform? on = null, Func<bool>? shown = null)
         {
-            Image back = PdaScreen.Box(_root, left + aside, top, across, tall, Key);
+            Image back = PdaScreen.Box(on ?? _root, left + aside, top, across, tall, Key);
             TextMeshProUGUI? words = null;
             if (icon is { } sign) PdaScreen.Sign(_root, sign, left + aside + across / 2f - 7f, top + tall / 2f - 7f, 14f, Sign);
             else words = screen.Text(back.transform, 0f, 0f, across, tall, 12f, Sign, TextAlignmentOptions.Center, text);
-            _buttons.Add(new ScreenButton(() => name, left + aside, top, aside + across < key ? across + 1f : Bar - aside, tall, () => true, press) { Hover = over => back.color = over ? Lit : Key });
+            _buttons.Add(new ScreenButton(() => name, left + aside, top, aside + across < key ? across + 1f : Bar - aside, tall, shown ?? (() => true), press) { Does = does, Hover = over => back.color = over ? Lit : Key });
             return words;
         }
-        Button("close the camera", y, 24f, close, null, "Close");
-        Button("camera further", 38f, 26f, () => zoom(-1f), Icon.Minus, "", 0f, part);
-        Button("camera closer", 38f, 26f, () => zoom(1f), Icon.Plus, "", part + 2f, part);
-        _kind = Button("photo or video", 74f, 24f, kind, null, "Photo");
+        Button("close the camera", y, 24f, Deed.Back, close, null, "Close");
+        Button("camera further", 38f, 26f, Deed.ZoomOut, () => zoom(-1f), Icon.Minus, "", 0f, part);
+        Button("camera closer", 38f, 26f, Deed.ZoomIn, () => zoom(1f), Icon.Plus, "", part + 2f, part);
+        _kind = Button("photo or video", 74f, 24f, Deed.Camera, kind, null, "Photo");
         float middle = left + key / 2f, from = 116f;
         _shutter = PdaScreen.Sign(_root, Icon.On, middle - Shutter * 0.62f, from + Shutter / 2f - Shutter * 0.62f, Shutter * 1.24f, Sign);
-        _buttons.Add(new ScreenButton(() => "the shutter", left, from - 4f, Bar, Shutter + 8f, () => true, shoot) { Hover = over => { _over = over; Paint(); } });
+        _buttons.Add(new ScreenButton(() => "the shutter", left, from - 4f, Bar, Shutter + 8f, () => true, shoot) { Does = Deed.Ok, Hover = over => { _over = over; Paint(); } });
         _stop = PdaScreen.Box(_root, middle - 8f, from + Shutter / 2f - 8f, 16f, 16f, Ground);
         PdaScreen.Box(_stop.transform, 1.5f, 1.5f, 13f, 13f, Red);
         _stop.gameObject.SetActive(false);
         // What it is for stands above it, like that of the last photo: both words do not fit on one key.
         screen.Text(_root, left, 170f, Bar - Edge, 12f, 9.5f, Quiet, TextAlignmentOptions.Center, "Flash");
-        _flash = Button("flash", 184f, 24f, flash, null, Name(Plugin.Settings.Flash.Value));
-        screen.Text(_root, left, 226f, Bar - Edge, 12f, 9.5f, Quiet, TextAlignmentOptions.Center, "Last");
+        _flash = Button("flash", 184f, 24f, Deed.Camera, flash, null, Name(Plugin.Settings.Flash.Value));
+        RectTransform photos = PdaScreen.Place(_root, 0f, 0f, wide, high), calm = PdaScreen.Place(_root, 0f, 0f, wide, high);
+        (_photos, _calm) = (photos.gameObject, calm.gameObject);
+        screen.Text(photos, left, 226f, Bar - Edge, 12f, 9.5f, Quiet, TextAlignmentOptions.Center, "Last");
         float small = Bar - Edge;
-        _last = Picture(_root, left, 240f, small, small / Shape);
+        _last = Picture(photos, left, 240f, small, small / Shape);
+        screen.Text(calm, left, 226f, Bar - Edge, 12f, 9.5f, Quiet, TextAlignmentOptions.Center, "Steady");
+        _steady = Button("stabilizer", 240f, 24f, Deed.Camera, steady, null, Plugin.Settings.Steady.Value.ToString(), on: calm, shown: () => _videos);
+        _calm.SetActive(false);
         if (before is { IsOpen: true }) (_picture.texture, _last.texture, _last.enabled, _picture.enabled, IsOpen) = (before._picture.texture, before._last.texture, before._last.enabled, before._picture.enabled, true);
         _root.gameObject.SetActive(IsOpen);
     }
@@ -151,13 +158,14 @@ internal sealed class CameraView
         if (_flash != null) PdaScreen.Set(_flash, Name(Plugin.Settings.Flash.Value));
         if (_kind != null) PdaScreen.Set(_kind, videos ? "Video" : "Photo");
         if (_films.gameObject.activeSelf != filmed.HasValue) { _films.gameObject.SetActive(filmed.HasValue); PdaScreen.Touched = true; }
-        if (filmed is { } seconds) PdaScreen.Set(_time, $"{(int)seconds / 60}:{(int)seconds % 60:00}");
+        if (filmed is { } seconds) PdaScreen.Set(_time, $"{(int)seconds / 60}:{(int)seconds % 60:00} / {FilmMaker.Longest / 60}:00");
         if (_stop.gameObject.activeSelf != filmed.HasValue) _stop.gameObject.SetActive(filmed.HasValue);
-        if (_videos != videos) { _videos = videos; Paint(); }
+        if (_steady != null) PdaScreen.Set(_steady, Plugin.Settings.Steady.Value.ToString());
+        if (_videos != videos) { _videos = videos; _photos.SetActive(!videos); _calm.SetActive(videos); Paint(); }
         bool dark = _dark > 0f;
         _dark -= dt;
         if (_blink.enabled != dark) { _blink.enabled = dark; PdaScreen.Touched = true; }
     }
 
-    public ScreenButton? ButtonAt(float x, float y) => _buttons.LastOrDefault(b => b.Contains(x, y));
+    public ScreenButton? ButtonAt(float x, float y) => _buttons.LastOrDefault(b => b.Shown && b.Contains(x, y));
 }

@@ -159,11 +159,12 @@ def material(name, base, worn, edge=(.155, .145, .125), chips=.5, rough=.6, spec
     if brushed:                                                                          # the grain of the sheet, faint through the paint
         streak = add(mul(noise(26, 3, (1, 1, 60)), .6), mul(noise(90, 2, (.35, 1, 14)), .4)); tone = mix(mul(n_map(streak, .36, .66), brushed), tone, dark(base, .70)); tone = mix(mul(n_map(noise(9, 4), .46, .72), .45), tone, dark(base, .62))
     tone = mix(mul(rub, add(.55, mul(n_map(noise(140, 4), .30, .70), .45)), polish), tone, rubbed or worn)
+    inked = 0.
     if decal:
         for side, sign in (("front", 1), ("back", -1)):
             cb2 = n("ShaderNodeCombineXYZ"); L.new(math_("MULTIPLY_ADD", sep.outputs[0], sign / W, .5), cb2.inputs[0]); L.new(math_("MULTIPLY_ADD", sep.outputs[2], 1 / W, .5), cb2.inputs[1])
             img = n("ShaderNodeTexImage", image=DECALS[side], extension="CLIP"); L.new(cb2.outputs[0], img.inputs[0])
-            ink = mul(img.outputs[1], n_map(mul(ny, -sign), .8, .95), math_("SUBTRACT", 1, gone, clamp=True)); tone = mix(mul(ink, .90), tone, img.outputs[0])
+            ink = mul(img.outputs[1], n_map(mul(ny, -sign), .8, .95), math_("SUBTRACT", 1, gone, clamp=True)); inked = ink if inked == 0. else math_("MAXIMUM", inked, ink); tone = mix(mul(ink, .90), tone, img.outputs[0])
     c = mix(mul(fine, .68), tone, tuple(min(1, x * 1.7 + .03) for x in worn))
     if chips: c = mix(mul(rim, .75), c, primer or dark(base, .45))
     metal = mix(n_map(noise(210, 5), .36, .66), dark(edge, .50), edge)
@@ -183,7 +184,9 @@ def material(name, base, worn, edge=(.155, .145, .125), chips=.5, rough=.6, spec
     bsdf = n("ShaderNodeBsdfPrincipled"); L.new(c, bsdf.inputs["Base Color"]); L.new(sub(1, gloss), bsdf.inputs["Roughness"]); L.new(bump.outputs[0], bsdf.inputs["Normal"])
     em = n("ShaderNodeEmission"); o = n("ShaderNodeOutputMaterial"); L.new(bsdf.outputs[0], o.inputs[0])
     def grey(v): x = n("ShaderNodeCombineColor"); [L.new(v, x.inputs[i]) for i in range(3)]; return x.outputs[0]
-    SOCK[m.name] = dict(color=c, spec=grey(sp), gloss=grey(gloss), em=em, bsdf=bsdf, out=o)
+    paint = n("ShaderNodeCombineColor"); paint.inputs[0].default_value = float(name in ("Case", "Bezel", "Shell"))        # what a metal finish takes the place of, and the letters on it
+    if inked != 0.: L.new(inked, paint.inputs[1])
+    SOCK[m.name] = dict(paint=paint.outputs[0], color=c, spec=grey(sp), gloss=grey(gloss), em=em, bsdf=bsdf, out=o)
     return m
 SOCK, DECALS = {}, {}
 
@@ -397,17 +400,20 @@ def bake(kind, what, samples, size=SIZE):
     for m in me.materials: s = SOCK[m.name]; m.node_tree.nodes.remove(s["node"]); m.node_tree.links.new(s["bsdf"].outputs[0], s["out"].inputs[0])
     a = np.empty(size*size*4, np.float32); img.pixels.foreach_get(a); bpy.data.images.remove(img); return a.reshape(size, size, 4)
 def fine_bake(kind, what, samples): a = bake(kind, what, samples, SIZE * 2); return a.reshape(SIZE, 2, SIZE, 2, 4).mean((1, 3))      # twice the size, then averaged: thin scratches stay whole
-color, spec, gloss, normal, ao = fine_bake("EMIT", "color", 12), fine_bake("EMIT", "spec", 12), fine_bake("EMIT", "gloss", 12), fine_bake("NORMAL", None, 12), bake("AO", None, 64)
-length = np.linalg.norm(normal[..., :3] * 2 - 1, axis=-1, keepdims=True); normal[..., :3] = np.where(length > .2, (normal[..., :3] * 2 - 1) / np.maximum(length, .2) * .5 + .5, normal[..., :3])
 def save(name, rgba, srgb=False):
     rgba = np.clip(rgba, 0, 1).astype(np.float32); s = rgba.shape[0]
     if srgb: c = rgba[..., :3]; rgba[..., :3] = np.where(c <= .0031308, c * 12.92, 1.055 * np.power(np.maximum(c, 1e-6), 1/2.4) - .055)
     im = bpy.data.images.new(name, s, s, alpha=True); im.alpha_mode = "CHANNEL_PACKED"; im.colorspace_settings.name = "Non-Color"; im.pixels.foreach_set(rgba.ravel()); im.filepath_raw = os.path.join(out, name + ".png"); im.file_format = "PNG"; im.save(); return im
-occ = np.clip(ao[..., :1], 0, 1) ** .8
-save("T_PDA_DiffuseSpec", np.concatenate([color[..., :3] * (.35 + .65 * occ), spec[..., :1]], -1), True)
-one = np.ones_like(occ); save("T_PDA_Normal", np.concatenate([normal[..., :3], one], -1))
-save("T_PDA_NormalPacked", np.concatenate([one, normal[..., 1:2], one, normal[..., 0:1]], -1))       # x in alpha, y in green: what the game's shaders read
-save("T_PDA_Gloss", np.concatenate([np.repeat(gloss[..., :1], 3, -1), one], -1)[::2, ::2])
+if "finish" in sys.argv:                                                    # only which parts are paint, for the metal finishes
+    p = fine_bake("EMIT", "paint", 4); save("T_PDA_Finish", np.concatenate([p[..., :3], np.ones_like(p[..., :1])], -1))
+else:
+    color, spec, gloss, normal, ao = fine_bake("EMIT", "color", 12), fine_bake("EMIT", "spec", 12), fine_bake("EMIT", "gloss", 12), fine_bake("NORMAL", None, 12), bake("AO", None, 64)
+    length = np.linalg.norm(normal[..., :3] * 2 - 1, axis=-1, keepdims=True); normal[..., :3] = np.where(length > .2, (normal[..., :3] * 2 - 1) / np.maximum(length, .2) * .5 + .5, normal[..., :3])
+    occ = np.clip(ao[..., :1], 0, 1) ** .8
+    save("T_PDA_DiffuseSpec", np.concatenate([color[..., :3] * (.35 + .65 * occ), spec[..., :1]], -1), True)
+    one = np.ones_like(occ); save("T_PDA_Normal", np.concatenate([normal[..., :3], one], -1))
+    save("T_PDA_NormalPacked", np.concatenate([one, normal[..., 1:2], one, normal[..., 0:1]], -1))       # x in alpha, y in green: what the game's shaders read
+    save("T_PDA_Gloss", np.concatenate([np.repeat(gloss[..., :1], 3, -1), one], -1)[::2, ::2])
 
 # ---------------------------------------------------------------- meshes for the mod: Unity axes (x, z, y), so the winding flips
 # File: number of parts; for each its name, pivot, points, corners. Points are relative to the pivot.
@@ -430,5 +436,6 @@ with open(os.path.join(out, "pda.mesh"), "wb") as fh:
         raw = name.encode(); fh.write(struct.pack("<i", len(raw))); fh.write(raw); fh.write(struct.pack("<3f", ox, oz, oy)); fh.write(struct.pack("<ii", len(vb), len(ib))); fh.write(np.array(vb, "<f4").tobytes()); fh.write(np.array(ib, "<u2").tobytes())
         print(name, "verts", len(vb), "tris", len(ib) // 3)
 json.dump(dict(screen=dict(x=SX, y=SZ, w=SW, h=SH, z=GLASS), power=[*POWER, F - .0030], pad=[*PAD, F - .0018], ok=[*PAD, F - .0026], **told), open(os.path.join(out, "layout.json"), "w"), indent=1)
+if "finish" in sys.argv: sys.exit()
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "PDA.blend"), compress=True)
 bpy.ops.export_scene.fbx(filepath=os.path.join(out, "SM_PDA.fbx"), use_selection=True, apply_unit_scale=True, bake_space_transform=True)

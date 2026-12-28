@@ -28,7 +28,7 @@ internal sealed class Glass
     private readonly Material _material;
     private readonly bool _mirrors;
     private Texture? _sky;
-    private float _next, _outside = -1f, _strength = -1f, _wear = -1f, _hidden, _light = 1f, _mirrored;
+    private float _next, _outside = -1f, _strength = -1f, _wear = -1f, _hidden, _mirrored;
 
     public Material Material => _material;
 
@@ -116,7 +116,6 @@ internal sealed class Glass
     public void Update(Camera camera, float hidden, float dt)
     {
         if (!_mirrors) return;
-        if (_light != RoomLight.Now) { _light = RoomLight.Now; Shine(); }
         float strength = Plugin.Settings.Reflections.Value, wear = Plugin.Settings.Wear.Value;
         if (Time.time >= _next)
         {
@@ -149,10 +148,10 @@ internal sealed class Glass
         _material.SetColor("_ReflectColor", new Color(2f * strength, 2f * strength, 2f * strength, 1f));
     }
 
-    /// <summary>How bright the page is, see RoomLight.</summary>
+    /// <summary>How bright the page is.</summary>
     private void Shine()
     {
-        _material.SetFloat("_EmissionPower", (_mirrored > 0f ? 2f : 1f) * _light);
+        _material.SetFloat("_EmissionPower", _mirrored > 0f ? 2f : 1f);
         (_latest, Changes) = (this, Changes + 1);
     }
 

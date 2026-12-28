@@ -5,12 +5,13 @@ namespace FieldTerminal;
 
 /// <summary>
 /// The camera on the back of the tablets. While it is open it draws the world a set number of times a second into the viewfinder, and a photo is
-/// drawn larger for a few frames, read from the graphics card and saved beside the game. A video is what the viewfinder shows. Closed, it costs nothing: its camera is switched off then, and the next opening only wakes it.
+/// drawn larger for a few frames, read from the graphics card and saved beside the game. A video is what the viewfinder shows, only larger. All of them are drawn larger still
+/// and then made smaller, which smooths the edges: what the game does that with for the player's own eyes belongs to those alone. Closed, it costs nothing: its camera is switched off then, and the next opening only wakes it.
 /// </summary>
 internal sealed class BackCamera
 {
     public const float MostZoom = 6f;
-    private const int Wide = 800, High = 600, MeterWide = 32, MeterHigh = 24;
+    private const int Wide = 800, High = 600, DrawnWide = 1200, DrawnHigh = 900, MeterWide = 32, MeterHigh = 24;
     // The picture changes its size for a photo, and what the game keeps from frame to frame has to follow.
     private const int Settles = 4;
     private const float Field = 50f, Ahead = 0.10f; // degrees up and down as of an ordinary camera, and metres in front of the lens: past the fingers around the case
@@ -18,9 +19,16 @@ internal sealed class BackCamera
     private Compat.WorldCamera? _scope, _kept; // the one that is open, and the one that is there
     private readonly PhotoFlash _flash = new();
     private bool _flashes;
+    private readonly SteadyView _steady = new();
+    private PdaFlash _shinesFor;
     private float? _seen; // how bright the last picture was, in stops
     private int _dark; // so many looks in a row have found nothing at all
-    private RenderTexture? _view, _last, _meter, _photo;
+    // What the camera does without, see SecondView.Steps. What has worked stays until the game is closed.
+    private static int _without;
+    private static bool _gaveUp;
+    private bool _again, _worked;
+    private RenderTexture? _view, _last, _meter, _photo, _cut; // the last one is the next picture of the video
+    private (int Wide, int High) _size; // of the photo
     private Material? _copy;
     private Compat.PictureReader? _measures, _reads;
     private Task<(string? Path, float? Exposure)>? _saves;
@@ -29,13 +37,14 @@ internal sealed class BackCamera
     private float _next, _nextMeter, _exposure = 1f, _goal = 1f, _noteUntil;
     private string _note = "", _place = "";
     // The video: what reads the pictures, and what makes a file out of them. It is over when both have nothing left to do.
-    private const int Live = 60; // pictures a second in the viewfinder
+    private const int Live = 60; // frames per second in the viewfinder
     private Compat.FilmReader? _reel;
     private FilmMaker? _film;
     private Task<FilmMaker>? _starts;
     private FilmPace? _pace;
     private bool _ends;
     private float _began, _drawnAt, _endsBy;
+    private long _drawnBy, _firstSeen; // the same moments by the clock of the sound
 
     public bool IsOpen => _scope != null;
     /// <summary>A photo is being taken: one at a time.</summary>
@@ -46,6 +55,8 @@ internal sealed class BackCamera
     /// <summary>How long the video is so far, in seconds.</summary>
     public float Filmed => IsFilming ? Time.unscaledTime - _began : 0f;
     public float Zoom { get; private set; } = 1f;
+    /// <summary>The light on the back stays on: the flash is switched on, and a video has no moment to flash in. It ends with the camera.</summary>
+    public bool Shines { get; private set; }
     public string Note => Time.unscaledTime < _noteUntil ? _note : "";
     public Texture? View => _view;
     public Texture? Last => _hasLast ? _last : null;
@@ -60,13 +71,14 @@ internal sealed class BackCamera
         if (IsOpen) return true;
         Ready();
         if (_kept is { IsGone: true }) { _kept.Destroy(); _kept = null; }
-        if ((_kept ??= Compat.WorldCamera.Make(Wide, High)) is not { } scope) return false;
-        scope.Resize(Wide, High);
+        if ((_kept ??= Compat.WorldCamera.Make(DrawnWide, DrawnHigh, _without)) is not { } scope) return false;
+        scope.Resize(DrawnWide, DrawnHigh);
         try { Plugin.Logger.LogInfo($"The camera draws the world: {scope.Wake()}"); }
         catch (Exception e) { Plugin.Logger.LogWarning($"The camera sees only a part of the world: {e}"); }
-        (_scope, _dark, _seen) = (scope, 0, RoomLight.Stops);
+        (_scope, _dark, _again, _seen) = (scope, 0, false, RoomLight.Stops);
         (_settle, _drawn, _next, _nextMeter, Zoom, _noteUntil) = (Settles, false, 0f, 0f, 1f, 0f);
         _exposure = _goal = Darkroom.Exposure(RoomLight.Stops);
+        _steady.Reset();
         return true;
     }
 
@@ -106,7 +118,9 @@ internal sealed class BackCamera
         if (!IsOpen || IsBusy || IsFilming) return false;
         (_shoots, _place, _settle, _flashes) = (true, place, Settles, Darkroom.Flashes(Plugin.Settings.Flash.Value, _seen));
         (int wide, int high) = Plugin.Settings.PhotoSize.Value switch { PdaPhotoSize.Small => (1024, 768), PdaPhotoSize.Large => (2048, 1536), _ => (1600, 1200) };
-        _scope!.Resize(wide, high);
+        _size = (wide, high);
+        int more = SystemInfo.graphicsMemorySize >= 7500 ? 2 : 1;
+        _scope!.Resize(wide * more, high * more);
         return true;
     }
 
@@ -123,24 +137,36 @@ internal sealed class BackCamera
     {
         if (!IsOpen || IsBusy || _pace != null) return false;
         int rate = Plugin.Settings.VideoRate.Value;
-        try { _reel = new Compat.FilmReader(_view!); }
+        (int wide, int high, int drawnWide, int drawnHigh) = Plugin.Settings.VideoSize.Value switch
+        {
+            PdaVideoSize.Small => (800, 600, 1200, 900), PdaVideoSize.Large => (1920, 1440, 2560, 1920), _ => (1440, 1080, 1920, 1440),
+        };
+        try
+        {
+            _cut = Made(null, wide, high, RenderTextureFormat.RGB111110Float);
+            _reel = new Compat.FilmReader(_cut);
+        }
         catch (Exception e)
         {
+            DropCut();
             Plugin.Logger.LogWarning($"No video: {e}");
             Tell("Videos do not work here");
             return true;
         }
+        _scope!.Resize(drawnWide, drawnHigh);
+        (_settle, _drawn) = (Settles, false);
+        PictureLook look = Look();
         (string folder, DateTime when) = (Films, DateTime.Now);
         // Its memory and the file are made beside the game too.
         _starts = Task.Run(() =>
         {
             int again = 1;
             string path;
-            while (File.Exists(path = Path.Combine(folder, Darkroom.Name(when, place, again, ".avi")))) again++;
-            return new FilmMaker(path, Wide, High, rate);
+            while (File.Exists(path = Path.Combine(folder, Darkroom.Name(when, place, again, ".mp4"))) || File.Exists(Path.ChangeExtension(path, ".avi"))) again++;
+            return FilmMaker.Make(kind => Path.ChangeExtension(path, kind), wide, high, rate, what => Plugin.Logger.LogWarning(what), look);
         });
-        (_pace, _ends, _began, _noteUntil) = (new FilmPace(rate), false, Time.unscaledTime, 0f);
-        ActionLog.Did($"video started, {rate} pictures a second");
+        (_pace, _ends, _began, _firstSeen, _noteUntil) = (new FilmPace(rate), false, Time.unscaledTime, 0, 0f);
+        ActionLog.Did($"video started, {wide} x {high}, {rate} frames per second, brightness {look.Brightness:F2}, saturation {look.Saturation:F2}, stabilizer {Plugin.Settings.Steady.Value}, light {(Shines ? "on" : "off")}");
         return true;
     }
 
@@ -149,6 +175,11 @@ internal sealed class BackCamera
         if (!IsFilming) return;
         ActionLog.Did($"video ended after {Filmed:F1} s, {why}");
         (_ends, _endsBy) = (true, Time.unscaledTime + 1f);
+        if (_scope is { IsGone: false } scope)
+        {
+            scope.Resize(DrawnWide, DrawnHigh);
+            (_settle, _drawn) = (Settles, false);
+        }
         Tell("Saving the video");
     }
 
@@ -163,21 +194,23 @@ internal sealed class BackCamera
             _film = started.Result;
         }
         if (_film is not { } film) return false;
+        if (_firstSeen != 0) film.Began = _firstSeen;
         if (_reel != null)
         {
             try { _reel.Step(film); }
             catch (Exception e) { Plugin.Logger.LogWarning($"The video stopped: {e}"); EndFilm("it could not be read"); _endsBy = 0f; }
             if (film.Error != null) EndFilm("it could not be written");
-            else if (film.IsFull) EndFilm("the file cannot get any larger");
+            else if (Filmed >= FilmMaker.Longest || film.IsFull) EndFilm("it cannot get any longer");
             if (!_ends || _reel.Coming > 0 && Time.unscaledTime < _endsBy) return false;
             _reel.Drop();
             _reel = null;
+            DropCut();
             film.End();
         }
         if (!film.IsOver) return false;
         (_film, _pace) = (null, null);
         if (film.Error != null) { LoseFilm(film.Error); return true; }
-        ActionLog.Did($"video saved, {film.Pictures} pictures, {film.Path}");
+        ActionLog.Did($"video saved, {film.Pictures} pictures{(film.Silent == null ? " with sound" : "")}, {film.Path}");
         Tell($"Saved: {Path.GetFileName(film.Path)}");
         return true;
     }
@@ -186,9 +219,36 @@ internal sealed class BackCamera
     {
         Plugin.Logger.LogWarning($"The video could not be saved in {Films}: {why?.Message}");
         Tell("The video could not be saved");
+        if (!_ends && _scope is { IsGone: false } scope) scope.Resize(DrawnWide, DrawnHigh);
         _reel?.Drop();
+        DropCut();
         _film?.End();
         (_reel, _film, _pace, _ends) = (null, null, null, false);
+    }
+
+    private void DropCut()
+    {
+        if (_cut != null) { _cut.Release(); UnityEngine.Object.Destroy(_cut); }
+        _cut = null;
+    }
+
+    /// <summary>What the player's colour settings of the game do. In the viewfinder they are seen anyway, a file needs them in it.</summary>
+    private static PictureLook Look()
+    {
+        try
+        {
+            GradingPostFX? own = EFT.CameraControl.CameraManager.Instance.Camera.GetComponent<GradingPostFX>();
+            if (own == null || !own.enabled) return PictureLook.Plain;
+#if NETFRAMEWORK
+            var with = LooseCall.Get(own, "_material") as Material;
+#else
+            Material? with = own._material;
+#endif
+            if (with != null)
+                return PictureLook.Of(with.GetFloat("_Brightness"), with.GetFloat("_Saturation"), with.GetFloat("_Colourfulness"));
+        }
+        catch (Exception e) { Plugin.Logger.LogWarning($"The game's colour settings could not be read, pictures are without them: {e.Message}"); }
+        return PictureLook.Plain;
     }
 
     /// <summary>The game is being closed: the video gets a moment to be finished.</summary>
@@ -213,9 +273,16 @@ internal sealed class BackCamera
     public bool Update(Vector3 eyes, Vector3 lens, Quaternion way, float dt)
     {
         bool news = UpdatePhoto() | UpdateFilm();
+        if (_again) Repair();
         if (_scope is not { } scope) return news;
         Camera camera = scope.Camera;
         scope.Before();
+        PdaFlash flash = Plugin.Settings.Flash.Value;
+        Shines = TakesVideos && Darkroom.Shines(flash, _seen, Shines && flash == _shinesFor);
+        _shinesFor = flash;
+        // In every frame, also when none is drawn: it has to know how the view moves.
+        (System.Numerics.Vector3 calm, System.Numerics.Quaternion calmly) = _steady.Update(TakesVideos ? Plugin.Settings.Steady.Value : PdaSteady.Off, new(eyes.x, eyes.y, eyes.z), new(lens.x, lens.y, lens.z), new(way.x, way.y, way.z, way.w), Zoom, dt);
+        (lens, way) = (new Vector3(calm.X, calm.Y, calm.Z), new Quaternion(calmly.X, calmly.Y, calmly.Z, calmly.W));
         if (_drawn)
         {
             // What was drawn in the frame before.
@@ -227,8 +294,17 @@ internal sealed class BackCamera
                 Measure(scope.Picture);
                 // About what the film's curve makes of the middle tones.
                 _copy!.color = Color.white * (1.45f * _exposure);
-                Copy(scope.Picture, _view!, _copy);
-                if (IsFilming && _pace!.At(_drawnAt) is { } place) _reel?.Ask(place);
+                if (IsFilming && _cut != null)
+                {
+                    Copy(scope.Picture, _cut, _copy);
+                    Copy(_cut, _view!);
+                }
+                else Copy(scope.Picture, _view!, _copy);
+                if (IsFilming && _pace!.At(_drawnAt) is { } place)
+                {
+                    if (_firstSeen == 0) _firstSeen = _drawnBy;
+                    _reel?.Ask(place);
+                }
                 news = true;
             }
         }
@@ -237,7 +313,7 @@ internal sealed class BackCamera
         if (camera.enabled != due) camera.enabled = due;
         if (!due) return news;
         _next = Mathf.Max(_next + 1f / (IsFilming ? _pace!.Rate : Live), Time.unscaledTime - 0.05f);
-        (_drawn, _drawnAt) = (true, Time.unscaledTime);
+        (_drawn, _drawnAt, _drawnBy) = (true, Time.unscaledTime, FilmMaker.Now);
         // Not through the wall that the player stands at.
         Vector3 at = lens + way * Vector3.forward * Ahead, there = at - eyes;
         if (Physics.Raycast(eyes, there.normalized, out RaycastHit wall, there.magnitude + 0.12f, SkySense.Walls)) at = eyes + there.normalized * Mathf.Max(0.05f, wall.distance - 0.12f);
@@ -271,9 +347,44 @@ internal sealed class BackCamera
         if (read == null) return;
         byte[] seen = read();
         _seen = Darkroom.Stops(seen, MeterWide * MeterHigh);
-        _dark = _seen == null ? _dark + 1 : 0;
-        if (_dark == 3) Plugin.Logger.LogWarning("The camera's picture is empty, something keeps it from being drawn");
+        if (_seen != null)
+        {
+            if (_dark >= 2 || _without > 0 && !_worked) { _worked = true; Plugin.Logger.LogInfo($"The camera has a picture{(_without > 0 ? $", {Compat.SecondView.Steps[_without]}" : " again")}"); }
+            _dark = 0;
+        }
+        else if (++_dark == 2 && !_gaveUp)
+        {
+            _again = true;
+            Plugin.Logger.LogWarning($"The camera's picture is empty, {Darkroom.Broken(seen, MeterWide * MeterHigh):P0} of it are broken numbers. On the camera: {_scope?.Parts()}");
+        }
         if (Darkroom.Exposure(seen, MeterWide * MeterHigh) is { } exposure) _goal = exposure;
+    }
+
+    /// <summary>
+    /// Nothing at all in the picture is never the dark, there is always a little light. Something in the game or in another mod does not get along with this camera, and
+    /// has spoiled it. So it is made anew with one thing less each time until there is a picture: at the end it is a plain camera.
+    /// </summary>
+    private void Repair()
+    {
+        // Not in the middle of a photo or a video.
+        if (_scope is not { } old || _pace != null || IsBusy) return;
+        _again = false;
+        int next = _without + 1;
+        if (next >= Compat.SecondView.Steps.Length)
+        {
+            (next, _gaveUp) = (0, true);
+            Plugin.Logger.LogWarning("The camera stays dark whatever it does without");
+        }
+        try
+        {
+            old.Rest();
+            if (Compat.WorldCamera.Make(DrawnWide, DrawnHigh, next) is not { } made) { old.Wake(); return; }
+            old.Destroy();
+            (_scope, _kept, _without, _worked) = (made, made, next, false);
+            Plugin.Logger.LogInfo($"The camera is made anew{(next > 0 ? $", {Compat.SecondView.Steps[next]}" : "")}: {made.Wake()}");
+        }
+        catch (Exception e) { Plugin.Logger.LogWarning($"The camera could not be made anew: {e}"); }
+        (_settle, _drawn, _dark, _nextMeter) = (Settles, false, 0, 0f);
     }
 
     private void Take(Compat.WorldCamera scope)
@@ -281,10 +392,10 @@ internal sealed class BackCamera
         RenderTexture picture = scope.Picture;
         _shoots = false;
         _flash.Off();
-        _photo = Made(null, picture.width, picture.height, RenderTextureFormat.ARGBHalf);
+        _photo = Made(null, _size.Wide, _size.High, RenderTextureFormat.ARGBHalf);
         Copy(picture, _photo);
         _reads = new Compat.PictureReader(_photo);
-        scope.Resize(Wide, High);
+        scope.Resize(DrawnWide, DrawnHigh);
         _settle = Settles;
     }
 
@@ -299,10 +410,11 @@ internal sealed class BackCamera
             _reads = null;
             if (read == null) { DropPhoto(); ActionLog.Did("photo could not be read"); Tell("The photo did not work out"); return true; }
             DateTime when = DateTime.Now;
+            PictureLook look = Look();
             _saves = Task.Run(() =>
             {
                 byte[] seen = read();
-                return (Darkroom.Develop(seen, wide, high) is { } photo ? Darkroom.Save(photo, wide, high, folder, when, place) : null, Darkroom.Exposure(seen, wide * high, 37));
+                return (Darkroom.Develop(seen, wide, high, look) is { } photo ? Darkroom.Save(Darkroom.Sharpened(photo, wide, high), wide, high, folder, when, place) : null, Darkroom.Exposure(seen, wide * high, 37));
             });
             return false;
         }
@@ -345,7 +457,7 @@ internal sealed class BackCamera
     {
         EndFilm("the camera is closed");
         Compat.WorldCamera? scope = _scope;
-        (_scope, _shoots, _drawn) = (null, false, false);
+        (_scope, _shoots, _drawn, Shines) = (null, false, false, false);
         _flash.Off();
         if (scope == null) return;
         try { scope.Rest(); }
@@ -365,6 +477,7 @@ internal sealed class BackCamera
         _flash.Destroy();
         // What has been filmed so far becomes a file, the threads for that go on by themselves.
         _reel?.Drop();
+        DropCut();
         _film?.End();
         _starts?.ContinueWith(started => { if (!started.IsFaulted) started.Result.End(); });
         (_reel, _film, _starts, _pace, _ends) = (null, null, null, null, false);

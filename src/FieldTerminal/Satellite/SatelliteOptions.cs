@@ -30,15 +30,15 @@ internal sealed class SatelliteOptions
     {
         static AcceptableValueRange<float> Range(float least, float most) => new(least, most);
         _show = c.Bind(Main, "Show", SatellitePreset.Navigation, "What is on the map. Navigation: you, your team, exits, transits, quests and airdrops. Loot: also loot, containers and doors you have keys for. Everything: all of it, enemies too. Own: what you switch on and off yourself. Changing a single switch goes to Own.");
-        Turn = c.Bind(Main, "Which way is up", SatelliteTurn.NorthUp, "North up: the map stays still and your arrow turns. With me: the map turns, and up is where you look.");
-        ZoomIndoors = c.Bind(Main, "Closer indoors", true, "Zooms in when you go into a building and back out when you leave it.");
-        Floor = c.Bind(Main, "Floor", SatelliteFloor.MyFloor, "Which floor of the building you are in is shown. When you are outside, a chosen floor is that of the building in the middle of the map.");
-        Around = c.Bind(Main, "Light around a floor", 0.6f, new ConfigDescription("How bright the rest of the map stays while a floor is shown.", Range(0.1f, 1f)));
-        Brightness = c.Bind(Main, "Brightness", 1f, new ConfigDescription("How bright the photographs are.", Range(0.5f, 1.8f)));
-        _marks = c.Bind(Main, "Size of signs", 1f, new ConfigDescription("Size of everything drawn on the map.", Range(0.6f, 1.8f)));
-        _names = c.Bind(Main, "Size of names", 1f, new ConfigDescription("Size of the letters on the map.", Range(0.7f, 1.6f)));
-        Pace = c.Bind(Main, "Movement", SatellitePace.Normal, "How often the map moves on: 8, 15 or 30 times a second. Fewer is easier on slow computers.");
-        _worth = c.Bind(Loot, "Least value", SatelliteWorth.From50k, "Loot and containers worth less than this are left out. Things on your wishlist are always shown.");
+        Turn = c.Bind(Main, "Which way is up", SatelliteTurn.NorthUp, Settings.Inside("North up: the map stays still and your arrow turns. With me: the map turns, and up is where you look."));
+        ZoomIndoors = c.Bind(Main, "Closer indoors", true, Settings.Inside("Zooms in when you go into a building and back out when you leave it."));
+        Floor = c.Bind(Main, "Floor", SatelliteFloor.MyFloor, Settings.Inside("Which floor of the building you are in is shown. When you are outside, a chosen floor is that of the building in the middle of the map."));
+        Around = c.Bind(Main, "Light around a floor", 0.6f, Settings.Inside("How bright the rest of the map stays while a floor is shown.", Range(0.1f, 1f)));
+        Brightness = c.Bind(Main, "Brightness", 1f, Settings.Inside("How bright the photographs are.", Range(0.5f, 1.8f)));
+        _marks = c.Bind(Main, "Size of signs", 1f, Settings.Inside("Size of everything drawn on the map.", Range(0.6f, 1.8f)));
+        _names = c.Bind(Main, "Size of names", 1f, Settings.Inside("Size of the letters on the map.", Range(0.7f, 1.6f)));
+        Pace = c.Bind(Main, "Movement", SatellitePace.Normal, Settings.Inside("How often the map moves on: 8, 15 or 30 times a second. Fewer is easier on slow computers."));
+        _worth = c.Bind(Loot, "Least value", SatelliteWorth.From50k, Settings.Inside("Loot and containers worth less than this are left out. Things on your wishlist are always shown."));
 
         _options.Add(PdaOption.Choice(Tab(Main), "Show", () => _show.Value, v => _show.Value = v).Quick());
         _options.Add(PdaOption.Choice(Tab(Main), "Up is", () => Turn.Value, v => Turn.Value = v, SatelliteChoice.Name));
@@ -146,13 +146,13 @@ internal sealed class SatelliteOptions
 
     private void Kind(string section, SatelliteKind kind, string name, string text, bool quick = false)
     {
-        ConfigEntry<bool> e = _kinds[(int)kind] = File.Bind(section, name, SatelliteChoice.Has(SatellitePreset.Navigation, kind), text + " Only used when Show is set to Own.");
+        ConfigEntry<bool> e = _kinds[(int)kind] = File.Bind(section, name, SatelliteChoice.Has(SatellitePreset.Navigation, kind), Settings.Inside(text + " Only used when Show is set to Own."));
         _options.Add(PdaOption.Switch(Tab(section), name, () => Has(kind), on => Own(() => e.Value = on)).Quick(quick));
     }
 
     private void Extra(string section, MapExtra extra, string name, string text, bool quick = false)
     {
-        ConfigEntry<bool> e = _extras[(int)extra] = File.Bind(section, name, SatelliteChoice.Has(SatellitePreset.Navigation, extra), text + " Only used when Show is set to Own.");
+        ConfigEntry<bool> e = _extras[(int)extra] = File.Bind(section, name, SatelliteChoice.Has(SatellitePreset.Navigation, extra), Settings.Inside(text + " Only used when Show is set to Own."));
         _options.Add(PdaOption.Switch(Tab(section), name, () => Has(extra), on => Own(() => e.Value = on)).Quick(quick));
     }
 

@@ -42,6 +42,9 @@ public static class Darkroom
     /// <param name="stops">How bright the last picture was, null when nothing was to be seen in it.</param>
     public static bool Flashes(PdaFlash flash, float? stops) => flash == PdaFlash.On || flash == PdaFlash.Automatic && stops is null or < -3.8f;
 
+    /// <summary>Whether the light stays on while videos are taken. Automatic: once it had to come on it stays, because with it there is light enough.</summary>
+    public static bool Shines(PdaFlash flash, float? stops, bool before) => flash == PdaFlash.On || flash == PdaFlash.Automatic && (before || stops is < -3.8f);
+
     /// <summary>What a file has to say for this much light.</summary>
     public static float Written(float light) => light <= 0.0031308f ? 12.92f * light : 1.055f * MathF.Pow(light, 1f / 2.4f) - 0.055f;
 
@@ -68,14 +71,25 @@ public static class Darkroom
         return most < 1e-5f ? null : (float)(sum / count);
     }
 
+    /// <summary>How much of a picture is no number at all, 0 to 1. The screen shows that as black too, but it comes from a broken sum and not from the dark.</summary>
+    public static float Broken(byte[] seen, int points)
+    {
+        int count = Math.Min(points, seen.Length / 8), broken = 0;
+        for (int i = 0; i < count; i++)
+            for (int k = 0; k < 3; k++)
+                if ((seen[i * 8 + 2 * k + 1] & 0x7C) == 0x7C) { broken++; break; }
+        return count == 0 ? 0f : (float)broken / count;
+    }
+
     /// <param name="seen">Red, green, blue and alpha of each point as half numbers, two bytes each, the lowest row first.</param>
     /// <returns>Red, green and blue of each point, the highest row first. Null when the lens saw nothing at all.</returns>
-    public static byte[]? Develop(byte[] seen, int wide, int high)
+    public static byte[]? Develop(byte[] seen, int wide, int high, PictureLook? look = null)
     {
         if (seen.Length < wide * high * 8) throw new ArgumentException($"{seen.Length} bytes are too few for {wide} x {high}");
         if (Exposure(seen, wide * high, 37) is not { } exposure) return null;
+        look ??= PictureLook.Plain;
         var tones = new byte[65536];
-        for (int i = 0; i < tones.Length; i++) tones[i] = (byte)(255f * Written(Curve((HalfNumber.Of((ushort)i) is > 0f and var v ? Math.Min(v, 64f) : 0f) * exposure)) + 0.5f);
+        for (int i = 0; i < tones.Length; i++) tones[i] = (byte)(255f * Written(Math.Min(1f, Curve((HalfNumber.Of((ushort)i) is > 0f and var v ? Math.Min(v, 64f) : 0f) * exposure) * look.Brightness)) + 0.5f);
         var photo = new byte[wide * high * 3];
         for (int y = 0, to = 0; y < high; y++)
             for (int x = 0, from = (high - 1 - y) * wide * 8; x < wide; x++, from += 8)
@@ -84,7 +98,28 @@ public static class Darkroom
                 photo[to++] = tones[seen[from + 2] | seen[from + 3] << 8];
                 photo[to++] = tones[seen[from + 4] | seen[from + 5] << 8];
             }
+        if (Math.Abs(look.Saturation - 1f) >= 0.005f)
+            for (int i = 0; i < photo.Length; i += 3)
+            {
+                float grey = 0.2126f * photo[i] + 0.7152f * photo[i + 1] + 0.0722f * photo[i + 2];
+                for (int k = 0; k < 3; k++) photo[i + k] = (byte)Math.Clamp(grey + (photo[i + k] - grey) * look.Saturation + 0.5f, 0f, 255f);
+            }
         return photo;
+    }
+
+    /// <summary>A little crisper, without bright rims: every point goes away from its neighbours by an eighth of what it differs from them, all three colours alike.</summary>
+    public static byte[] Sharpened(byte[] photo, int wide, int high)
+    {
+        var crisp = (byte[])photo.Clone();
+        int row = wide * 3;
+        int Light(int at) => 54 * photo[at] + 183 * photo[at + 1] + 19 * photo[at + 2] >> 8;
+        for (int y = 1; y < high - 1; y++)
+            for (int x = 1, at = y * row + 3; x < wide - 1; x++, at += 3)
+            {
+                int more = Math.Clamp(4 * Light(at) - Light(at - 3) - Light(at + 3) - Light(at - row) - Light(at + row) >> 3, -14, 14);
+                if (more != 0) for (int k = 0; k < 3; k++) crisp[at + k] = (byte)Math.Clamp(photo[at + k] + more, 0, 255);
+            }
+        return crisp;
     }
 
     /// <summary>For example 2026-12-27_18-05-33_Customs.png.</summary>

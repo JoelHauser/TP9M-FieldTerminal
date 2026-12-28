@@ -244,7 +244,7 @@ internal sealed class PdaScreen
         _context = new ContextBar(this, _over, Skin.Context, _actions);
         _foot = new FootBar(this, _over, Skin.Foot);
         // Over all of it.
-        Viewfinder = new CameraView(this, _over, _actions.Shoot, _actions.CameraZoom, _actions.CloseCamera, _actions.Flash, _actions.CameraKind, Viewfinder);
+        Viewfinder = new CameraView(this, _over, _actions.Shoot, _actions.CameraZoom, _actions.CloseCamera, _actions.Flash, _actions.CameraKind, _actions.Steady, Viewfinder);
         Show(_page);
 
         stats?.Destroy();
@@ -274,20 +274,6 @@ internal sealed class PdaScreen
         switch (s.Kind)
         {
             case PdaInterface.Zone: Picture(on, _lines, 0f, 0f, PageWidth, PageHeight, Palette.Edge); break;
-            case PdaInterface.Dossier:
-                // A sheet in a folder, with a second one looking out from under it. Its window is part of the sheet, so the sheet is drawn around it.
-                Box(on, 9f, 285f, 363f, 1.8f, Palette.Panel);
-                Box(on, SheetLeft, SheetTop, SheetRight - SheetLeft, s.Top - SheetTop, Palette.Ink);
-                Box(on, SheetLeft, s.Bottom, SheetRight - SheetLeft, SheetBottom - s.Bottom, Palette.Ink);
-                Box(on, SheetLeft, s.Top, s.Left - SheetLeft, s.High, Palette.Ink);
-                Box(on, s.Right, s.Top, SheetRight - s.Right, s.High, Palette.Ink);
-                Outline(on, SheetLeft, SheetTop, SheetRight - SheetLeft, SheetBottom - SheetTop, Palette.Line, 0.8f, Palette.Edge);
-                // Headed paper: a thick and a thin line in red under the name of the place.
-                title = Palette.Text;
-                Box(on, s.Left, 23.4f, s.BarRight - s.Left, 1.6f, Palette.Accent);
-                Box(on, s.Left, 26.2f, s.BarRight - s.Left, 0.7f, Palette.Accent);
-                Box(on, s.Left, s.Bottom + 1.2f, s.BarRight - s.Left, 0.7f, Palette.Line);
-                break;
             case PdaInterface.Handheld:
                 Box(on, 0f, 0f, PageWidth, 19f, Palette.Accent);
                 Image small = Box(on, 6f, 4f, 12f, 11f, Palette.Raised);
@@ -326,21 +312,18 @@ internal sealed class PdaScreen
             }
         });
         TextMeshProUGUI At(Spot at, float size, Color color, TextAlignmentOptions align, string text = "") => Text(on, at.X, at.Y, at.Wide, at.High, size, color, align, text);
-        _placeName = At(s.Place, s.IsDossier ? 15.5f : 12.5f, title, s.PlaceAlign);
+        _placeName = At(s.Place, 12.5f, title, s.PlaceAlign);
         _placeName.overflowMode = TextOverflowModes.Ellipsis;
         _clock = At(s.Clock, s.HasRail ? 14f : 12.5f, clock, s.ClockAlign);
         _raid = At(s.Raid, s.HasRail ? 14f : 12.5f, Palette.Text, s.HasRail ? TextAlignmentOptions.Center : TextAlignmentOptions.Right);
-        _raidName = At(s.HasRail ? s.Raid with { Y = s.Raid.Y - 12f, High = 13f } : s.Raid with { X = s.Raid.X - 74f, Wide = 74f }, s.HasRail ? 10f : 11f, s.IsDossier ? Palette.Text : Palette.Ash,
+        _raidName = At(s.HasRail ? s.Raid with { Y = s.Raid.Y - 12f, High = 13f } : s.Raid with { X = s.Raid.X - 74f, Wide = 74f }, s.HasRail ? 10f : 11f, Palette.Ash,
             s.HasRail ? TextAlignmentOptions.Center : TextAlignmentOptions.Right, s.HasRail ? "Raid ends" : "Raid ends in");
         _raidName.enabled = false;
     }
 
-    // The sheet of paper of the dossier.
-    private const float SheetLeft = 5f, SheetTop = 4f, SheetRight = 374f, SheetBottom = 284f;
-
     private static void Outline(Transform on, float x, float y, float width, float height, Color first, float thick, Color? second = null) => Skin.Lines(Place(on, x, y, width, height), first, second ?? first, thick);
 
-    /// <summary>The five pages: slanted on top, as cards at the bottom, as signs on the left, or as the dividers of a folder on the right.</summary>
+    /// <summary>The five pages: slanted on top, as cards at the bottom, or as signs on the left.</summary>
     private void MakeTabs(RectTransform on)
     {
         const float slant = 8f;
@@ -352,7 +335,7 @@ internal sealed class PdaScreen
             var page = (PdaPage)i;
             Spot at = Skin.Kind switch
             {
-                PdaInterface.Zone => new(x, 3f, wide[i], 21f), PdaInterface.Dossier => new(SheetRight - 1.2f, 6f + i * 43.5f, 56f, 41f), PdaInterface.Handheld => new(x, Skin.Bottom + 1f, wide[i], 18f), _ => new(0f, 3f + i * 45f, 50f, 43f),
+                PdaInterface.Zone => new(x, 3f, wide[i], 21f), PdaInterface.Handheld => new(x, Skin.Bottom + 1f, wide[i], 18f), _ => new(0f, 3f + i * 45f, 50f, 43f),
             };
             Graphic?[] back, edges = [];
             Image top;
@@ -372,8 +355,7 @@ internal sealed class PdaScreen
                 Image ground = Box(on, at.X, at.Y, at.Wide, at.High, Palette.Raised);
                 back = [ground];
                 if (Skin.IsHandheld) Skin.Edge(ground);
-                if (Skin.IsDossier) edges = Outer(on, at);
-                top = Skin.IsField ? Box(on, 0f, at.Y, 2.6f, at.High, Palette.Accent) : Skin.IsDossier ? Box(on, at.X + at.Wide - 3.4f, at.Y + 0.8f, 2.6f, at.High - 1.6f, Palette.Accent) : Box(on, at.X + 1f, at.Y - 1.2f, at.Wide - 2f, 2.4f, Palette.Raised);
+                top = Skin.IsField ? Box(on, 0f, at.Y, 2.6f, at.High, Palette.Accent) : Box(on, at.X + 1f, at.Y - 1.2f, at.Wide - 2f, 2.4f, Palette.Raised);
                 if (Skin.HasRail)
                 {
                     sign = Picture(on, _signs, at.X + 15.5f, at.Y + 4.5f, 20f, 20f, Palette.Ash);
@@ -386,14 +368,11 @@ internal sealed class PdaScreen
             Tab tab = _tabs[i] = new Tab { Back = back, Edges = edges, Top = top, Sign = sign, Text = Text(on, text.X, text.Y, text.Wide, text.High, size, Palette.Ash, TextAlignmentOptions.Center, name) };
             // A little wider than it looks: up to the edge of the screen, and down to it on the handheld.
             Spot hit = Skin.IsZone ? new(at.X + slant / 2f, 0f, at.Wide - slant, at.Y + at.High) : at;
-            Buttons.Add(new ScreenButton(() => $"tab {name}", hit.X, hit.Y, hit.Wide, hit.High, () => true, () => _actions.Open(page)) { Hover = over => { tab.Over = over; ColourTabs(); } });
+            Buttons.Add(new ScreenButton(() => $"tab {name}", hit.X, hit.Y, hit.Wide, hit.High, () => true, () => _actions.Open(page)) { Does = DeviceUnit.For(page), Hover = over => { tab.Over = over; ColourTabs(); } });
             if (page == PdaPage.Notices) _unread = Skin.HasRail ? Box(on, at.X + 38f, at.Y + 5f, 5f, 5f, Palette.Rust) : Box(on, at.X + at.Wide - (Skin.IsZone ? 13f : 8f), at.Y + 4f, 4f, 4f, Palette.Rust);
         }
         _unread.enabled = false;
     }
-
-    /// <summary>The three outer edges of a divider. Towards the sheet it is open, so the shown one is one piece with it.</summary>
-    private static Graphic?[] Outer(Transform on, Spot at) => [Box(on, at.X, at.Y, at.Wide, 0.8f, Palette.Line), Box(on, at.X, at.Y + at.High - 0.8f, at.Wide, 0.8f, Palette.Line), Box(on, at.X + at.Wide - 0.8f, at.Y, 0.8f, at.High, Palette.Line)];
 
     private readonly Image _shade;
     private float _light = -1f;
@@ -401,8 +380,6 @@ internal sealed class PdaScreen
     /// <summary>1 is normal. Returns true when it changed.</summary>
     public bool SetLight(float light)
     {
-        // The plain glass has no light of its own to change, so there the page itself follows, in steps: it is drawn again for each.
-        if (!_mirrors) light *= Mathf.Round(RoomLight.Now * 20f) / 20f;
         if (Mathf.Approximately(light, _light)) return false;
         _light = light;
         _shade.color = new Color(0f, 0f, 0f, 1f - Mathf.Clamp01(Palette.Light * light));
@@ -429,7 +406,7 @@ internal sealed class PdaScreen
     /// <param name="body">The way the player's body faces, upright.</param>
     public void UpdateGlass(Camera camera, Quaternion body, float dt)
     {
-        _room.Update(camera, dt);
+        _room.Update(camera);
         float hidden = _mirrors ? Shadow.Update(_glass[_shownGlass], Unit.Screen.Width, Unit.Screen.Height, camera, body, dt) : 0f;
         foreach (Glass surface in _surface) surface.Update(camera, hidden, dt);
     }
@@ -555,7 +532,6 @@ internal sealed class PdaScreen
             bool shown = i == (int)_page;
             (Color ground, Color text) = Skin.Kind switch
             {
-                PdaInterface.Dossier => (shown ? Palette.Ink : tab.Over ? Palette.Raised : Palette.Panel, shown ? Palette.Accent : tab.Over ? Palette.Text : Palette.Soft),
                 PdaInterface.Handheld => (shown || tab.Over ? Palette.Raised : Palette.Panel, shown || tab.Over ? Palette.Text : Palette.Soft),
                 PdaInterface.Field => (shown ? Palette.Raised : tab.Over ? Palette.Case : Palette.Panel, shown ? Palette.Accent : tab.Over ? Palette.Text : Palette.Ash),
                 _ => (shown ? Palette.Raised : tab.Over ? Palette.Panel : Palette.Case, shown ? Palette.Bright : tab.Over ? Palette.Text : Palette.Ash),

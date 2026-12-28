@@ -28,10 +28,11 @@ internal sealed class WorldCamera
     public bool IsGone => _thing == null || Camera == null || Picture == null;
 
     /// <summary>Null: the game is not ready for it.</summary>
-    public static WorldCamera? Make(int wide, int high) =>
-        CameraManager.Exist && CameraManager.Instance.OpticCameraManager?.Camera is { } scope && scope != null && CameraManager.Instance.Camera is { } eye && eye != null ? new WorldCamera(scope, eye, wide, high) : null;
+    /// <param name="without">What it does without, see SecondView.Steps.</param>
+    public static WorldCamera? Make(int wide, int high, int without) =>
+        CameraManager.Exist && CameraManager.Instance.OpticCameraManager?.Camera is { } scope && scope != null && CameraManager.Instance.Camera is { } eye && eye != null ? new WorldCamera(scope, eye, wide, high, without) : null;
 
-    private WorldCamera(Camera scope, Camera eye, int wide, int high)
+    private WorldCamera(Camera scope, Camera eye, int wide, int high, int without)
     {
         // Below something that is switched off nothing of the copy wakes up before it is finished.
         var nursery = new GameObject("FieldTerminal nursery") { hideFlags = HideFlags.HideAndDontSave };
@@ -59,7 +60,7 @@ internal sealed class WorldCamera
             Camera.aspect = (float)wide / high;
             _thing.transform.SetParent(null, false);
             _thing.transform.localScale = UnityEngine.Vector3.one;
-            _view = new SecondView(Camera);
+            _view = new SecondView(Camera, without);
         }
         catch (Exception)
         {
@@ -75,6 +76,18 @@ internal sealed class WorldCamera
     {
         _thing!.SetActive(true);
         return _view.Enter();
+    }
+
+    /// <summary>What sits on it, for the log: its own parts, and what the game and other mods have hung on it.</summary>
+    public string Parts()
+    {
+        if (IsGone) return "nothing";
+        var parts = _thing!.GetComponents<MonoBehaviour>().Where(p => p != null).Select(p => NameOf(p) + (p.enabled ? "" : " (off)")).ToList();
+#if NETFRAMEWORK
+        foreach (UnityEngine.Rendering.CameraEvent when in Enum.GetValues(typeof(UnityEngine.Rendering.CameraEvent)))
+            foreach (UnityEngine.Rendering.CommandBuffer work in Camera.GetCommandBuffers(when)) parts.Add($"{when}: {work.name}");
+#endif
+        return string.Join(", ", parts);
     }
 
     /// <summary>At the beginning of the PDA's part of a frame.</summary>

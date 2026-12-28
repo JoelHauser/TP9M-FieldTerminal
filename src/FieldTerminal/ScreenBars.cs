@@ -35,7 +35,7 @@ internal sealed class ContextBar
         _side = screen.Text(canvas, x + width - 130f, y, 128f, height, Size, Palette.Ash, TextAlignmentOptions.Right);
         // On a layer of its own: its buttons are made later, and would lie over the pointer.
         _segments = new SegmentBar(screen, PdaScreen.Place(canvas, 0f, 0f, PdaScreen.PageWidth, PdaScreen.PageHeight), x, y, height, width);
-        screen.Buttons.Add(new ScreenButton(() => $"picked task above the map: {screen.Tasks.Selected?.Name}", x, y, width - 100f, height, () => screen.Page == PdaPage.Map && _hasTask, () => actions.Open(PdaPage.Tasks)) { Hover = over => _over = over });
+        screen.Buttons.Add(new ScreenButton(() => $"picked task above the map: {screen.Tasks.Selected?.Name}", x, y, width - 100f, height, () => screen.Page == PdaPage.Map && _hasTask, () => actions.Open(PdaPage.Tasks)) { Does = Deed.Page, Hover = over => _over = over });
     }
 
     public void Show(PdaScreen screen, in PageState now)
