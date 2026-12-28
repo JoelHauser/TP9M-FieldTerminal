@@ -152,6 +152,7 @@ With the PDA in one hand, `R` reloads your pistol as usual. All keys can be chan
 | Mod | What for |
 |---|---|
 | [Satellite](https://github.com/mrfums/satellite/releases) | Pictures from above, instead of the drawn map |
+| [Flogger](https://sp-mod.com/mod/3227/flogger) by Fums | Its Quick sell line works on the PDA too |
 | [Continuous Load Ammo](https://github.com/ozen-m/SPT-ContinuousLoadAmmo) | The PDA makes way when you load a magazine |
 | [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) | The pistol is held beside the PDA, SPT 4.1 only |
 
