@@ -258,6 +258,8 @@ public sealed partial class PdaController : MonoBehaviour
         Plugin.Settings.Save(true);
     }
 
+    private void LateUpdate() => PdaInInventory.KeepNames();
+
     private void Update()
     {
         _work.NextFrame(Time.unscaledDeltaTime);

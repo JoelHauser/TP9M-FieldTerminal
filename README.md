@@ -68,6 +68,8 @@ A worn, metal-cased PDA in the style of the Zone that you take out during a raid
 |---|---|
 | [SMOKER](https://github.com/JoelHauser/Smoker) 2.1.1 or newer | Smoking while you use the PDA. 2.1.1 is not out yet; with 2.1.0 this part stays off. |
 | [Continuous Load Ammo](https://github.com/ozen-m/SPT-ContinuousLoadAmmo) | Load a magazine with the PDA out: it is put away first, and your weapon comes back when the magazine is done. |
+| [UI Fixes](https://github.com/tyfon7/UIFixes) | The PDA keeps its name on its icon, and a tag you give it is shown as you set it there. |
+| Flogger | Its Quick sell line in the PDA's menu is short. |
 | [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul/releases) (SPT 4.1 only) | The handgun is held beside the PDA while that is out, and goes back to its stance afterwards. |
 
 The mod has a small server part that adds the PDA to Prapor. It replaces the original TP9M-FieldTerminal.
@@ -158,7 +160,7 @@ The sources of the model, sounds and hand poses are here too:
 
 ## Tests
 
-The rules that need no game are tested automatically (278 tests, all pass for 1.1.0 on both SPT 5.0 and SPT 4.1). This still has to be seen in a raid with 1.1.0:
+The rules that need no game are tested automatically (279 tests, all pass for 1.1.0 on both SPT 5.0 and SPT 4.1). This still has to be seen in a raid with 1.1.0:
 
 - [ ] The PDA in the backpack, in the secure container and in a case: it comes out, and the battery change works
 - [ ] The charge on the PDA's icon in the inventory: as the battery drains, after a change, and without a battery
