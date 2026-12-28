@@ -118,7 +118,7 @@ internal sealed class FirstRuns
         foreach (int table in (int[])[plain, made])
         for (int i = 1; i < 100000; i++)
         {
-            Type? type = null;
+            Type? type;
             try { type = own.ResolveType(table + i); }
             catch (ArgumentOutOfRangeException) { break; } // the end of the table
             catch (Exception) { continue; } // of a mod that is not there, or stands for any
@@ -138,7 +138,7 @@ internal sealed class FirstRuns
         foreach (int table in (int[])[plain, made])
         for (int i = 1; i < 100000; i++)
         {
-            MethodBase? method = null;
+            MethodBase? method;
             try { method = own.ResolveMethod(table + i); }
             catch (ArgumentOutOfRangeException) { break; }
             catch (Exception) { continue; } // a field, or something that is not there

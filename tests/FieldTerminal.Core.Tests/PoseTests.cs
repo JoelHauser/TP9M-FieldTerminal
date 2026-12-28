@@ -22,7 +22,7 @@ internal static class PoseTests
     private static PosePlayer Player() => new(
         draw: new PoseTimeline([new(0f, At(0f, weight: 0f), Ease.Linear), new(1f, At(-10f, belt: 1f), Ease.Linear), new(2f, At(5f), Ease.Linear)]),
         putAway: new PoseTimeline([new(0f, At(5f), Ease.Linear), new(1f, At(-10f, belt: 1f), Ease.Linear), new(1.5f, At(0f, weight: 0f), Ease.Linear)]),
-        hold: At(5f), aim: At(9f), grabTime: 1f, releaseTime: 1f, aimSeconds: 0.5f);
+        hold: At(5f), grabTime: 1f, releaseTime: 1f);
 
     // As the PDA itself: every movement begins and ends at rest.
     private static PosePlayer Calm()
@@ -30,15 +30,15 @@ internal static class PoseTests
         var p = new PosePlayer(
             draw: new PoseTimeline([new(0f, At(0f, weight: 0f), Ease.Linear), new(1f, At(5f), Ease.Flow)]),
             putAway: new PoseTimeline([new(0f, At(5f), Ease.Linear), new(1f, At(-10f, belt: 1f), Ease.Flow), new(1.5f, At(0f, weight: 0f), Ease.Flow)]),
-            hold: At(5f), aim: At(9f), grabTime: 0.5f, releaseTime: 1f, aimSeconds: 0.5f);
+            hold: At(5f), grabTime: 0.5f, releaseTime: 1f);
         p.Draw(); Run(p, 2.5f); return p;
     }
 
     private static PosePlayer Holding() { var p = Player(); p.Draw(); Run(p, 2.5f); return p; }
 
-    private static void Run(PosePlayer p, float seconds, bool aiming = false)
+    private static void Run(PosePlayer p, float seconds)
     {
-        for (int i = 0; i < (int)Math.Round(seconds * 100f); i++) p.Update(0.01f, aiming);
+        for (int i = 0; i < (int)Math.Round(seconds * 100f); i++) p.Update(0.01f);
     }
 
     public static void Run(Action<string, Action> test)
@@ -92,7 +92,7 @@ internal static class PoseTests
         });
         test("turning back keeps the speed for a moment instead of stopping dead", () =>
         {
-            var p = Player(); p.Draw(); Run(p, 1.5f); float a = p.Current.X; p.Update(0.005f, false); float up = p.Current.X - a; p.PutAway(); a = p.Current.X; p.Update(0.005f, false);
+            var p = Player(); p.Draw(); Run(p, 1.5f); float a = p.Current.X; p.Update(0.005f); float up = p.Current.X - a; p.PutAway(); a = p.Current.X; p.Update(0.005f);
             Near(up, p.Current.X - a, 0.02f);
         });
         test("player starts hidden with no arm weight", () =>
@@ -107,13 +107,6 @@ internal static class PoseTests
             Run(p, 0.2f); True(p.DeviceVisible, "device in hand");
         });
         test("draw ends in the hold", () => { var p = Holding(); True(p.Phase == PosePhase.Holding, "holding"); Run(p, 0.4f); Near(5f, p.Current.X, 0.01f); True(p.DeviceVisible, "visible"); });
-        test("aiming blends to the aim pose and back", () =>
-        {
-            var p = Holding();
-            Run(p, 0.25f, aiming: true); Near(7f, p.Current.X, 0.1f);
-            Run(p, 0.4f, aiming: true); Near(9f, p.Current.X);
-            Run(p, 0.6f); Near(5f, p.Current.X);
-        });
         test("put away lets go at the belt and ends hidden", () =>
         {
             var p = Holding(); p.PutAway(); Run(p, 0.9f);
@@ -128,7 +121,7 @@ internal static class PoseTests
         });
         test("draw while drawing or holding does nothing", () =>
         {
-            var p = Player(); p.Draw(); Run(p, 1.5f); float x = p.Current.X; p.Draw(); p.Update(0f, false); Near(x, p.Current.X);
+            var p = Player(); p.Draw(); Run(p, 1.5f); float x = p.Current.X; p.Draw(); p.Update(0f); Near(x, p.Current.X);
             var h = Holding(); h.Draw(); True(h.Phase == PosePhase.Holding, "holding");
         });
         test("one-handed, it goes to the belt without coming nearer to the gun", () =>
@@ -155,7 +148,7 @@ internal static class PoseTests
                 if (p.Phase != PosePhase.Drawing || !p.DeviceVisible) continue;
                 float before = p.Current.X, highest = before;
                 p.PutAway();
-                for (int i = 0; i < 400 && p.DeviceVisible; i++) { p.Update(0.005f, false); highest = Math.Max(highest, p.Current.X); }
+                for (int i = 0; i < 400 && p.DeviceVisible; i++) { p.Update(0.005f); highest = Math.Max(highest, p.Current.X); }
                 True(highest <= before + 1.2f, $"from {t:F1} s it rose from {before:F2} to {highest:F2}");
             }
         });
@@ -171,15 +164,15 @@ internal static class PoseTests
             foreach (float at in new[] { 0.3f, 0.95f, 1.2f, 1.9f })
             {
                 var p = Player(); p.Draw(); Run(p, at); float x = p.Current.X;
-                p.PutAway(); p.Update(0.001f, false); Near(x, p.Current.X, 0.2f);
-                Run(p, 0.3f); x = p.Current.X; p.Draw(); p.Update(0.001f, false); Near(x, p.Current.X, 0.2f);
+                p.PutAway(); p.Update(0.001f); Near(x, p.Current.X, 0.2f);
+                Run(p, 0.3f); x = p.Current.X; p.Draw(); p.Update(0.001f); Near(x, p.Current.X, 0.2f);
             }
-            var a = Holding(); Run(a, 1f, aiming: true); a.PutAway(); a.Update(0.001f, true); Near(9f, a.Current.X, 0.2f);
+            var a = Holding(); a.PutAway(); a.Update(0.001f); Near(5f, a.Current.X, 0.2f);
         });
         test("cancelling a reach never shows the device", () =>
         {
             var p = Player(); p.Draw(); Run(p, 0.5f); p.PutAway();
-            for (int i = 0; i < 200; i++) { p.Update(0.01f, false); True(!p.DeviceVisible, "never visible"); }
+            for (int i = 0; i < 200; i++) { p.Update(0.01f); True(!p.DeviceVisible, "never visible"); }
             True(p.Phase == PosePhase.Hidden, "hidden");
         });
         test("drawing again with the device still in hand goes straight to the hold", () =>

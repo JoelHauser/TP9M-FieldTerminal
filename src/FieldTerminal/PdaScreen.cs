@@ -384,10 +384,9 @@ internal sealed class PdaScreen
                 x += at.Wide + 1.5f;
             }
             Tab tab = _tabs[i] = new Tab { Back = back, Edges = edges, Top = top, Sign = sign, Text = Text(on, text.X, text.Y, text.Wide, text.High, size, Palette.Ash, TextAlignmentOptions.Center, name) };
-            string known = TabNames[i];
             // A little wider than it looks: up to the edge of the screen, and down to it on the handheld.
             Spot hit = Skin.IsZone ? new(at.X + slant / 2f, 0f, at.Wide - slant, at.Y + at.High) : at;
-            Buttons.Add(new ScreenButton(() => $"tab {known}", hit.X, hit.Y, hit.Wide, hit.High, () => true, () => _actions.Open(page)) { Hover = over => { tab.Over = over; ColourTabs(); } });
+            Buttons.Add(new ScreenButton(() => $"tab {name}", hit.X, hit.Y, hit.Wide, hit.High, () => true, () => _actions.Open(page)) { Hover = over => { tab.Over = over; ColourTabs(); } });
             if (page == PdaPage.Notices) _unread = Skin.HasRail ? Box(on, at.X + 38f, at.Y + 5f, 5f, 5f, Palette.Rust) : Box(on, at.X + at.Wide - (Skin.IsZone ? 13f : 8f), at.Y + 4f, 4f, 4f, Palette.Rust);
         }
         _unread.enabled = false;
@@ -711,9 +710,9 @@ internal sealed class PdaScreen
             RenderTexture before = RenderTexture.active;
             RenderTexture.active = _picture;
             var pixel = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-            pixel.ReadPixels(new Rect(PixelsWide / 2, PixelsHigh / 2, 1, 1), 0, 0);
+            try { pixel.ReadPixels(new Rect(PixelsWide / 2, PixelsHigh / 2, 1, 1), 0, 0); }
+            finally { RenderTexture.active = before; }
             pixel.Apply();
-            RenderTexture.active = before;
             float got = pixel.GetPixel(0, 0).g;
             UnityEngine.Object.DestroyImmediate(probe.gameObject);
             UnityEngine.Object.Destroy(pixel);

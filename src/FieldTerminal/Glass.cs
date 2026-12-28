@@ -214,5 +214,9 @@ internal sealed class Glass
         return (positions, normals, places, corners);
     }
 
-    public void Destroy() { if (_material != null) UnityEngine.Object.Destroy(_material); }
+    public void Destroy()
+    {
+        if (_latest == this) _latest = null; // the next one may be a plain one, which never becomes the latest
+        if (_material != null) UnityEngine.Object.Destroy(_material);
+    }
 }

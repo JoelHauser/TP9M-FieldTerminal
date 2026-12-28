@@ -156,7 +156,7 @@ The sources of the model, sounds and hand poses are here too:
 
 ## Tests
 
-The rules that need no game are tested automatically (251 tests, all pass for 0.27.0). 0.21.0 was played on Woods: all three devices, all four themes, every page, the mouse, the wheel, looking it over and one-handed aiming ran without errors. This still has to be seen in a raid with 0.27.0:
+The rules that need no game are tested automatically (250 tests, all pass for 0.27.1). 0.21.0 was played on Woods: all three devices, all four themes, every page, the mouse, the wheel, looking it over and one-handed aiming ran without errors. This still has to be seen in a raid with 0.27.0:
 
 - [ ] Taking out and putting away, with both hands and with a handgun: calm and without the hands going through the case, and the thumb is on the button when the screen changes
 - [ ] The right thumb on the pad and OK while changing pages, picking and opening tasks, scrolling and zooming

@@ -4,6 +4,9 @@ SPT 5.0 client mod: BepInEx 6 IL2CPP, .NET 10, Harmony. Fork of Maximozev/TP9M-F
 
 ## State
 
+- **0.27.1** (2026-12-27, 4.1 and 5.0). Review of the whole code. Installed in all three installs. **Not run in a raid yet.** Committed and pushed; the GitHub release is still 0.27.0. 250 tests, both simulations (208 runs) and all checks pass.
+  - `Glass.Destroy` forgets `_latest`: with reflections at 0, a change of interface or device left `Glass.Match` with a destroyed material.
+  - `FilmMaker.Wait` has one time limit for all its threads (closing the game took up to four times as long). The unused aim part of `PosePlayer` is gone; one `SkySense.Walls` for all rays.
 - **0.27.0** (2026-12-27, 4.1 and 5.0). **Not run in a raid yet.** Installed in all three installs. Committed and pushed together with 0.23.1 to 0.26.1, and the first GitHub release. 251 tests, both simulations (208 runs) and all checks pass.
   - Idle: `IdleMotion` has seven moments, dealt like shuffled cards. `GlassDust`: dirt falls now and then and is brushed off (`WipeStyle.Light`). `PressFeel`: what a press does to the case.
   - Taken out while looking down it comes from below the view (`PdaPoses.HangsBack`).
@@ -46,7 +49,9 @@ SPT 5.0 client mod: BepInEx 6 IL2CPP, .NET 10, Harmony. Fork of Maximozev/TP9M-F
 - 0.17.0 was played: inspect clipped and bent joints oddly, first pull-out had a frame spike. Both are addressed in 0.19.0. 0.18.0 was never installed.
 - SPT 4.1: branch `spt-4.1`, worktree `H:\SPTMods\TP9M-FieldTerminal-4.1`, same version number. Its CLAUDE.md says how it differs and how to bring changes over.
 - **GitHub release:** v0.27.0 on the fork (https://github.com/JoelHauser/TP9M-FieldTerminal/releases), a pre-release for Maximozev and testers to try. One post with both zips, `-SPT5.0` and `-SPT4.1`; the tag is on `main`, the 4.1 source is the branch `spt-4.1`.
-- The smoking part needs SMOKER 2.1.1, which is committed locally only. Release it before announcing that feature.
+- The smoking part needs SMOKER 2.1.1, which is committed locally only (branches `cigars` for 4.1 and `cigars-5.0` for 5.0; any newer SMOKER must contain those commits). Release it before announcing that feature.
+  - The contract, checked against the installed 2.1.1 DLLs of all three installs: assembly `Smoker.Client`, public static class `Smoker.Client.TabletLink` with `int Step(int holds, bool free)`, `string Look()`, `string ToLips()`, `bool Palm(float[12] from, float[14] to)`, `void Fingers()`. Answers of `Step`: 1 smoking, 2 due, 4 asked, 8 busy, 16 homeward.
+  - Nothing here depends on SMOKER's version number. As long as those names, parameters and numbers stay, a SMOKER update needs no change here. Without them the cigarette stays in the lips while the PDA is out (log: "SMOKER is different from what was expected").
 
 ## Rules
 

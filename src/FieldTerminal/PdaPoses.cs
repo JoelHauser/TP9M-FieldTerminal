@@ -145,5 +145,5 @@ internal static class PdaPoses
             new(1.24f, Away with { Grip = 0f }, Ease.Sweep),
             new(DeviceTimes.Gone, Away with { Weight = 0f, Grip = 0f }, Ease.Sweep),
         ]),
-        hold: Hold, aim: Hold, grabTime: DeviceTimes.Grab, releaseTime: DeviceTimes.Release, aimSeconds: 0.40f);
+        hold: Hold, grabTime: DeviceTimes.Grab, releaseTime: DeviceTimes.Release);
 }

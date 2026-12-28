@@ -58,13 +58,12 @@ internal sealed class GameTasks
         return here;
     }
 
-    private bool Read(Quest quest)
+    private void Read(Quest quest)
     {
-        if (quest == null || quest.QuestStatus is not (EQuestStatus.Started or EQuestStatus.AvailableForFinish)) return false;
+        if (quest == null || quest.QuestStatus is not (EQuestStatus.Started or EQuestStatus.AvailableForFinish)) return;
         string name = Known(quest.Name, quest.Id);
         _reading.Add(new PdaTask(quest.Id, name, quest.Template?.LocationId, Objectives(quest, name.Length > 0),
             quest.Template?.TraderId, Known(quest.Description, quest.Id), Stages(quest)));
-        return true;
     }
 
     /// <summary>The game gives back the id when a text does not exist.</summary>

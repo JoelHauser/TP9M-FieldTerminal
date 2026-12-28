@@ -166,6 +166,9 @@ internal static class CameraTests
                     film.Add(i);
                     given++;
                 }
+                var waited = System.Diagnostics.Stopwatch.StartNew();
+                film.Wait(300); // not ended yet, so nothing comes
+                True(waited.ElapsedMilliseconds is >= 280 and < 550, $"one wait for all of them together, not one for each: {waited.ElapsedMilliseconds} ms");
                 film.End();
                 film.Wait(20000);
                 True(film.IsOver && film.Error == null, $"it ends well, {film.Error}");

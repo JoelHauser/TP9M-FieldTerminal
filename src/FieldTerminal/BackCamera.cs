@@ -240,16 +240,13 @@ internal sealed class BackCamera
         (_drawn, _drawnAt) = (true, Time.unscaledTime);
         // Not through the wall that the player stands at.
         Vector3 at = lens + way * Vector3.forward * Ahead, there = at - eyes;
-        if (Physics.Raycast(eyes, there.normalized, out RaycastHit wall, there.magnitude + 0.12f, Walls)) at = eyes + there.normalized * Mathf.Max(0.05f, wall.distance - 0.12f);
+        if (Physics.Raycast(eyes, there.normalized, out RaycastHit wall, there.magnitude + 0.12f, SkySense.Walls)) at = eyes + there.normalized * Mathf.Max(0.05f, wall.distance - 0.12f);
         camera.transform.SetPositionAndRotation(at, way);
         camera.fieldOfView = 2f * Mathf.Atan(Mathf.Tan(Field * 0.5f * Mathf.Deg2Rad) / Zoom) * Mathf.Rad2Deg;
         if (_shoots && _flashes) _flash.On(at, way);
         scope.Drawing();
         return news;
     }
-
-    private static int _walls;
-    private static int Walls => _walls != 0 ? _walls : _walls = LayerMask.GetMask("HighPolyCollider", "LowPolyCollider", "Terrain", "DoorLowPolyCollider");
 
     private static void Copy(Texture from, RenderTexture to, Material? with = null)
     {

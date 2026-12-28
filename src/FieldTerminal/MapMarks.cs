@@ -61,7 +61,6 @@ internal sealed class MapMarks
         public MapKind Kind;
         public string? Category;
         public bool IsPlaceName;
-        public int Seen;
         // How large they were, and where the name of a marker was. Taken when that is changed for the first time.
         public Vector3 OwnImage, OwnLabel;
         public Vector2 OwnPlace;
@@ -75,7 +74,7 @@ internal sealed class MapMarks
     private readonly Dictionary<IntPtr, Mark> _marks = [], _floors = [];
     private readonly List<object?> _look = [];
     private readonly Stopwatch _watch = new();
-    private int _count, _looks, _next, _names;
+    private int _count, _next, _names;
     private float _nextLook;
     private bool _changed, _plain, _failed;
 
@@ -200,7 +199,6 @@ internal sealed class MapMarks
 
     private bool Look(object view)
     {
-        _looks++;
         if (!IsOn)
         {
             IsOn = true; // first, so that whatever happens is given back
@@ -240,7 +238,6 @@ internal sealed class MapMarks
                 }
             }
             else if (!name && MapKinds.CanChange(mark.Kind)) mark.Kind = MapKinds.Of(mark.Category, LooseCall.Get(there, "_imagePath") as string);
-            mark.Seen = _looks;
             changed = name ? ShowPlace(mark) : Show(mark);
         }
         if (_next >= _look.Count) foreach ((IntPtr key, Mark mark) in _marks.ToArray()) if (mark.There == null) _marks.Remove(key);
