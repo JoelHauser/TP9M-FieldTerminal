@@ -79,7 +79,7 @@ It comes in plain worn grey and stays that way until you pick something else. Ev
 3. Install [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps/releases) for your SPT.
 4. Buy the PDA from Prapor, put it in a special slot, a pocket or your rig, go into a raid and press `J`.
 
-This replaces the original TP9M-FieldTerminal.
+This replaces older versions of TP9M-FieldTerminal.
 
 ### Uninstall
 
@@ -116,10 +116,6 @@ With the PDA in one hand, `R` reloads your pistol as usual. All keys can be chan
 | [Stance Overhaul](https://github.com/space-commits/spt-stance-overhaul) | The pistol is held beside the PDA, SPT 4.1 only |
 
 You do not need any of these.
-
-### Credits
-
-Original mod by [Maximozev](https://github.com/Maximozev/TP9M-FieldTerminal).
 
 {.endtabset}
 
