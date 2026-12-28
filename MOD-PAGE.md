@@ -18,6 +18,8 @@ The mouse works right on its screen, and the thumbs press the buttons for what y
 
 ![The PDA is an item: 100,000 roubles from Prapor at loyalty level 1, AA batteries inside](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/item.jpg)
 
+![The PDA in the game: Field PDA-7M, special equipment](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/item-card.png)
+
 *Only in the SPT 5.0 version.*
 
 Put it on a number key if you like. Want to try it for free? Send this to **Commando** in the in-game messages:
@@ -25,6 +27,8 @@ Put it on a number key if you like. Want to try it for free? Send this to **Comm
 `spt give 6b2fa3d45e81c07b92f4d001 1`
 
 ![Screen time: AA batteries 20 minutes, rechargeable battery 45 minutes, GreenBat 180 minutes](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/batteries.jpg)
+
+![Changing the battery, and the PDA starting up again](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/battery.webp)
 
 The charge only goes down while the PDA is out, and the screen warns you when it gets low. With the PDA in both hands, press `R`: your character turns it over, opens the cover and puts in a fresh one.
 
@@ -34,7 +38,7 @@ The charge only goes down while the PDA is out, and the screen warns you when it
 
 ![The map in the three themes: Zone, Handheld and Field](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/map.jpg)
 
-You are always in the middle of it. Drag it, zoom it, and pick what it shows: extracts, tasks, teammates, loot and more. It takes the colours of your theme. The map comes from [Satellite](https://github.com/mrfums/satellite) or [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps), whichever you have.
+You are always in the middle of it. Drag it, zoom it, and pick what it shows: extracts, tasks, teammates, loot and more. It takes the colours of your theme. It needs one of the map mods listed under **Works with**.
 
 ![Pages. What did I still have to do?](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-3-pages.jpg)
 
@@ -42,9 +46,9 @@ You are always in the middle of it. Drag it, zoom it, and pick what it shows: ex
 
 ![Weather. It gets wet.](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/tab-4-weather.jpg)
 
-![Rain drops on the screen, at night and by day](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/weather.jpg)
+![Rain drops on the screen](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/weather.jpg)
 
-![Rain on the screen, wiped off by hand](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/rain.webp)
+![Your PMC automatically wipes the screen](https://raw.githubusercontent.com/JoelHauser/TP9M-FieldTerminal/main/docs/page/rain.webp)
 
 Drops bead up, run and drip off the edge. Snow gathers and melts under a roof. When it gets hard to read, your character wipes the glass clean.
 
@@ -116,7 +120,7 @@ You need one of the two map mods for the map page. Everything else works without
 
 ### Credits
 
-Original mod by [Maximozev](https://github.com/Maximozev/TP9M-FieldTerminal). Map scans in the pictures by Fums ([Satellite](https://github.com/mrfums/satellite), CC BY-NC 4.0).
+Original mod by [Maximozev](https://github.com/Maximozev/TP9M-FieldTerminal).
 
 {.endtabset}
 
