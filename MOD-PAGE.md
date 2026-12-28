@@ -66,9 +66,7 @@ It comes in plain worn grey and stays that way until you pick something else. Ev
 
 ## Requirements
 
-| Mod | SPT 4.1 | SPT 5.0 |
-|---|---|---|
-| [Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps/releases) | 1.3.0 or 1.3.1 | 1.4.0 or 1.4.1 |
+[Dynamic Maps](https://github.com/acidphantasm/SPT-DynamicMaps/releases) is required, on both SPT 4.1 and SPT 5.0.
 
 ## Install {.tabset}
 
